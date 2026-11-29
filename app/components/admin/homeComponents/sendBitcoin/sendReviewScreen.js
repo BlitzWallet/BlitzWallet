@@ -555,69 +555,41 @@ export default function SendReviewScreen(props) {
         }
         requestAnimationFrame(() => {
           requestAnimationFrame(() => {
-            navigate.reset({
-              index: 0,
-              routes: [
-                {
-                  name: 'HomeAdmin',
-                  params: {
-                    screen: 'Home',
-                  },
-                },
-                {
-                  name: 'ConfirmTxPage',
-                  params: {
-                    transaction: paymentResponse.response,
-                    lnurlAddress:
-                      paymentInfo?.type === InputTypes.LNURL_PAY
-                        ? normalizeLNURLAddress(paymentInfo?.data?.address)
-                        : undefined,
-                    blitzContactInfo: selectedContactInfo,
-                    paymentDisplay: primaryDisplayRef.current,
-                    displayAmount,
-                    displayTokenTicker,
-                  },
-                },
-              ],
+            navigate.navigate('ConfirmTxPage', {
+              transaction: paymentResponse.response,
+              lnurlAddress:
+                paymentInfo?.type === InputTypes.LNURL_PAY
+                  ? normalizeLNURLAddress(paymentInfo?.data?.address)
+                  : undefined,
+              blitzContactInfo: selectedContactInfo,
+              paymentDisplay: primaryDisplayRef.current,
+              displayAmount,
+              displayTokenTicker,
             });
           });
         });
       } else {
         requestAnimationFrame(() => {
           requestAnimationFrame(() => {
-            navigate.reset({
-              index: 0,
-              routes: [
-                {
-                  name: 'HomeAdmin',
-                  params: {
-                    screen: 'Home',
-                  },
-                },
-                {
-                  name: 'ConfirmTxPage',
-                  params: {
-                    transaction: paymentResponse.response,
-                    error: paymentResponse.error,
-                    // Ambiguous failure: the payment may have been sent, so the
-                    // confirm page shows a non-final state with no resend.
-                    ...(paymentResponse.outcome === 'unknown'
-                      ? {
-                          paymentStatus: 'unknown',
-                          intentId: paymentResponse.intentId,
-                        }
-                      : {}),
-                    lnurlAddress:
-                      paymentInfo?.type === InputTypes.LNURL_PAY
-                        ? normalizeLNURLAddress(paymentInfo?.data?.address)
-                        : undefined,
-                    blitzContactInfo: selectedContactInfo,
-                    paymentDisplay: primaryDisplayRef.current,
-                    displayAmount,
-                    displayTokenTicker,
-                  },
-                },
-              ],
+            navigate.navigate('ConfirmTxPage', {
+              transaction: paymentResponse.response,
+              error: paymentResponse.error,
+              // Ambiguous failure: the payment may have been sent, so the
+              // confirm page shows a non-final state with no resend.
+              ...(paymentResponse.outcome === 'unknown'
+                ? {
+                    paymentStatus: 'unknown',
+                    intentId: paymentResponse.intentId,
+                  }
+                : {}),
+              lnurlAddress:
+                paymentInfo?.type === InputTypes.LNURL_PAY
+                  ? normalizeLNURLAddress(paymentInfo?.data?.address)
+                  : undefined,
+              blitzContactInfo: selectedContactInfo,
+              paymentDisplay: primaryDisplayRef.current,
+              displayAmount,
+              displayTokenTicker,
             });
           });
         });

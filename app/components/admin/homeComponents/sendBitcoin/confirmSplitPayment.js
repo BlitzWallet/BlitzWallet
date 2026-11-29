@@ -678,21 +678,12 @@ export default function ConfirmSplitPayment(props) {
       // bug here if tx is undefind we crash the next page
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
-          navigate.reset({
-            index: 0,
-            routes: [
-              { name: 'HomeAdmin', params: { screen: 'Home' } },
-              {
-                name: 'ConfirmTxPage',
-                params: {
-                  transaction: result?.transaction,
-                  isSplitPayment: true,
-                  error: result.error,
-                  splitHasFailures: result?.failed?.length > 0,
-                  paymentDisplay: primaryDisplayRef.current,
-                },
-              },
-            ],
+          navigate.navigate('ConfirmTxPage', {
+            transaction: result?.transaction,
+            isSplitPayment: true,
+            error: result.error,
+            splitHasFailures: result?.failed?.length > 0,
+            paymentDisplay: primaryDisplayRef.current,
           });
         });
       });

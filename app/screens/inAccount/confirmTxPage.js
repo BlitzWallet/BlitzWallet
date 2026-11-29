@@ -1,4 +1,4 @@
-import { StyleSheet, View, TouchableOpacity } from 'react-native';
+import { StyleSheet, View, TouchableOpacity, Platform } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
@@ -7,7 +7,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { AMOUNT_HERO_SIZE, FONT, TYPE } from '../../constants';
-import { useNavigation } from '@react-navigation/native';
+import { CommonActions, useNavigation } from '@react-navigation/native';
 import { useEffect, useState } from 'react';
 import { GlobalThemeView, ThemeText } from '../../functions/CustomElements';
 import CustomButton from '../../functions/CustomElements/button';
@@ -168,6 +168,36 @@ export default function ConfirmTxPage(props) {
   // Set only when the send screen actually labelled the amount with a token
   // ticker. USDB-funded sends carry token info on the tx but were shown as fiat.
   const displayTokenTicker = props.route.params?.displayTokenTicker;
+
+  // Callers navigate here (not reset) so this page fades in over the send
+  // screen instead of a freshly remounted Home. Once it is fully shown, drop
+  // the screens beneath it, keeping HomeAdmin's key so Home isn't remounted,
+  // and select the Home tab: back, Done and replace then land on Home as the
+  // old reset did. Web's native-stack has no transition events, so trim now.
+  useEffect(() => {
+    const trimStack = () => {
+      const state = navigate.getState();
+      const root = state.routes[0];
+      const top = state.routes[state.routes.length - 1];
+      if (
+        state.routes.length <= 2 ||
+        root.name !== 'HomeAdmin' ||
+        top.key !== props.route.key
+      )
+        return;
+      navigate.dispatch(
+        CommonActions.reset({
+          ...state,
+          index: 1,
+          routes: [{ ...root, params: { screen: 'Home' } }, top],
+        }),
+      );
+    };
+    if (Platform.OS === 'web') return trimStack();
+    return navigate.addListener('transitionEnd', e => {
+      if (!e.data.closing) trimStack();
+    });
+  }, []);
 
   const successAction = paymentInformation?.successAction || {};
   const successActionDescription =

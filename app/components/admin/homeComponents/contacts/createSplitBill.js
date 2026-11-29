@@ -324,19 +324,10 @@ export default function CreateSplitBill(props) {
         );
 
         keyboardNavigate(() =>
-          navigate.reset({
-            index: 0,
-            routes: [
-              { name: 'HomeAdmin', params: { screen: 'Home' } },
-              {
-                name: 'ConfirmTxPage',
-                params: {
-                  bulkResults: result,
-                  isSplitPayment: true,
-                  isRequset: true,
-                },
-              },
-            ],
+          navigate.navigate('ConfirmTxPage', {
+            bulkResults: result,
+            isSplitPayment: true,
+            isRequset: true,
           }),
         );
       } catch (err) {

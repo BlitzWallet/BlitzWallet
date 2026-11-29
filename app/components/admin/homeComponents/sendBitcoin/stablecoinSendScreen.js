@@ -552,25 +552,11 @@ export default function StablecoinSendScreen() {
 
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
-          navigate.reset({
-            index: 0,
-            routes: [
-              {
-                name: 'HomeAdmin',
-                params: {
-                  screen: 'Home',
-                },
-              },
-              {
-                name: 'ConfirmTxPage',
-                params: {
-                  transaction: pendingTx,
-                  paymentDisplay: primaryDisplayRef.current,
-                  displayAmount: rawInput,
-                  stablecoinInfo: { asset, label: chainLabel },
-                },
-              },
-            ],
+          navigate.navigate('ConfirmTxPage', {
+            transaction: pendingTx,
+            paymentDisplay: primaryDisplayRef.current,
+            displayAmount: rawInput,
+            stablecoinInfo: { asset, label: chainLabel },
           });
         });
       });
@@ -578,26 +564,12 @@ export default function StablecoinSendScreen() {
       console.log(err, 'error navigating to bla bla bla');
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
-          navigate.reset({
-            index: 0,
-            routes: [
-              {
-                name: 'HomeAdmin',
-                params: {
-                  screen: 'Home',
-                },
-              },
-              {
-                name: 'ConfirmTxPage',
-                params: {
-                  transaction: {},
-                  error: err.message,
-                  lnurlAddress: undefined,
-                  blitzContactInfo: undefined,
-                  stablecoinInfo: { asset, label: chainLabel },
-                },
-              },
-            ],
+          navigate.navigate('ConfirmTxPage', {
+            transaction: {},
+            error: err.message,
+            lnurlAddress: undefined,
+            blitzContactInfo: undefined,
+            stablecoinInfo: { asset, label: chainLabel },
           });
         });
       });

@@ -274,7 +274,15 @@ const FADE_SCREENS = [
   {
     name: 'ConfirmTxPage',
     component: ConfirmTxPage,
-    options: { animation: 'fade', animationDuration: 200 },
+    // Opaque card, not the group's transparent modal: ConfirmTxPage trims the
+    // stack beneath itself, and on Android trimming under a translucent top
+    // re-adds its fragment ("Fragment already added" in ScreenStack).
+    options: {
+      animation: 'fade',
+      animationDuration: 200,
+      presentation: 'card',
+      gestureEnabled: false,
+    },
   },
   {
     name: 'HomeAdmin',

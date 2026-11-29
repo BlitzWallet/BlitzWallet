@@ -5,12 +5,14 @@ const mockNavigate = {
   popToTop: jest.fn(),
   replace: jest.fn(),
   push: jest.fn(),
+  addListener: jest.fn(() => () => {}),
 };
 
 let mockSparkInformation = { tokens: {} };
 
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => mockNavigate,
+  CommonActions: { reset: jest.fn() },
 }));
 
 jest.mock('react-i18next', () => ({
