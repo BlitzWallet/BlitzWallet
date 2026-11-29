@@ -11,6 +11,7 @@ import {
 } from '@shopify/react-native-skia';
 import {
   makeMutable,
+  useAnimatedReaction,
   useFrameCallback,
   useSharedValue,
 } from 'react-native-reanimated';
@@ -18,18 +19,37 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { MODES } from '../../../constants/themes';
 import {
   DUST,
+  SWEEP_MS,
   condenseAt,
   condenseEndMs,
   makeParticles,
   scatterAt,
+  sweepAt,
 } from './dustModel';
 
 const FONT = require('../../../assets/fonts/Poppins-Medium.ttf');
 const BASE = 60;
 const LS = -BASE * 0.035; // RN letterSpacing is absolute, it does not shrink with fontSize
 
+// Review screens: mount the dust in 'scrub' mode as soon as the slider moves.
+// `progress` is the shared value passed to SwipeButtonNew.
+export function useSwipeDust(progress, setDustMode, enabled) {
+  const startScrub = () => setDustMode(m => m ?? 'scrub');
+  useAnimatedReaction(
+    () => progress.value,
+    (v, prev) => {
+      if (enabled && v > 0 && v !== prev) scheduleOnRN(startScrub);
+    },
+    [enabled],
+  );
+}
+
+// mode: 'scrub' follows `progress` and finishes when it is back at 0;
+// 'scatter' finishes the sweep from where the slider left it (or runs on the
+// clock when there was no slide); 'condense' gathers back and finishes.
 export default function AmountDust({
   mode,
+  progress,
   text,
   box,
   color,
@@ -95,6 +115,8 @@ export default function AmountDust({
 
   const N = particles.length;
   const t = useSharedValue(0);
+  const modeStart = useSharedValue(0);
+  const sweep0 = useSharedValue(-1);
   const finished = useSharedValue(false);
   const endMs = condenseEndMs(particles);
   // Plain array: worklet closures copy it to the UI thread.
@@ -118,21 +140,32 @@ export default function AmountDust({
     'worklet';
     if (start.value < 0) start.value = info.timestamp;
     t.value = info.timestamp - start.value;
-    if (mode === 'condense' && t.value >= endMs && !finished.value) {
+    if (finished.value) return;
+    if (
+      (mode === 'condense' && t.value - modeStart.value >= endMs) ||
+      (mode === 'scrub' && progress.value <= 0)
+    ) {
       finished.value = true;
       scheduleOnRN(done);
     }
   }, false);
   frameRef.current = frame;
-  // The clock starts at the first drawable frame and restarts on a mode switch
-  // (scatter → condense on the review error path).
+  // The clock starts at the first drawable frame and runs for the whole mount,
+  // so the wander stays continuous across mode switches; each mode measures
+  // its own time from modeStart.
   useEffect(() => {
     start.value = -1;
     t.value = 0;
-    finished.value = false;
+    modeStart.value = 0;
     frame.setActive(ready);
     return () => frame.setActive(false);
-  }, [ready, mode]);
+  }, [ready]);
+  useEffect(() => {
+    modeStart.value = t.value;
+    sweep0.value =
+      mode === 'scatter' && progress?.value > 0 ? progress.value : -1;
+    finished.value = false;
+  }, [mode]);
   // Particles sit on the glyphs at t = 0, so callers hide their text here.
   useEffect(() => {
     if (ready) onReady?.();
@@ -151,11 +184,16 @@ export default function AmountDust({
   const transforms = useRSXformBuffer(N, (val, i) => {
     'worklet';
     const p = particles[i];
+    const tm = t.value - modeStart.value;
     const o = debugOverlay
       ? { x: p.hx, y: p.hy, a: 0.5 }
+      : mode === 'scrub'
+      ? sweepAt(p, progress.value, t.value)
       : mode === 'scatter'
-      ? scatterAt(p, t.value)
-      : condenseAt(p, t.value, wanderBase);
+      ? sweep0.value >= 0
+        ? sweepAt(p, Math.min(1, sweep0.value + tm / SWEEP_MS), t.value)
+        : scatterAt(p, tm)
+      : condenseAt(p, tm, modeStart.value > 0 ? modeStart.value : wanderBase);
     const sc = p.s / 2;
     val.set(sc, 0, o.x - sc, o.y - sc);
     colors.value[i][3] = o.a;

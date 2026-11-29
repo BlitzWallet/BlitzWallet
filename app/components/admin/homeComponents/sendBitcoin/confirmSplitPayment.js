@@ -77,7 +77,9 @@ import FadedRows from '../../../../functions/CustomElements/redesign/FadedRows';
 import BottomActions from '../../../../functions/CustomElements/redesign/BottomActions';
 import { FADE } from '../../../../functions/CustomElements/redesign/BottomFade';
 import useHeroTop from '../../../../screens/inAccount/confirmTx/useHeroTop';
-import AmountDust from '../../../../screens/inAccount/confirmTx/AmountDust';
+import AmountDust, {
+  useSwipeDust,
+} from '../../../../screens/inAccount/confirmTx/AmountDust';
 import {
   clearDustHandoff,
   setDustHandoff,
@@ -732,6 +734,8 @@ export default function ConfirmSplitPayment(props) {
   const toOut = useSharedValue(0);
   const toIn = useSharedValue(0);
   const heroOpacity = useSharedValue(1);
+  const swipeProgress = useSharedValue(0);
+  useSwipeDust(swipeProgress, setDustMode, !reduced);
 
   useEffect(() => {
     const was = wasSending.current;
@@ -903,6 +907,7 @@ export default function ConfirmSplitPayment(props) {
               {isConfirm && dustMode && (
                 <AmountDust
                   mode={dustMode}
+                  progress={swipeProgress}
                   text={amountText}
                   box={amountBox}
                   color={tokens.ink}
@@ -1095,6 +1100,7 @@ export default function ConfirmSplitPayment(props) {
                   variant="redesign"
                   title={t('wallet.sendPages.reviewParts.slideToSend')}
                   onSwipeSuccess={sendPayment}
+                  progress={swipeProgress}
                   resetAfterSuccessAnimDuration={true}
                   shouldResetAfterSuccess={!canSendPayment}
                   containerStyles={{

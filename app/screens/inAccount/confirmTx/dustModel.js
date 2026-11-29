@@ -69,6 +69,17 @@ export function scatterAt(p, t) {
   return pointAt(p, k, t);
 }
 
+// Swipe-driven scatter: `sweep` (0-1, the slide progress) stands in for the
+// scatter clock, so particles peel off left to right as the thumb moves.
+// At sweep 1 every particle is fully out (max delay + SCATTER_MS).
+export const SWEEP_MS = DUST.DELAY_SPREAD + DUST.DELAY_JITTER + DUST.SCATTER_MS;
+
+export function sweepAt(p, sweep, wt) {
+  'worklet';
+  const k = outCubic(clamp01((sweep * SWEEP_MS - p.d) / DUST.SCATTER_MS));
+  return pointAt(p, k, wt);
+}
+
 export function condenseAt(p, t, wanderBase) {
   'worklet';
   const k =

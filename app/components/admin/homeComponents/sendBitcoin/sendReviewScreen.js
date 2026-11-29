@@ -53,7 +53,9 @@ import normalizeLNURLAddress from '../../../../functions/lnurl/normalizeLNURLAdd
 import { publishMessage } from '../../../../functions/messaging/publishMessage';
 import customUUID from '../../../../functions/customUUID';
 import useHeroTop from '../../../../screens/inAccount/confirmTx/useHeroTop';
-import AmountDust from '../../../../screens/inAccount/confirmTx/AmountDust';
+import AmountDust, {
+  useSwipeDust,
+} from '../../../../screens/inAccount/confirmTx/AmountDust';
 import {
   clearDustHandoff,
   setDustHandoff,
@@ -745,6 +747,8 @@ export default function SendReviewScreen(props) {
   const toOut = useSharedValue(0);
   const toIn = useSharedValue(0);
   const heroOpacity = useSharedValue(1);
+  const swipeProgress = useSharedValue(0);
+  useSwipeDust(swipeProgress, setDustMode, !reduced);
   const toView = recipientView({
     paymentInfo,
     contactInfo:
@@ -839,6 +843,7 @@ export default function SendReviewScreen(props) {
               {dustMode && (
                 <AmountDust
                   mode={dustMode}
+                  progress={swipeProgress}
                   text={amountText}
                   box={amountBox}
                   color={tokens.ink}
@@ -1017,6 +1022,7 @@ export default function SendReviewScreen(props) {
                   variant="redesign"
                   title={t('wallet.sendPages.reviewParts.slideToSend')}
                   onSwipeSuccess={handleSwipe}
+                  progress={swipeProgress}
                   resetAfterSuccessAnimDuration={true}
                   shouldResetAfterSuccess={
                     !canSendPayment ||

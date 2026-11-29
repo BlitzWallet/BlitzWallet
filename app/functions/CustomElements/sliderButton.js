@@ -63,6 +63,7 @@ const SwipeButtonNew = memo(function SwipeButtonNew({
   maxWidth = 375,
   shouldDisplaySuccessState = false,
   titleStyles,
+  progress: progressSV, // optional shared value (0-1) mirroring the thumb, e.g. for AmountDust
 }) {
   const { screenDimensions } = useAppStatus();
   const { theme, darkModeType } = useGlobalThemeContext();
@@ -117,6 +118,7 @@ const SwipeButtonNew = memo(function SwipeButtonNew({
       duration,
       easing: Easing.linear,
     });
+    if (progressSV) progressSV.value = withTiming(progress, { duration });
   };
 
   const reset = () => {

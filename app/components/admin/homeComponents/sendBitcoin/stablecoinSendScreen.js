@@ -84,7 +84,9 @@ import FadedRows from '../../../../functions/CustomElements/redesign/FadedRows';
 import BottomActions from '../../../../functions/CustomElements/redesign/BottomActions';
 import { FADE_TOP } from '../../../../functions/CustomElements/redesign/TopFade';
 import useHeroTop from '../../../../screens/inAccount/confirmTx/useHeroTop';
-import AmountDust from '../../../../screens/inAccount/confirmTx/AmountDust';
+import AmountDust, {
+  useSwipeDust,
+} from '../../../../screens/inAccount/confirmTx/AmountDust';
 import { setDustHandoff } from '../../../../screens/inAccount/confirmTx/dustModel';
 
 const QUOTE_TTL_MS = 115_000;
@@ -743,6 +745,8 @@ export default function StablecoinSendScreen() {
   const toOut = useSharedValue(0);
   const toIn = useSharedValue(0);
   const heroOpacity = useSharedValue(1);
+  const swipeProgress = useSharedValue(0);
+  useSwipeDust(swipeProgress, setDustMode, !reduced);
 
   useEffect(() => {
     const was = wasSending.current;
@@ -857,6 +861,7 @@ export default function StablecoinSendScreen() {
             {isConfirmMode && dustMode && (
               <AmountDust
                 mode={dustMode}
+                progress={swipeProgress}
                 text={amountText}
                 box={amountBox}
                 color={tokens.ink}
@@ -1066,6 +1071,7 @@ export default function StablecoinSendScreen() {
                   variant="redesign"
                   title={t('wallet.sendPages.reviewParts.slideToSend')}
                   onSwipeSuccess={handleSend}
+                  progress={swipeProgress}
                   resetAfterSuccessAnimDuration={true}
                   shouldResetAfterSuccess={!sending}
                   containerStyles={{

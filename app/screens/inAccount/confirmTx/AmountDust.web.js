@@ -1,21 +1,36 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useWindowDimensions } from 'react-native';
+import { useAnimatedReaction } from 'react-native-reanimated';
 import { MODES } from '../../../constants/themes';
 import {
   DUST,
+  SWEEP_MS,
   condenseAt,
   condenseEndMs,
   makeParticles,
   scatterAt,
+  sweepAt,
 } from './dustModel';
 
 const BASE = 60;
 const LS = -BASE * 0.035;
 const FONT = family => `500 ${family}px Poppins`;
 
+// Web twin of useSwipeDust in AmountDust.js (reactions run on the JS thread).
+export function useSwipeDust(progress, setDustMode, enabled) {
+  useAnimatedReaction(
+    () => progress.value,
+    (v, prev) => {
+      if (enabled && v > 0 && v !== prev) setDustMode(m => m ?? 'scrub');
+    },
+    [enabled],
+  );
+}
+
 // Web twin of AmountDust.js: plain 2D canvas, no Skia/CanvasKit.
 export default function AmountDust({
   mode,
+  progress,
   text,
   box,
   color,
@@ -28,6 +43,7 @@ export default function AmountDust({
   const { width: W } = useWindowDimensions();
   const H = DUST.CANVAS_H;
   const ref = useRef(null);
+  const t0 = useRef(0); // one clock per mount: wander stays continuous across modes
   const dpr = typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1;
 
   const particles = useMemo(() => {
@@ -61,23 +77,32 @@ export default function AmountDust({
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = debugOverlay ? MODES.light.danger : color;
     const end = condenseEndMs(particles);
+    const sweep0 =
+      mode === 'scatter' && progress?.value > 0 ? progress.value : -1;
     let raf = 0;
-    let t0 = 0;
+    let m0 = -1;
     const draw = now => {
-      t0 = t0 || now;
-      const t = now - t0;
+      t0.current = t0.current || now;
+      const t = now - t0.current;
+      if (m0 < 0) m0 = t;
+      const tm = t - m0;
       ctx.clearRect(0, 0, W, H);
       for (const p of particles) {
         const o = debugOverlay
           ? { x: p.hx, y: p.hy, a: 0.5 }
+          : mode === 'scrub'
+          ? sweepAt(p, progress.value, t)
           : mode === 'scatter'
-          ? scatterAt(p, t)
-          : condenseAt(p, t, wanderBase);
+          ? sweep0 >= 0
+            ? sweepAt(p, Math.min(1, sweep0 + tm / SWEEP_MS), t)
+            : scatterAt(p, tm)
+          : condenseAt(p, tm, m0 > 0 ? m0 : wanderBase);
         ctx.globalAlpha = o.a;
         ctx.fillRect(o.x - p.s / 2, o.y - p.s / 2, p.s, p.s);
       }
       if (debugOverlay) return;
-      if (mode === 'condense' && t >= end) return onDone?.();
+      if (mode === 'condense' && tm >= end) return onDone?.();
+      if (mode === 'scrub' && progress.value <= 0) return onDone?.();
       raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
