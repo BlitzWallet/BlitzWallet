@@ -1,6 +1,17 @@
 import { StyleSheet, View } from 'react-native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import CustomScrollView from '../../../../functions/CustomElements/scrollView';
-import { AMOUNT_HERO_SIZE, CENTER, TYPE } from '../../../../constants';
+import {
+  AMOUNT_HERO_SIZE,
+  CENTER,
+  CONTENT_KEYBOARD_OFFSET,
+  TYPE,
+} from '../../../../constants';
 import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import { useGlobalContextProvider } from '../../../../../context-store/context';
 import {
@@ -22,13 +33,11 @@ import { bulkSparkPayment } from '../../../../functions/spark/bulkPaymentFunctio
 import { useActiveCustodyAccount } from '../../../../../context-store/activeAccount';
 import { useTranslation } from 'react-i18next';
 import { HIDDEN_OPACITY } from '../../../../constants/theme';
+import { fadeMs, useReducedMotion } from '../../../../constants/motion';
 import { SliderProgressAnimation } from '../../../../functions/CustomElements/sendPaymentAnimation';
 import TopBar from '../../../../functions/CustomElements/redesign/TopBar';
 import AmountHero from '../../../../functions/CustomElements/redesign/AmountHero';
 import PaymentMethod from '../../../../functions/CustomElements/redesign/PaymentMethod';
-import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
-import { RowShell } from '../../../../functions/CustomElements/redesign/ListRow';
-import KeyValueRow from '../../../../functions/CustomElements/redesign/KeyValueRow';
 import SkeletonBar from '../../../../functions/CustomElements/redesign/SkeletonBar';
 import useContentWidth from '../../../../functions/CustomElements/redesign/useContentWidth';
 import ContactAvatar from '../contacts/internalComponents/contactAvatar';
@@ -64,8 +73,15 @@ import { useBudgetWarning } from '../../../../hooks/useBudgetWarning';
 import { getDefaultDisplayCurrency } from '../../../../functions/displayCurrency';
 import { useAuthContext } from '../../../../../context-store/authContext';
 import { waitForForground } from '../../../../hooks/useWaitForForground';
+import FadedRows from '../../../../functions/CustomElements/redesign/FadedRows';
 import BottomActions from '../../../../functions/CustomElements/redesign/BottomActions';
 import { FADE } from '../../../../functions/CustomElements/redesign/BottomFade';
+import useHeroTop from '../../../../screens/inAccount/confirmTx/useHeroTop';
+import AmountDust from '../../../../screens/inAccount/confirmTx/AmountDust';
+import {
+  clearDustHandoff,
+  setDustHandoff,
+} from '../../../../screens/inAccount/confirmTx/dustModel';
 
 export default function ConfirmSplitPayment(props) {
   const navigate = useNavigation();
@@ -133,6 +149,7 @@ export default function ConfirmSplitPayment(props) {
   const [rateChangeDetected, setRateChangeDetected] = useState(false);
   const [showProgressAnimation, setShowProgressAnimation] = useState(false);
   const [isCalculatingFeeQuote, setIsCalculatingFeeQuote] = useState(false);
+  const heroTop = useHeroTop();
 
   // ── Derived totals ──────────────────────────────────────────────────────────
 
@@ -709,6 +726,69 @@ export default function ConfirmSplitPayment(props) {
     poolInfoRef,
   ]);
 
+  // Commit motion. showProgressAnimation false->true: rows fade down, the
+  // to-line becomes "Sending to", the amount scatters to dust (or dims when
+  // reduced motion). true->false (send failed, screen stays): all reverse and
+  // the dust condenses back.
+  const reduced = useReducedMotion();
+  const wasSending = useRef(false);
+  const dustStartedAt = useRef(0);
+  const amountTextRef = useRef('');
+  const [dustMode, setDustMode] = useState(null); // null | 'scatter' | 'condense'
+  const [dustWanderBase, setDustWanderBase] = useState(2000);
+  const [amountBox, setAmountBox] = useState(null);
+  const rowsOut = useSharedValue(0); // 0 = review, 1 = sending
+  const toOut = useSharedValue(0);
+  const toIn = useSharedValue(0);
+  const heroOpacity = useSharedValue(1);
+
+  useEffect(() => {
+    const was = wasSending.current;
+    wasSending.current = showProgressAnimation;
+    if (was === showProgressAnimation) return;
+    const slide = reduced ? fadeMs : 200;
+    const ease = { duration: slide, easing: Easing.out(Easing.cubic) };
+    if (showProgressAnimation) {
+      rowsOut.value = withTiming(1, ease);
+      toOut.value = withTiming(1, { duration: reduced ? fadeMs : 150 });
+      toIn.value = withTiming(1, { duration: slide });
+      if (reduced) {
+        heroOpacity.value = withTiming(0.4, { duration: fadeMs });
+      } else {
+        dustStartedAt.current = Date.now();
+        setDustMode('scatter');
+      }
+      setDustHandoff({ text: amountTextRef.current, startedAt: Date.now() });
+    } else {
+      clearDustHandoff();
+      rowsOut.value = withTiming(0, ease);
+      toOut.value = withTiming(0, { duration: slide });
+      toIn.value = withTiming(0, { duration: reduced ? fadeMs : 150 });
+      if (dustMode === 'scatter') {
+        setDustWanderBase(Date.now() - dustStartedAt.current);
+        setDustMode('condense');
+      } else {
+        heroOpacity.value = withTiming(1, { duration: fadeMs });
+      }
+    }
+  }, [showProgressAnimation]);
+
+  const handleDustReady = useCallback(() => {
+    heroOpacity.value = 0;
+  }, []);
+  const handleDustDone = useCallback(() => {
+    heroOpacity.value = 1;
+    setDustMode(null);
+  }, []);
+
+  const rowsStyle = useAnimatedStyle(() => ({
+    opacity: 1 - rowsOut.value,
+    transform: [{ translateY: reduced ? 0 : 8 * rowsOut.value }],
+  }));
+  const toLineStyle = useAnimatedStyle(() => ({ opacity: 1 - toOut.value }));
+  const sendingToStyle = useAnimatedStyle(() => ({ opacity: toIn.value }));
+  const heroStyle = useAnimatedStyle(() => ({ opacity: heroOpacity.value }));
+
   // ── Early exit for error state ──────────────────────────────────────────────
 
   if (errorMessage) {
@@ -732,10 +812,11 @@ export default function ConfirmSplitPayment(props) {
     fiatStats,
   };
   const amountText = formatAmountText(displayAmount, displayDetails);
+  amountTextRef.current = amountText;
   const secondaryText = formatSecondaryText(totalSplitSats, displayDetails);
-  const feeSpeedText = `${formatFeeText(paymentFee, displayDetails)} · ${t(
-    'constants.instant',
-  )}`;
+  const isConfirm = uiState === 'CONFIRM_PAYMENT';
+  const Body = isConfirm ? View : CustomScrollView;
+  const feeText = formatFeeText(paymentFee, displayDetails);
 
   // Names and shares for the recipient row. Display only: equal shares differ
   // by at most the remainder the last person absorbs.
@@ -787,74 +868,170 @@ export default function ConfirmSplitPayment(props) {
     <GlobalThemeView useStandardWidth={false}>
       <View style={[styles.replacementContainer, { width: contentWidth }]}>
         <TopBar title={t('constants.send')} />
-        <CustomScrollView
-          contentContainerStyle={
-            uiState === 'SWAP_RATES_CHANGED'
-              ? styles.swapContainer
-              : styles.balanceScrollContainer
-          }
+        {/* Confirm: hero fixed, only the rows scroll (FadedRows) */}
+        <Body
+          {...(isConfirm
+            ? { style: [styles.body, { paddingTop: heroTop }] }
+            : {
+                contentContainerStyle:
+                  uiState === 'SWAP_RATES_CHANGED'
+                    ? styles.swapContainer
+                    : styles.balanceScrollContainer,
+              })}
         >
           {/* Amount display — always shown except during rate-change intercept */}
           {uiState !== 'SWAP_RATES_CHANGED' && (
-            <View style={styles.hero}>
-              <ThemeText
-                styles={[styles.secondary, { color: tokens.muted }]}
-                content={t('wallet.sendPages.reviewParts.sending')}
-              />
-              <AmountHero
-                amount={amountText}
-                formatAmount={false}
-                amountSize={AMOUNT_HERO_SIZE.primary}
-              />
-              {uiState === 'CONFIRM_PAYMENT' && !!secondaryText && (
+            <View
+              style={styles.hero}
+              onLayout={
+                isConfirm
+                  ? e => {
+                      const { width, height } = e.nativeEvent.layout;
+                      setAmountBox(b =>
+                        b && b.width === width && b.height === height
+                          ? b
+                          : { width, height },
+                      );
+                    }
+                  : undefined
+              }
+            >
+              {!isConfirm && (
                 <ThemeText
-                  variant="body"
-                  CustomNumberOfLines={1}
                   styles={[styles.secondary, { color: tokens.muted }]}
-                  content={secondaryText}
+                  content={t('wallet.sendPages.reviewParts.sending')}
+                />
+              )}
+              <Animated.View style={isConfirm ? heroStyle : undefined}>
+                <AmountHero
+                  amount={amountText}
+                  formatAmount={false}
+                  amountSize={AMOUNT_HERO_SIZE.primary}
+                />
+              </Animated.View>
+              {isConfirm && dustMode && (
+                <AmountDust
+                  mode={dustMode}
+                  text={amountText}
+                  box={amountBox}
+                  color={tokens.ink}
+                  wanderBase={dustWanderBase}
+                  onReady={handleDustReady}
+                  onDone={handleDustDone}
                 />
               )}
             </View>
           )}
 
-          {/* Recipient summary and fee info */}
-          {uiState === 'CONFIRM_PAYMENT' && (
-            <ListCard style={styles.card}>
-              <RowShell
-                minHeight={72}
-                accessibilityLabel={splitNamesText}
-                lead={<SplitAvatars contacts={splitRecipients} />}
-              >
-                <View style={styles.splitTexts}>
+          {/* Recipient line, then flush rows */}
+          {isConfirm && (
+            <>
+              <View style={styles.toLine}>
+                <Animated.View
+                  style={[styles.line, toLineStyle]}
+                  accessible
+                  accessibilityLabel={splitNamesText}
+                  pointerEvents="none"
+                >
                   <ThemeText
-                    styles={styles.splitNames}
+                    styles={[styles.lineText, { color: tokens.muted }]}
+                    content={t('wallet.sendPages.reviewParts.to')}
+                  />
+                  <SplitAvatars contacts={splitRecipients} />
+                  <ThemeText
+                    styles={[
+                      styles.lineText,
+                      styles.lineNames,
+                      { color: tokens.ink },
+                    ]}
                     CustomNumberOfLines={2}
                     content={splitNamesText}
                   />
+                </Animated.View>
+                <Animated.View
+                  style={[styles.sendingTo, sendingToStyle]}
+                  pointerEvents="none"
+                >
                   <ThemeText
-                    variant="hint"
-                    CustomNumberOfLines={1}
-                    content={splitShareText}
+                    styles={[styles.lineText, { color: tokens.muted }]}
+                    CustomNumberOfLines={2}
+                    content={t('wallet.stablecoinSend.sendingTo', {
+                      address: splitNamesText,
+                    })}
                   />
-                </View>
-              </RowShell>
-              {isCalculatingFeeQuote ? (
-                <View style={styles.feeLoading}>
-                  <ThemeText
-                    variant="body"
-                    content={t('wallet.sendPages.feeInfo.title')}
-                    styles={styles.feeLabel}
+                </Animated.View>
+              </View>
+              <View style={styles.spacer} />
+              <FadedRows style={styles.rows}>
+                <Animated.View
+                  pointerEvents={showProgressAnimation ? 'none' : 'auto'}
+                  style={rowsStyle}
+                >
+                  <View style={styles.row}>
+                    <ThemeText
+                      variant="body"
+                      CustomNumberOfLines={1}
+                      styles={{ color: tokens.muted }}
+                      content={splitShareText}
+                    />
+                  </View>
+                  <View
+                    style={[
+                      styles.divider,
+                      { backgroundColor: tokens.divider },
+                    ]}
                   />
-                  <SkeletonBar width={96} height={14} borderRadius={7} />
-                </View>
-              ) : (
-                <KeyValueRow
-                  layout="stacked"
-                  label={t('wallet.sendPages.feeInfo.title')}
-                  value={feeSpeedText}
-                />
-              )}
-            </ListCard>
+                  {!!secondaryText && (
+                    <>
+                      <View style={styles.row}>
+                        <ThemeText
+                          variant="body"
+                          styles={{ color: tokens.muted }}
+                          content={
+                            primaryDisplay.denomination === 'fiat'
+                              ? t('wallet.stablecoinSend.bitcoinAmount')
+                              : t('wallet.sendPages.reviewParts.fiatAmount', {
+                                  currency:
+                                    secondaryDisplay?.forceCurrency ||
+                                    masterInfoObject.fiatCurrency,
+                                })
+                          }
+                        />
+                        <ThemeText
+                          variant="body"
+                          CustomNumberOfLines={1}
+                          styles={styles.rowValue}
+                          content={secondaryText}
+                        />
+                      </View>
+                      <View
+                        style={[
+                          styles.divider,
+                          { backgroundColor: tokens.divider },
+                        ]}
+                      />
+                    </>
+                  )}
+                  <View style={styles.row}>
+                    <ThemeText
+                      variant="body"
+                      styles={{ color: tokens.muted }}
+                      content={t('constants.fee')}
+                    />
+                    {isCalculatingFeeQuote ? (
+                      <SkeletonBar width={96} height={14} borderRadius={7} />
+                    ) : (
+                      <ThemeText
+                        variant="body"
+                        CustomNumberOfLines={1}
+                        styles={styles.rowValue}
+                        content={feeText}
+                      />
+                    )}
+                  </View>
+                </Animated.View>
+              </FadedRows>
+            </>
           )}
 
           {/* Payment method picker */}
@@ -879,7 +1056,7 @@ export default function ConfirmSplitPayment(props) {
 
           {/* Rates changed */}
           {uiState === 'SWAP_RATES_CHANGED' && <SwapRatesChangedState />}
-        </CustomScrollView>
+        </Body>
 
         {/* CHOOSE_METHOD — continue button */}
         {uiState === 'CHOOSE_METHOD' && (
@@ -912,7 +1089,7 @@ export default function ConfirmSplitPayment(props) {
 
         {/* CONFIRM_PAYMENT — swipe slider or progress animation */}
         {uiState === 'CONFIRM_PAYMENT' && (
-          <BottomActions>
+          <BottomActions fade={false}>
             <View style={styles.buttonContainer}>
               {showProgressAnimation ? (
                 <SliderProgressAnimation
@@ -963,8 +1140,8 @@ function SplitAvatars({ contacts = [] }) {
             address={contact?.receiveAddress}
             updated={cache[contact?.uuid]?.updated}
             uri={cache[contact?.uuid]?.localUri}
-            size={32}
-            fontSize={12}
+            size={22}
+            fontSize={10}
           />
         </View>
       ))}
@@ -979,15 +1156,38 @@ const styles = StyleSheet.create({
   },
   hero: { alignItems: 'center' },
   secondary: { marginTop: 4, textAlign: 'center' },
-  card: { marginTop: 48 },
-  splitTexts: { flexGrow: 1, flexShrink: 1 },
-  splitNames: { ...TYPE.body, includeFontPadding: false },
+  toLine: { marginTop: 10, alignItems: 'center' },
+  line: {
+    maxWidth: 300,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  lineText: { ...TYPE.body, textAlign: 'center' },
+  lineNames: { flexShrink: 1 },
+  sendingTo: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  spacer: { flexGrow: 1, minHeight: 24 },
+  rows: { marginBottom: CONTENT_KEYBOARD_OFFSET },
+  row: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingVertical: 8,
+  },
+  rowValue: { flexShrink: 1, textAlign: 'right' },
+  divider: { height: StyleSheet.hairlineWidth },
   avatars: { flexDirection: 'row', alignItems: 'center' },
-  avatarRing: { borderRadius: 18, padding: 2 },
-  avatarOverlap: { marginLeft: -10 },
-  feeLoading: { paddingVertical: 14, gap: 8 },
-  feeLabel: { ...TYPE.body },
+  avatarRing: { borderRadius: 13, padding: 1 },
+  avatarOverlap: { marginLeft: -8 },
   swapContainer: { flexGrow: 1, paddingTop: 132, paddingBottom: FADE },
+  body: { flex: 1 },
   balanceScrollContainer: {
     flexGrow: 1,
     paddingTop: 72,

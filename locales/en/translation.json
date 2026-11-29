@@ -1388,6 +1388,8 @@
         "splitEach": "{{amount}} each",
         "splitDifferent": "Different amounts",
         "sending": "Sending",
+        "to": "to",
+        "fiatAmount": "{{currency}} amount",
         "slideToSend": "Slide to send",
         "verified": "Verified",
         "viewAddress": "View address",

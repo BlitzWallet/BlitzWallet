@@ -1384,6 +1384,8 @@
         "splitEach": "{{amount}} ku nekk",
         "splitDifferent": "Lim yu wuute",
         "sending": "Mingi yónnee",
+        "to": "to",
+        "fiatAmount": "{{currency}} amount",
         "slideToSend": "Xëccal ngir yónnee",
         "verified": "Wóoral na",
         "viewAddress": "Xool adrees bi",

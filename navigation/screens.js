@@ -271,7 +271,11 @@ const FADE_SCREENS = [
   },
   { name: 'InformationPopup', component: InformationPopup },
 
-  { name: 'ConfirmTxPage', component: ConfirmTxPage },
+  {
+    name: 'ConfirmTxPage',
+    component: ConfirmTxPage,
+    options: { animation: 'fade', animationDuration: 200 },
+  },
   {
     name: 'HomeAdmin',
     component: AdminHomeIndex,

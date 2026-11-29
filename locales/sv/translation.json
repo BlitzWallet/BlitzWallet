@@ -1411,6 +1411,8 @@
         "splitEach": "{{amount}} var",
         "splitDifferent": "Olika belopp",
         "sending": "Skickar",
+        "to": "to",
+        "fiatAmount": "{{currency}} amount",
         "slideToSend": "Skjut för att skicka",
         "verified": "Verifierad",
         "viewAddress": "Visa adress",

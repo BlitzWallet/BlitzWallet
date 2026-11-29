@@ -1411,6 +1411,8 @@
         "splitEach": "{{amount}} pro Person",
         "splitDifferent": "Unterschiedliche Beträge",
         "sending": "Wird gesendet",
+        "to": "to",
+        "fiatAmount": "{{currency}} amount",
         "slideToSend": "Zum Senden schieben",
         "verified": "Verifiziert",
         "viewAddress": "Adresse anzeigen",

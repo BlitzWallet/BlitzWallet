@@ -1421,6 +1421,8 @@
         "splitEach": "по {{amount}}",
         "splitDifferent": "Разные суммы",
         "sending": "Отправка",
+        "to": "to",
+        "fiatAmount": "{{currency}} amount",
         "slideToSend": "Сдвиньте для отправки",
         "verified": "Проверено",
         "viewAddress": "Показать адрес",

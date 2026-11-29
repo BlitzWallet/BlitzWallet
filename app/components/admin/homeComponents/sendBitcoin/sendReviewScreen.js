@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import Animated, {
+  Easing,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
+} from 'react-native-reanimated';
 import { useTranslation } from 'react-i18next';
 import { InputTypes } from 'bitcoin-address-parser';
 import {
@@ -12,6 +18,7 @@ import {
   TYPE,
 } from '../../../../constants';
 import { HIDDEN_OPACITY } from '../../../../constants/theme';
+import { fadeMs, useReducedMotion } from '../../../../constants/motion';
 import {
   CustomKeyboardAvoidingView,
   ThemeText,
@@ -22,8 +29,6 @@ import SwipeButtonNew from '../../../../functions/CustomElements/sliderButton';
 import { SliderProgressAnimation } from '../../../../functions/CustomElements/sendPaymentAnimation';
 import TopBar from '../../../../functions/CustomElements/redesign/TopBar';
 import AmountHero from '../../../../functions/CustomElements/redesign/AmountHero';
-import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
-import KeyValueRow from '../../../../functions/CustomElements/redesign/KeyValueRow';
 import useContentWidth from '../../../../functions/CustomElements/redesign/useContentWidth';
 import {
   isSendingPayingEventEmiiter,
@@ -47,7 +52,13 @@ import { waitForForground } from '../../../../hooks/useWaitForForground';
 import normalizeLNURLAddress from '../../../../functions/lnurl/normalizeLNURLAddress';
 import { publishMessage } from '../../../../functions/messaging/publishMessage';
 import customUUID from '../../../../functions/customUUID';
-import RecipientRow from './components/recipientRow';
+import useHeroTop from '../../../../screens/inAccount/confirmTx/useHeroTop';
+import AmountDust from '../../../../screens/inAccount/confirmTx/AmountDust';
+import {
+  clearDustHandoff,
+  setDustHandoff,
+} from '../../../../screens/inAccount/confirmTx/dustModel';
+import RecipientRow, { recipientView } from './components/recipientRow';
 import SwapRatesChangedState from './components/swapRatesChangedState';
 import formatSparkPaymentAddress from './functions/formatSparkPaymentAddress';
 import useSendPaymentDetails from './hooks/useSendPaymentDetails';
@@ -59,6 +70,7 @@ import {
 } from './functions/formatSendText';
 import { buildEnteredFiatValue } from '../../../../functions/txFiatValue';
 import useBlockSendDuringExit from '../../../../functions/unilateralExit/useBlockSendDuringExit';
+import FadedRows from '../../../../functions/CustomElements/redesign/FadedRows';
 import BottomActions from '../../../../functions/CustomElements/redesign/BottomActions';
 import { FADE } from '../../../../functions/CustomElements/redesign/BottomFade';
 
@@ -137,6 +149,7 @@ export default function SendReviewScreen(props) {
     convertedSendAmount,
     paymentValidation,
     primaryDisplay,
+    secondaryDisplay,
     conversionFiatStats,
     isLNURLPayment,
     userPaymentMethod,
@@ -156,6 +169,7 @@ export default function SendReviewScreen(props) {
   const { tokens } = GetThemeColors();
   const { bottomPadding } = useGlobalInsets();
   const contentWidth = useContentWidth();
+  const heroTop = useHeroTop();
 
   const didWarnAboutBudget = useRef(null);
   const [showProgressAnimation, setShowProgressAnimation] = useState(false);
@@ -736,6 +750,7 @@ export default function SendReviewScreen(props) {
 
   const amountText = formatAmountText(displayAmount, details);
   const secondaryText = formatSecondaryText(convertedSendAmount, details);
+  const showOtherRow = !isUsingLRC20 && !!secondaryText;
   const feeAmountText = formatFeeText(effectivePaymentFee, details);
   const feeSpeedText =
     isLightningPayment || isLiquidPayment || isSparkPayment
@@ -743,6 +758,77 @@ export default function SendReviewScreen(props) {
       : t('wallet.sendPages.feeInfo.tenMinutes', {
           numMins: ONCHAIN_SPEED_MINUTES[onchainSpeed],
         });
+
+  // Commit motion. sendingVisual false->true: rows fade down, to-line becomes
+  // "Sending to", amount scatters to dust (or dims when reduced motion).
+  // true->false (send failed, screen stays): everything reverses, dust condenses.
+  const sendingVisual = showProgressAnimation || isUsingFastPay;
+  const reduced = useReducedMotion();
+  const wasSendingVisual = useRef(false);
+  const dustStartedAt = useRef(0);
+  const [dustMode, setDustMode] = useState(null); // null | 'scatter' | 'condense'
+  const [dustWanderBase, setDustWanderBase] = useState(2000);
+  const [amountBox, setAmountBox] = useState(null);
+  const rowsOut = useSharedValue(0); // 0 = review, 1 = sending
+  const toOut = useSharedValue(0);
+  const toIn = useSharedValue(0);
+  const heroOpacity = useSharedValue(1);
+  const toView = recipientView({
+    paymentInfo,
+    contactInfo:
+      fromPage && fromPage !== 'contacts' ? undefined : selectedContactInfo,
+    isDollarBalance:
+      resolvedPaymentMethod === 'USD' || selectedLRC20Asset === USDB_TOKEN_ID,
+    isToken: isUsingLRC20 && selectedLRC20Asset !== USDB_TOKEN_ID,
+    t,
+  });
+
+  useEffect(() => {
+    const was = wasSendingVisual.current;
+    wasSendingVisual.current = sendingVisual;
+    if (was === sendingVisual) return;
+    const slide = reduced ? fadeMs : 200;
+    const ease = { duration: slide, easing: Easing.out(Easing.cubic) };
+    if (sendingVisual) {
+      rowsOut.value = withTiming(1, ease);
+      toOut.value = withTiming(1, { duration: reduced ? fadeMs : 150 });
+      toIn.value = withTiming(1, { duration: slide });
+      if (reduced) {
+        heroOpacity.value = withTiming(0.4, { duration: fadeMs });
+      } else {
+        dustStartedAt.current = Date.now();
+        setDustMode('scatter');
+      }
+      setDustHandoff({ text: amountText, startedAt: Date.now() });
+    } else {
+      clearDustHandoff();
+      rowsOut.value = withTiming(0, ease);
+      toOut.value = withTiming(0, { duration: slide });
+      toIn.value = withTiming(0, { duration: reduced ? fadeMs : 150 });
+      if (dustMode === 'scatter') {
+        setDustWanderBase(Date.now() - dustStartedAt.current);
+        setDustMode('condense');
+      } else {
+        heroOpacity.value = withTiming(1, { duration: fadeMs });
+      }
+    }
+  }, [sendingVisual]);
+
+  const handleDustReady = useCallback(() => {
+    heroOpacity.value = 0;
+  }, []);
+  const handleDustDone = useCallback(() => {
+    heroOpacity.value = 1;
+    setDustMode(null);
+  }, []);
+
+  const rowsStyle = useAnimatedStyle(() => ({
+    opacity: 1 - rowsOut.value,
+    transform: [{ translateY: reduced ? 0 : 8 * rowsOut.value }],
+  }));
+  const toLineStyle = useAnimatedStyle(() => ({ opacity: 1 - toOut.value }));
+  const sendingToStyle = useAnimatedStyle(() => ({ opacity: toIn.value }));
+  const heroStyle = useAnimatedStyle(() => ({ opacity: heroOpacity.value }));
 
   return (
     <CustomKeyboardAvoidingView
@@ -754,45 +840,49 @@ export default function SendReviewScreen(props) {
           title={t('constants.send')}
           showBack={!isSending && !isUsingFastPay}
         />
-        <CustomScrollView
-          contentContainerStyle={
-            uiState === 'SWAP_RATES_CHANGED'
-              ? styles.swapContainer
-              : styles.scrollContainer
-          }
-        >
-          {uiState === 'SWAP_RATES_CHANGED' ? (
+        {uiState === 'SWAP_RATES_CHANGED' ? (
+          <CustomScrollView contentContainerStyle={styles.swapContainer}>
             <SwapRatesChangedState />
-          ) : (
-            <>
-              <View style={styles.hero}>
-                <ThemeText
-                  styles={[styles.secondary, { color: tokens.muted }]}
-                  content={t('wallet.sendPages.reviewParts.sending')}
-                />
+          </CustomScrollView>
+        ) : (
+          <View style={[styles.body, { paddingTop: heroTop }]}>
+            <View
+              style={styles.hero}
+              onLayout={e => {
+                const { width, height } = e.nativeEvent.layout;
+                setAmountBox(b =>
+                  b && b.width === width && b.height === height
+                    ? b
+                    : { width, height },
+                );
+              }}
+            >
+              <Animated.View style={heroStyle}>
                 <AmountHero
                   amount={amountText}
                   formatAmount={false}
                   amountSize={AMOUNT_HERO_SIZE.primary}
                 />
-                {!!secondaryText && (
-                  <ThemeText
-                    variant="body"
-                    CustomNumberOfLines={1}
-                    styles={[styles.secondary, { color: tokens.muted }]}
-                    content={secondaryText}
-                  />
-                )}
-              </View>
-              <ListCard
-                style={[
-                  styles.card,
-                  {
-                    marginBottom: CONTENT_KEYBOARD_OFFSET,
-                  },
-                ]}
+              </Animated.View>
+              {dustMode && (
+                <AmountDust
+                  mode={dustMode}
+                  text={amountText}
+                  box={amountBox}
+                  color={tokens.ink}
+                  wanderBase={dustWanderBase}
+                  onReady={handleDustReady}
+                  onDone={handleDustDone}
+                />
+              )}
+            </View>
+            <View style={styles.toLine}>
+              <Animated.View
+                style={toLineStyle}
+                pointerEvents={sendingVisual ? 'none' : 'auto'}
               >
                 <RecipientRow
+                  variant="line"
                   paymentInfo={paymentInfo}
                   contactInfo={
                     fromPage && fromPage !== 'contacts'
@@ -805,9 +895,53 @@ export default function SendReviewScreen(props) {
                   }
                   isToken={isUsingLRC20 && selectedLRC20Asset !== USDB_TOKEN_ID}
                 />
+              </Animated.View>
+              <Animated.View
+                style={[styles.sendingTo, sendingToStyle]}
+                pointerEvents="none"
+              >
+                <ThemeText
+                  styles={[styles.sendingToText, { color: tokens.muted }]}
+                  CustomNumberOfLines={2}
+                  content={
+                    toView.hasTo
+                      ? t('wallet.stablecoinSend.sendingTo', {
+                          address: toView.name,
+                        })
+                      : t('wallet.sendPages.reviewParts.sending')
+                  }
+                />
+              </Animated.View>
+            </View>
+            <View style={styles.spacer} />
+            <FadedRows style={styles.rows}>
+              <Animated.View
+                pointerEvents={sendingVisual ? 'none' : 'auto'}
+                style={rowsStyle}
+              >
+                <View style={styles.row}>
+                  <ThemeText
+                    variant="body"
+                    styles={{ color: tokens.muted }}
+                    content={t('constants.fee')}
+                  />
+                  {isLoadingFee ? (
+                    <SkeletonBar width={96} height={14} borderRadius={7} />
+                  ) : (
+                    <ThemeText
+                      variant="body"
+                      CustomNumberOfLines={1}
+                      styles={styles.rowValue}
+                      content={feeAmountText}
+                    />
+                  )}
+                </View>
+                <View
+                  style={[styles.divider, { backgroundColor: tokens.divider }]}
+                />
                 {isOnchain ? (
                   <TouchableOpacity
-                    style={styles.feeRow}
+                    style={styles.row}
                     onPress={openSpeedSheet}
                     disabled={isSending || isLoadingFee || isUsingFastPay}
                     accessibilityRole="button"
@@ -815,50 +949,78 @@ export default function SendReviewScreen(props) {
                       'wallet.sendPages.feeInfo.changeSpeedTitle',
                     )}
                   >
-                    <View style={styles.feeText}>
-                      {isLoadingFee ? (
-                        <View style={styles.feeLoading}>
-                          <ThemeText
-                            variant="body"
-                            content={t('wallet.sendPages.feeInfo.title')}
-                            styles={styles.feeLoadingLabel}
-                          />
-                          <View style={styles.feeLoadingValue}>
-                            <SkeletonBar
-                              width={140}
-                              height={14}
-                              borderRadius={7}
-                            />
-                          </View>
-                        </View>
-                      ) : (
-                        <KeyValueRow
-                          layout="stacked"
-                          label={t('wallet.sendPages.feeInfo.title')}
-                          value={`${feeAmountText} · ${feeSpeedText}`}
-                        />
-                      )}
-                    </View>
-                    <ThemeIcon
-                      redesign
-                      iconName="Pencil"
-                      size={18}
-                      colorOverride={tokens.muted}
+                    <ThemeText
+                      variant="body"
+                      styles={{ color: tokens.muted }}
+                      content={t('receive.arrives')}
                     />
+                    <View style={styles.arrives}>
+                      <ThemeText
+                        variant="body"
+                        CustomNumberOfLines={1}
+                        styles={styles.rowValue}
+                        content={feeSpeedText}
+                      />
+                      <ThemeIcon
+                        redesign
+                        iconName="Pencil"
+                        size={16}
+                        colorOverride={tokens.muted}
+                      />
+                    </View>
                   </TouchableOpacity>
                 ) : (
-                  <KeyValueRow
-                    layout="stacked"
-                    label={t('wallet.sendPages.feeInfo.title')}
-                    value={`${feeAmountText} · ${feeSpeedText}`}
+                  <View style={styles.row}>
+                    <ThemeText
+                      variant="body"
+                      styles={{ color: tokens.muted }}
+                      content={t('receive.arrives')}
+                    />
+                    <ThemeText
+                      variant="body"
+                      CustomNumberOfLines={1}
+                      styles={styles.rowValue}
+                      content={feeSpeedText}
+                    />
+                  </View>
+                )}
+                {showOtherRow && (
+                  <View
+                    style={[
+                      styles.divider,
+                      { backgroundColor: tokens.divider },
+                    ]}
                   />
                 )}
-              </ListCard>
-            </>
-          )}
-        </CustomScrollView>
+                {showOtherRow && (
+                  <View style={styles.row}>
+                    <ThemeText
+                      variant="body"
+                      styles={{ color: tokens.muted }}
+                      content={
+                        primaryDisplay.denomination === 'fiat'
+                          ? t('wallet.stablecoinSend.bitcoinAmount')
+                          : t('wallet.sendPages.reviewParts.fiatAmount', {
+                              currency:
+                                secondaryDisplay?.forceCurrency ||
+                                masterInfoObject.fiatCurrency,
+                            })
+                      }
+                    />
+                    <ThemeText
+                      variant="body"
+                      CustomNumberOfLines={1}
+                      styles={styles.rowValue}
+                      content={secondaryText}
+                    />
+                  </View>
+                )}
+              </Animated.View>
+            </FadedRows>
+          </View>
+        )}
 
-        <BottomActions>
+        <BottomActions fade={uiState === 'SWAP_RATES_CHANGED'}>
           {uiState === 'SWAP_RATES_CHANGED' ? (
             <CustomButton
               size="regular"
@@ -906,20 +1068,38 @@ const styles = StyleSheet.create({
     flex: 1,
     ...CENTER,
   },
-  scrollContainer: { flexGrow: 1, paddingTop: 86, paddingBottom: FADE },
+  body: { flex: 1 },
   swapContainer: { flexGrow: 1, paddingTop: 132, paddingBottom: FADE },
   hero: { alignItems: 'center' },
-  secondary: { marginTop: 4 },
-  card: { marginTop: 48 },
+  toLine: { marginTop: 10, alignItems: 'center' },
+  spacer: { flexGrow: 1, minHeight: 24 },
+  rows: { marginBottom: CONTENT_KEYBOARD_OFFSET },
+  sendingTo: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sendingToText: { ...TYPE.body, textAlign: 'center', maxWidth: 300 },
+  row: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingVertical: 8,
+    marginHorizontal: 12,
+  },
+  rowValue: { flexShrink: 1, textAlign: 'right' },
+  arrives: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 1,
+  },
+  divider: { height: StyleSheet.hairlineWidth },
   buttonContainer: {
     alignItems: 'center',
     justifyContent: 'center',
   },
   rateButton: { alignSelf: 'stretch' },
-  feeRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  feeText: { flex: 1 },
-  // Matches KeyValueRow stacked: 14 pad, 22 label, 2 gap, 20 value.
-  feeLoading: { paddingVertical: 14 },
-  feeLoadingLabel: { ...TYPE.body },
-  feeLoadingValue: { height: 20, marginTop: 2, justifyContent: 'center' },
 });

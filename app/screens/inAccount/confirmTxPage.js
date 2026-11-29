@@ -1,10 +1,16 @@
 import { StyleSheet, View, TouchableOpacity } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withTiming,
+} from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import { AMOUNT_HERO_SIZE, FONT, TYPE } from '../../constants';
 import { useNavigation } from '@react-navigation/native';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { GlobalThemeView, ThemeText } from '../../functions/CustomElements';
 import CustomButton from '../../functions/CustomElements/button';
-import MotionLottie from '../../functions/CustomElements/MotionLottie';
 import FormattedSatText from '../../functions/CustomElements/satTextDisplay';
 import AmountHero from '../../functions/CustomElements/redesign/AmountHero';
 import useContentWidth from '../../functions/CustomElements/redesign/useContentWidth';
@@ -12,11 +18,6 @@ import { formatAmountText } from '../../components/admin/homeComponents/sendBitc
 import { useGlobalContextProvider } from '../../../context-store/context';
 import CustomScrollView from '../../functions/CustomElements/scrollView';
 import GetThemeColors from '../../hooks/themeColors';
-import { useGlobalThemeContext } from '../../../context-store/theme';
-import {
-  getConfirmTxAnimation,
-  getErrorTxAnimation,
-} from '../../functions/lottieAnimations';
 import { useSparkWallet } from '../../../context-store/sparkContext';
 import formatTokensNumber from '../../functions/lrc20/formatTokensBalance';
 import { useTranslation } from 'react-i18next';
@@ -36,17 +37,117 @@ import { getNormalizedWebsiteUrl } from '../../functions/getNormalizedWebsiteUrl
 import TextButton from '../../functions/CustomElements/redesign/TextButton';
 import BottomActions from '../../functions/CustomElements/redesign/BottomActions';
 import { FADE } from '../../functions/CustomElements/redesign/BottomFade';
+import TopBar from '../../functions/CustomElements/redesign/TopBar';
+import { fadeMs, useReducedMotion } from '../../constants/motion';
+import StatusMark from './confirmTx/StatusMark';
+import useHeroTop from './confirmTx/useHeroTop';
+import AmountDust from './confirmTx/AmountDust';
+import { takeDustHandoff } from './confirmTx/dustModel';
+
+// Gap from the status row to the amount, and from the amount to the pill.
+const STATUS_GAP = 8;
+const PILL_TOP = 6;
+
+// One revealed block: [delay ms, duration ms, translateY from]. Reveal timings
+// by case, measured from mount. 'condense' = the sent amount re-forms from dust
+// (amount 760, dust out 800-1000); 'fade' = a hand-off with no matching amount
+// (S9, split, token results): dust fades out over 300 ms and the page follows;
+// 'plain' = no hand-off or reduced motion: everything fades in together.
+const PLAIN = [0, fadeMs, 0];
+const REVEAL = {
+  condense: {
+    amount: [760, 200, 0],
+    status: [820, 260, 4],
+    pill: [920, 300, 6],
+    paragraph: [1020, 260, 0],
+    footer: [1020, 260, 0],
+  },
+  fade: {
+    amount: [200, 200, 0],
+    status: [300, 260, 4],
+    pill: [400, 300, 6],
+    paragraph: [500, 260, 0],
+    footer: [500, 260, 0],
+  },
+  // S9 has no amount: heading at 200 ms, then paragraph and footer.
+  unknown: {
+    status: [200, 260, 4],
+    paragraph: [300, 260, 0],
+    footer: [400, 260, 0],
+  },
+  plain: {
+    amount: PLAIN,
+    status: PLAIN,
+    pill: PLAIN,
+    paragraph: PLAIN,
+    footer: PLAIN,
+  },
+};
+
+function Reveal({ children, style, at = PLAIN }) {
+  const [delay, duration, dy] = at;
+  const opacity = useSharedValue(0);
+  useEffect(() => {
+    opacity.value = withDelay(delay, withTiming(1, { duration }));
+  }, []);
+  const animatedStyle = useAnimatedStyle(() => ({
+    opacity: opacity.value,
+    transform: [{ translateY: (1 - opacity.value) * dy }],
+  }));
+  return (
+    <Animated.View style={[style, animatedStyle]}>{children}</Animated.View>
+  );
+}
+
+// The dust canvas, faded out (then unmounted, so no frames at rest) over the
+// amount. Fills its parent; AmountDust centres itself on `box` inside.
+function DustLayer({ condense, text, box, color, wanderBase }) {
+  const opacity = useSharedValue(1);
+  const [gone, setGone] = useState(false);
+  useEffect(() => {
+    const unmount = () => setGone(true);
+    const done = finished => {
+      'worklet';
+      if (finished) scheduleOnRN(unmount);
+    };
+    opacity.value = condense
+      ? withDelay(800, withTiming(0, { duration: 200 }, done))
+      : withTiming(0, { duration: 300 }, done);
+  }, []);
+  const animatedStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
+  if (gone) return null;
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[StyleSheet.absoluteFill, styles.dustLayer, animatedStyle]}
+    >
+      <AmountDust
+        mode="condense"
+        text={text}
+        box={box}
+        color={color}
+        wanderBase={wanderBase}
+      />
+    </Animated.View>
+  );
+}
 
 export default function ConfirmTxPage(props) {
   const { sparkInformation } = useSparkWallet();
   const navigate = useNavigation();
   const { tokens } = GetThemeColors();
-  const { theme, darkModeType } = useGlobalThemeContext();
-  const animationRef = useRef(null);
+  const heroTop = useHeroTop();
   const { t } = useTranslation();
   const { decodedAddedContacts } = useGlobalContactsInfo();
   const { masterInfoObject } = useGlobalContextProvider();
   const contentWidth = useContentWidth();
+  const reduced = useReducedMotion();
+  // Read once per mount: the take clears the store.
+  const [dust] = useState(() => {
+    const h = takeDustHandoff(Date.now());
+    return h && { text: h.text, wanderBase: Date.now() - h.startedAt };
+  });
+  const [amountBox, setAmountBox] = useState(null);
   const [isAddingContact, setIsAddingContact] = useState(false);
   // Set by a send whose outcome could not be confirmed. Non-final: the payment
   // may still have gone through, so there is no resend until it is checked.
@@ -126,21 +227,6 @@ export default function ConfirmTxPage(props) {
   });
   const showRecipientCard = !isLNURLAuth && !!recipientResolved;
 
-  const statusSubtitle = isLNURLAuth
-    ? t('screens.inAccount.confirmTxPage.lnurlAuthSuccess')
-    : !didSucceed
-    ? t('screens.inAccount.confirmTxPage.failedToSend')
-    : props.route.params?.splitHasFailures
-    ? t('screens.inAccount.confirmTxPage.splitPartialFailure')
-    : showPendingMessage
-    ? successActionDescription ||
-      t('screens.inAccount.confirmTxPage.sendingInProgress')
-    : t('screens.inAccount.confirmTxPage.confirmMessage', {
-        context:
-          paymentInformation.direction?.toLowerCase() === 'outgoing'
-            ? 'sent'
-            : 'received',
-      });
   const buttonText = t('constants.done');
 
   const errorMessage = hasError || t('errormessages.genericError');
@@ -157,41 +243,85 @@ export default function ConfirmTxPage(props) {
     token?.tokenMetadata?.decimals,
   );
 
-  const confirmAnimation = getConfirmTxAnimation(theme, darkModeType);
-
-  const errorAnimation = getErrorTxAnimation(theme, darkModeType);
-
-  useEffect(() => {
-    animationRef.current?.play();
-  }, []);
+  const isSplitFailure = !!props.route.params?.splitHasFailures;
+  const isPending = !!showPendingMessage && !successActionDescription;
+  const statusKind = isUnknownOutcome
+    ? 'warn'
+    : !didSucceed
+    ? 'error'
+    : isSplitFailure
+    ? 'warn'
+    : isPending
+    ? 'pending'
+    : 'success';
+  const statusText = !didSucceed
+    ? t('screens.inAccount.confirmTxPage.failedToSend')
+    : isSplitFailure
+    ? t('screens.inAccount.confirmTxPage.splitPartialFailure')
+    : isPending
+    ? t('transactionLabelText.pending')
+    : t('screens.inAccount.confirmTxPage.confirmMessage', {
+        context:
+          paymentInformation.direction?.toLowerCase() === 'outgoing'
+            ? 'sent'
+            : 'received',
+      });
+  // Line under the status: the pending explanation, the payee's LUD-09
+  // message, or the LNURL-auth text.
+  const paragraph = isLNURLAuth
+    ? t('screens.inAccount.confirmTxPage.lnurlAuthSuccess')
+    : isPending
+    ? t('screens.inAccount.confirmTxPage.sendingInProgress')
+    : successActionDescription || '';
+  const scrollContentStyle = [styles.contentContainer, { paddingTop: heroTop }];
+  // Same slot height as the review's TopBar, so the amount tops match.
+  const topBarSpacer = <TopBar showBack={false} title="" />;
 
   if (isUnknownOutcome) {
+    const at = reduced || !dust ? REVEAL.plain : REVEAL.unknown;
     return (
       <GlobalThemeView useStandardWidth={true} styles={styles.globalConatianer}>
+        {topBarSpacer}
         <CustomScrollView
           style={styles.scroll}
-          contentContainerStyle={styles.contentContainer}
+          contentContainerStyle={scrollContentStyle}
         >
-          <MotionLottie
-            ref={animationRef}
-            source={errorAnimation}
-            renderMode="SOFTWARE"
-            loop={false}
-            style={styles.lottie}
-          />
-
-          <ThemeText
-            variant="title"
-            styles={styles.title}
-            content={t('screens.inAccount.confirmTxPage.statusUnknown')}
-          />
-          <ThemeText
-            styles={[styles.status, { color: tokens.muted }]}
-            content={t('screens.inAccount.confirmTxPage.statusUnknownMessage')}
-          />
+          {!!dust && !reduced && (
+            // No amount here: dust over where the review amount sat.
+            <View
+              pointerEvents="none"
+              style={[styles.unknownDust, { top: heroTop }]}
+            >
+              <DustLayer
+                text={dust.text}
+                box={{ width: contentWidth, height: 64 }}
+                color={tokens.ink}
+                wanderBase={dust.wanderBase}
+              />
+            </View>
+          )}
+          <Reveal style={styles.heading} at={at.status}>
+            <StatusMark kind="warn" />
+            <ThemeText
+              variant="title"
+              styles={styles.title}
+              content={t('screens.inAccount.confirmTxPage.statusUnknown')}
+            />
+          </Reveal>
+          <Reveal style={styles.paragraphWrap} at={at.paragraph}>
+            <ThemeText
+              styles={[styles.paragraph, { color: tokens.muted }]}
+              content={t(
+                'screens.inAccount.confirmTxPage.statusUnknownMessage',
+              )}
+            />
+          </Reveal>
         </CustomScrollView>
         <BottomActions style={styles.actions}>
-          <View style={[styles.footer, { width: contentWidth }]}>
+          <Reveal
+            style={[styles.footer, { width: contentWidth }]}
+            at={at.footer}
+          >
             <CustomButton
               size="regular"
               actionFunction={() => {
@@ -219,7 +349,7 @@ export default function ConfirmTxPage(props) {
               text={t('screens.inAccount.confirmTxPage.sendReport')}
               align="center"
             />
-          </View>
+          </Reveal>
         </BottomActions>
       </GlobalThemeView>
     );
@@ -228,25 +358,22 @@ export default function ConfirmTxPage(props) {
   if (props.route.params?.isSplitPayment && props.route.params?.isRequset) {
     return (
       <GlobalThemeView useStandardWidth={true} styles={styles.globalConatianer}>
+        {topBarSpacer}
         <CustomScrollView
           style={styles.scroll}
-          contentContainerStyle={styles.contentContainer}
+          contentContainerStyle={scrollContentStyle}
         >
-          <MotionLottie
-            ref={animationRef}
-            source={didSucceed ? confirmAnimation : errorAnimation}
-            renderMode="SOFTWARE"
-            loop={false}
-            style={styles.lottie}
-          />
-          <ThemeText
-            variant="title"
-            styles={styles.title}
-            content={t('screens.inAccount.confirmTxPage.bulkSuccess')}
-          />
+          <Reveal style={styles.heading}>
+            <StatusMark kind={statusKind} />
+            <ThemeText
+              variant="title"
+              styles={styles.title}
+              content={t('screens.inAccount.confirmTxPage.bulkSuccess')}
+            />
+          </Reveal>
         </CustomScrollView>
         <BottomActions style={styles.actions}>
-          <View style={[styles.footer, { width: contentWidth }]}>
+          <Reveal style={[styles.footer, { width: contentWidth }]}>
             <CustomButton
               size="regular"
               actionFunction={() => {
@@ -258,112 +385,171 @@ export default function ConfirmTxPage(props) {
               }}
               textContent={t('constants.continue')}
             />
-          </View>
+          </Reveal>
         </BottomActions>
       </GlobalThemeView>
     );
   }
 
+  const showHero = (didSucceed || amount > 0) && !isLNURLAuth;
+  // The exact string AmountHero shows; the dust only re-forms an identical one.
+  const heroText =
+    displayAmount && paymentDisplay
+      ? formatAmountText(displayAmount, {
+          masterInfoObject,
+          primaryDisplay: paymentDisplay,
+          conversionFiatStats: paymentDisplay.forceFiatStats,
+          isUsingLRC20: !!displayTokenTicker,
+          tokenDecimals: token?.tokenMetadata?.decimals ?? 0,
+          displayTokenTicker,
+        })
+      : null;
+  const showDust = !!dust && !reduced && showHero;
+  const condense = showDust && dust.text === heroText;
+  const at = !showDust
+    ? REVEAL.plain
+    : condense
+    ? REVEAL.condense
+    : REVEAL.fade;
+  const statusRow = (
+    <>
+      <StatusMark kind={statusKind} />
+      <ThemeText styles={styles.statusText} content={statusText} />
+    </>
+  );
+
   return (
     <GlobalThemeView useStandardWidth={true} styles={styles.globalConatianer}>
+      {topBarSpacer}
       <CustomScrollView
         style={styles.scroll}
-        contentContainerStyle={styles.contentContainer}
+        contentContainerStyle={scrollContentStyle}
       >
-        <MotionLottie
-          ref={animationRef}
-          source={didSucceed ? confirmAnimation : errorAnimation}
-          renderMode="SOFTWARE"
-          loop={false}
-          style={styles.lottie}
-        />
-        {(didSucceed || amount > 0) && !isLNURLAuth && (
+        {showHero ? (
           <View style={styles.hero}>
-            {displayAmount && paymentDisplay ? (
-              <AmountHero
-                amount={formatAmountText(displayAmount, {
-                  masterInfoObject,
-                  primaryDisplay: paymentDisplay,
-                  conversionFiatStats: paymentDisplay.forceFiatStats,
-                  isUsingLRC20: !!displayTokenTicker,
-                  tokenDecimals: token?.tokenMetadata?.decimals ?? 0,
-                  displayTokenTicker,
-                })}
-                formatAmount={false}
-                amountSize={AMOUNT_HERO_SIZE.primary}
-              />
-            ) : (
-              <FormattedSatText
-                styles={styles.amountText}
-                neverHideBalance={true}
-                balance={isLRC20Payment ? formattedTokensBalance : amount}
-                useCustomLabel={isLRC20Payment}
-                customLabel={token?.tokenMetadata?.tokenTicker}
-                useMillionDenomination={true}
-                globalBalanceDenomination={
-                  paymentDisplay && !isLRC20Payment
-                    ? paymentDisplay.denomination
-                    : undefined
-                }
-                forceCurrency={
-                  paymentDisplay && !isLRC20Payment
-                    ? paymentDisplay.forceCurrency
-                    : null
-                }
-                forceFiatStats={
-                  paymentDisplay && !isLRC20Payment
-                    ? paymentDisplay.forceFiatStats
-                    : null
-                }
-              />
-            )}
+            <Reveal style={styles.statusRow} at={at.status}>
+              {statusRow}
+            </Reveal>
+            {/* Plain View so the dust can measure the amount. */}
+            <View
+              style={styles.amountBox}
+              onLayout={e => {
+                const { width, height } = e.nativeEvent.layout;
+                setAmountBox(b =>
+                  b && b.width === width && b.height === height
+                    ? b
+                    : { width, height },
+                );
+              }}
+            >
+              <Reveal at={at.amount}>
+                {heroText != null ? (
+                  <AmountHero
+                    amount={heroText}
+                    formatAmount={false}
+                    amountSize={AMOUNT_HERO_SIZE.primary}
+                    mutedValue={!didSucceed}
+                  />
+                ) : (
+                  <FormattedSatText
+                    styles={[
+                      styles.amountText,
+                      !didSucceed && { color: tokens.muted },
+                    ]}
+                    neverHideBalance={true}
+                    balance={isLRC20Payment ? formattedTokensBalance : amount}
+                    useCustomLabel={isLRC20Payment}
+                    customLabel={token?.tokenMetadata?.tokenTicker}
+                    useMillionDenomination={true}
+                    globalBalanceDenomination={
+                      paymentDisplay && !isLRC20Payment
+                        ? paymentDisplay.denomination
+                        : undefined
+                    }
+                    forceCurrency={
+                      paymentDisplay && !isLRC20Payment
+                        ? paymentDisplay.forceCurrency
+                        : null
+                    }
+                    forceFiatStats={
+                      paymentDisplay && !isLRC20Payment
+                        ? paymentDisplay.forceFiatStats
+                        : null
+                    }
+                  />
+                )}
+              </Reveal>
+              {showDust && amountBox && (
+                <DustLayer
+                  condense={condense}
+                  text={dust.text}
+                  box={amountBox}
+                  color={didSucceed ? tokens.ink : tokens.muted}
+                  wanderBase={dust.wanderBase}
+                />
+              )}
+            </View>
           </View>
+        ) : isLNURLAuth ? (
+          <Reveal style={styles.heading}>
+            <StatusMark kind={statusKind} />
+            <ThemeText
+              variant="title"
+              styles={styles.title}
+              content={t('screens.inAccount.confirmTxPage.walletConnected')}
+            />
+          </Reveal>
+        ) : (
+          <Reveal style={styles.statusRowInline} at={at.status}>
+            {statusRow}
+          </Reveal>
         )}
-
-        {isLNURLAuth && (
-          <ThemeText
-            variant="title"
-            styles={styles.title}
-            content={t('screens.inAccount.confirmTxPage.walletConnected')}
-          />
-        )}
-
-        <ThemeText
-          styles={[styles.status, { color: tokens.muted }]}
-          content={statusSubtitle}
-        />
 
         {showRecipientCard && (
-          <TouchableOpacity
-            activeOpacity={recipientResolved.fullAddress ? 0.6 : 1}
-            disabled={!recipientResolved.fullAddress}
-            onPress={() =>
-              navigate.navigate('CustomHalfModal', {
-                wantedContent: 'sendAddress',
-                address: recipientResolved.fullAddress,
-                title: t(
-                  'screens.inAccount.receiveBtcPage.invoiceDescription_lightningAddress',
-                ),
-                sliderHight: 0.6,
-              })
-            }
-            style={[styles.recipientCard, { backgroundColor: tokens.surface }]}
-          >
-            <RecipientAvatar
-              resolved={recipientResolved}
-              size={30}
-              backgroundColor={tokens.disc}
-            />
+          <Reveal style={styles.pillWrap} at={at.pill}>
+            <TouchableOpacity
+              activeOpacity={recipientResolved.fullAddress ? 0.6 : 1}
+              disabled={!recipientResolved.fullAddress}
+              onPress={() =>
+                navigate.navigate('CustomHalfModal', {
+                  wantedContent: 'sendAddress',
+                  address: recipientResolved.fullAddress,
+                  title: t(
+                    'screens.inAccount.receiveBtcPage.invoiceDescription_lightningAddress',
+                  ),
+                  sliderHight: 0.6,
+                })
+              }
+              style={[
+                styles.recipientCard,
+                { backgroundColor: tokens.surface },
+              ]}
+            >
+              <RecipientAvatar
+                resolved={recipientResolved}
+                size={30}
+                backgroundColor={tokens.disc}
+              />
+              <ThemeText
+                styles={styles.recipientName}
+                CustomNumberOfLines={2}
+                content={recipientResolved.displayName}
+              />
+            </TouchableOpacity>
+          </Reveal>
+        )}
+
+        {!!paragraph && (
+          <Reveal style={styles.paragraphWrap} at={at.paragraph}>
             <ThemeText
-              styles={styles.recipientName}
-              CustomNumberOfLines={1}
-              content={recipientResolved.displayName}
+              styles={[styles.paragraph, { color: tokens.muted }]}
+              content={paragraph}
             />
-          </TouchableOpacity>
+          </Reveal>
         )}
       </CustomScrollView>
       <BottomActions style={styles.actions}>
-        <View style={[styles.footer, { width: contentWidth }]}>
+        <Reveal style={[styles.footer, { width: contentWidth }]} at={at.footer}>
           <CustomButton
             size="regular"
             tone={didSucceed ? undefined : 'secondary'}
@@ -501,7 +687,7 @@ export default function ConfirmTxPage(props) {
               textContent={t('contacts.contactsPage.addContactButton')}
             />
           )}
-        </View>
+        </Reveal>
       </BottomActions>
     </GlobalThemeView>
   );
@@ -516,28 +702,57 @@ const styles = StyleSheet.create({
   contentContainer: {
     flexGrow: 1,
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'flex-start',
     width: '100%',
-    paddingTop: 16,
     paddingBottom: FADE,
   },
-  lottie: { width: 125, height: 125 },
-  hero: { marginTop: 12, alignItems: 'center' },
+  // Relative: the status row hangs STATUS_GAP above the amount.
+  // Stretch: the dust sizes its glyphs from this width, as on the review.
+  hero: { alignItems: 'center', position: 'relative', alignSelf: 'stretch' },
+  amountBox: { alignItems: 'center', alignSelf: 'stretch' },
+  dustLayer: { alignItems: 'center' },
+  unknownDust: { position: 'absolute', left: 0, right: 0, height: 64 },
+  statusRow: {
+    position: 'absolute',
+    bottom: '100%',
+    marginBottom: STATUS_GAP,
+    left: 0,
+    right: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    columnGap: 8,
+  },
+  statusRowInline: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    columnGap: 8,
+  },
+  statusText: {
+    ...TYPE.body,
+    fontFamily: FONT.Title_Regular,
+    includeFontPadding: false,
+    flexShrink: 1,
+    textAlign: 'center',
+  },
+  heading: { alignItems: 'center', rowGap: 12 },
   amountText: {
     fontFamily: FONT.Title_Medium,
-    fontSize: 56,
-    letterSpacing: -1.96,
+    fontSize: AMOUNT_HERO_SIZE.primary,
+    letterSpacing: -(AMOUNT_HERO_SIZE.primary * 0.035),
     includeFontPadding: false,
   },
-  title: { textAlign: 'center', marginTop: 12 },
-  status: {
+  title: { textAlign: 'center' },
+  paragraphWrap: { alignItems: 'center', marginTop: 20 },
+  paragraph: {
+    ...TYPE.body,
     fontFamily: FONT.Title_Regular,
-    ...TYPE.button,
     includeFontPadding: false,
     maxWidth: 300,
     textAlign: 'center',
-    marginTop: 8,
   },
+  pillWrap: { alignSelf: 'center', maxWidth: '100%', marginTop: PILL_TOP },
   actions: { alignItems: 'center' },
   footer: { paddingTop: 8, rowGap: 4 },
   linkText: {
@@ -550,7 +765,6 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     maxWidth: '100%',
     minHeight: 54,
-    marginTop: 40,
     paddingVertical: 12,
     paddingLeft: 12,
     paddingRight: 20,

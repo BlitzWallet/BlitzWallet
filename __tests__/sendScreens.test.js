@@ -35,8 +35,17 @@ jest.mock('react-native-reanimated', () => {
     __esModule: true,
     default: { View },
     FadeIn: { duration: () => undefined },
+    Easing: { out: () => undefined, cubic: undefined },
+    useSharedValue: v => ({ value: v }),
+    useAnimatedStyle: fn => fn(),
+    withTiming: v => v,
+    useReducedMotion: () => false,
   };
 });
+jest.mock('../app/screens/inAccount/confirmTx/AmountDust', () => ({
+  __esModule: true,
+  default: () => null,
+}));
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => mockNavigate,
   useFocusEffect: () => {},
@@ -169,7 +178,10 @@ jest.mock(
 );
 jest.mock(
   '../app/components/admin/homeComponents/sendBitcoin/components/recipientRow',
-  () => mockStub('recipient'),
+  () => ({
+    ...mockStub('recipient'),
+    recipientView: () => ({ hasTo: false, name: '' }),
+  }),
 );
 jest.mock(
   '../app/components/admin/homeComponents/sendBitcoin/components/swapRatesChangedState',
