@@ -1374,7 +1374,11 @@
       "feeInfo": {
         "title": "Njëg ak gaawaay",
         "backTextToAmount": "{{amount}}",
-        "tenMinutes": "{{numMins}} minit"
+        "tenMinutes": "{{numMins}} minit",
+        "changeSpeedTitle": "Soppi gaawaayu fey bi",
+        "fast": "Gaaw",
+        "medium": "Diggu-dóomu",
+        "slow": "Yéex"
       },
       "reviewParts": {
         "splitNamesOne": "{{first}}",
@@ -2210,7 +2214,7 @@
       "unsupportedDesc": "Su fekkee am nga xaalis ba tey ci {{type}}, jotaatal sa baati jotaat Blitz ci kalpe bu ko nangu ngir jot ci sa xaalis. Soxla nga ndimbal? Jokkool ak nun ci suuf.",
       "contactUs": "Jokkoo ak nun",
       "refundInProgress": "Delloo bi mingi dox. Bul tëj app bi ba mu jeex.",
-      "refundComplete": "Delloo bi jeex na. Sa xaalis dellu na ci sa kalpe Liquid."
+      "refundComplete": "Delloo bi jeex na."
     },
     "notifications": {
       "mainToggle": "Nangu xamle yi",
@@ -2941,7 +2945,8 @@
         "statusFailed": "Fey bii doxuwul. Mën nga koo yónneewaata te amul jafe-jafe.",
         "stablecoinDesc": "{{asset}} ci {{chain}}",
         "walletConnected": "Kalpe bi lëkkaloo na",
-        "lud9SuccessAction": "Xool resi bi"
+        "lud9SuccessAction": "Xool resi bi",
+        "splitPartialFailure": "Ñépp ñi bokk ci séddale bi feyuñu leen. Yenn fey yi antuwul wala mënuñu leen wóoral. Xoolal sa jëf yi laata nga leen di yónneewaat."
       },
       "expandedTxPage": {
         "confirmMessage_sent": "Lim bi ñu yónnee",
@@ -2964,7 +2969,11 @@
         "moreDetails": "Yeneen leeral",
         "showLess": "Wone lu gën a néew",
         "waitingForConfirmations": "Mingi xaar {{count}} dëggal",
-        "claimError": "Njuumte bi ñuy jël fey bi."
+        "claimError": "Njuumte bi ñuy jël fey bi.",
+        "valueWhenSent": "Njëg li ko yónnee",
+        "valueWhenReceived": "Njëg li ko jot",
+        "rateAtTime": "Taux bi ci saa soosu",
+        "valueToday": "Njëg li tey"
       },
       "explorePage": {
         "timeLeft": "({{time}} a des)",
