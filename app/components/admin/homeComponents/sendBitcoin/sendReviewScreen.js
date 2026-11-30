@@ -835,11 +835,12 @@ export default function SendReviewScreen(props) {
                 );
               }}
             >
-              <Animated.View style={heroStyle}>
+              <Animated.View style={[styles.heroAmount, heroStyle]}>
                 <AmountHero
                   amount={amountText}
                   formatAmount={false}
                   amountSize={AMOUNT_HERO_SIZE.primary}
+                  fill
                 />
               </Animated.View>
               {!reduced && (
@@ -1050,6 +1051,8 @@ const styles = StyleSheet.create({
   body: { flex: 1 },
   swapContainer: { flexGrow: 1, paddingTop: 132, paddingBottom: FADE },
   hero: { alignItems: 'center' },
+  // Full width: the hero text centres itself (AmountHero `fill`).
+  heroAmount: { alignSelf: 'stretch' },
   toLine: { marginTop: 10, alignItems: 'center' },
   spacer: { flexGrow: 1, minHeight: 24 },
   rows: { marginBottom: CONTENT_KEYBOARD_OFFSET },

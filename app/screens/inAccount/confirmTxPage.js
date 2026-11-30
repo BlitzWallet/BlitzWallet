@@ -548,13 +548,22 @@ export default function ConfirmTxPage(props) {
 
         {showHero && (
           <View style={styles.amountBox} onLayout={trackAmount('amount')}>
-            <Reveal at={at.amount}>
-              <View style={amountHidden && styles.hiddenAmount}>
+            <Reveal
+              at={at.amount}
+              style={heroText != null && styles.heroAmount}
+            >
+              <View
+                style={[
+                  heroText != null && styles.heroAmount,
+                  amountHidden && styles.hiddenAmount,
+                ]}
+              >
                 {heroText != null ? (
                   <AmountHero
                     amount={heroText}
                     formatAmount={false}
                     amountSize={AMOUNT_HERO_SIZE.primary}
+                    fill
                     mutedValue={!didSucceed}
                   />
                 ) : (
@@ -804,6 +813,8 @@ const styles = StyleSheet.create({
   amountBox: { alignItems: 'center', alignSelf: 'stretch' },
   dustLayer: { alignItems: 'center' },
   hiddenAmount: { opacity: 0 },
+  // Full width: the hero text centres itself (AmountHero `fill`), as on the review.
+  heroAmount: { alignSelf: 'stretch' },
   dustSlot: { alignSelf: 'stretch', height: 0 },
   dustBox: { position: 'absolute', left: 0, right: 0 },
   statusWrap: { marginTop: 20, alignSelf: 'stretch' },

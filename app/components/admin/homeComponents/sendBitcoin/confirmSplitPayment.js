@@ -900,11 +900,14 @@ export default function ConfirmSplitPayment(props) {
                   content={t('wallet.sendPages.reviewParts.sending')}
                 />
               )}
-              <Animated.View style={isConfirm ? heroStyle : undefined}>
+              <Animated.View
+                style={[styles.heroAmount, isConfirm && heroStyle]}
+              >
                 <AmountHero
                   amount={amountText}
                   formatAmount={false}
                   amountSize={AMOUNT_HERO_SIZE.primary}
+                  fill
                 />
               </Animated.View>
               {isConfirm && !reduced && (
@@ -1154,6 +1157,8 @@ const styles = StyleSheet.create({
     ...CENTER,
   },
   hero: { alignItems: 'center' },
+  // Full width: the hero text centres itself (AmountHero `fill`).
+  heroAmount: { alignSelf: 'stretch' },
   secondary: { marginTop: 4, textAlign: 'center' },
   toLine: { marginTop: 10, alignItems: 'center' },
   line: {

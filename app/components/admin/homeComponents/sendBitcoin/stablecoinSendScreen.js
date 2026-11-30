@@ -854,12 +854,15 @@ export default function StablecoinSendScreen() {
                 : undefined
             }
           >
-            <Animated.View style={isConfirmMode ? heroStyle : undefined}>
+            <Animated.View
+              style={[styles.heroAmount, isConfirmMode && heroStyle]}
+            >
               <AmountHero
                 amount={amountText}
                 formatAmount={false}
                 mutedValue={!convertedSendAmount}
                 amountSize={AMOUNT_HERO_SIZE.primary}
+                fill
               />
             </Animated.View>
             {isConfirmMode && !reduced && (
@@ -1106,6 +1109,8 @@ const styles = StyleSheet.create({
   body: { flex: 1 },
   keyboard: { marginVertical: CONTENT_KEYBOARD_OFFSET },
   hero: { alignItems: 'center' },
+  // Full width: the hero text centres itself (AmountHero `fill`).
+  heroAmount: { alignSelf: 'stretch' },
   secondary: { marginTop: 4, textAlign: 'center' },
   toLine: { marginTop: 10, alignItems: 'center' },
   line: {

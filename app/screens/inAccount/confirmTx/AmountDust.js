@@ -1,16 +1,14 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { useWindowDimensions } from 'react-native';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useNavigation } from '@react-navigation/native';
+import { PixelRatio, Platform, useWindowDimensions, View } from 'react-native';
 import {
   AlphaType,
   Atlas,
   Canvas,
   ColorType,
-  Group,
-  Mask,
-  Path,
-  Rect,
+  Image,
   Skia,
-  useFont,
+  useTypeface,
 } from '@shopify/react-native-skia';
 import {
   makeMutable,
@@ -34,6 +32,7 @@ import {
   slideTime,
   sweepAt,
 } from './dustModel';
+import { DUST_FAMILY, makeAmountParagraph, rasterInk } from './dustText';
 
 const FONT = require('../../../assets/fonts/Poppins-Medium.ttf');
 // Last sampling, reused by the next mount with the same text and size: the
@@ -85,50 +84,69 @@ export default function AmountDust({
   const { width: W, height: SH } = useWindowDimensions();
   // Centred on the amount and tall enough for the spread to reach the screen edges.
   const H = Math.round(SH * 1.2);
-  const chars = useMemo(() => Array.from(text), [text]);
-  const font60 = useFont(FONT, BASE);
-  const w60 = useMemo(() => {
-    if (!font60) return 0;
-    const g = chars.map(c => font60.getGlyphIDs(c)[0]);
-    return font60.getGlyphWidths(g).reduce((a, b) => a + b + LS, 0);
-  }, [font60, chars]);
+  // The text is shaped as a paragraph (see dustText) using Poppins-Medium,
+  // which bundles all supported currency glyphs directly.
+  const typeface = useTypeface(FONT);
+  const provider = useMemo(() => {
+    if (!typeface) return null;
+    const p = Skia.TypefaceFontProvider.Make();
+    p.registerFont(typeface, DUST_FAMILY);
+    return p;
+  }, [typeface]);
+  const w60 = useMemo(
+    () =>
+      provider
+        ? makeAmountParagraph(
+            text,
+            provider,
+            BASE,
+            LS,
+            color,
+          ).getMaxIntrinsicWidth()
+        : 0,
+    [provider, text, color],
+  );
   // adjustsFontSizeToFit: shrink only when the text is wider than the box
   const fontSize =
     w60 && box?.width ? BASE * Math.min(1, box.width / w60) : BASE;
-  const font = useFont(FONT, fontSize);
 
   // particles: one grain per sample point; glyphs: the same text as one solid
-  // path, drawn wherever grains have not yet left.
+  // paragraph, drawn wherever grains have not yet left.
   // step: sample spacing (pt), sized so every amount makes ~DUST.GRAINS grains.
-  const sampleKey = `${text}|${box?.width}|${W}|${H}`;
+  const sampleKey = `${text}|${color}|${box?.width}|${box?.height}|${W}|${H}`;
   const { particles, glyphs, step } = useMemo(() => {
     if (lastSample?.key === sampleKey) return lastSample;
-    if (!font || !w60 || font.getSize() !== fontSize)
-      return { particles: [], glyphs: null, step: DUST.SAMPLE_STEP };
-    const all = Skia.Path.Make();
-    const g = chars.map(c => font.getGlyphIDs(c)[0]);
-    const widths = font.getGlyphWidths(g);
-    const { ascent, descent } = font.getMetrics();
-    const baseline = H / 2 - (-ascent + descent) / 2 - ascent;
-    let x = (W - widths.reduce((a, b) => a + b + LS, 0)) / 2;
-    const paths = [];
-    chars.forEach((c, i) => {
-      const path = Skia.Path.MakeFromText(c, x, baseline, font);
-      x += widths[i] + LS;
-      if (!path) return;
-      all.addPath(path);
-      paths.push(path);
-    });
+    if (!provider || !w60)
+      return {
+        particles: [],
+        glyphs: null,
+        step: DUST.SAMPLE_STEP,
+      };
+    const para = makeAmountParagraph(text, provider, fontSize, LS, color);
+    // One Poppins ascent below the top of RN's line (`box`, centred in the
+    // canvas); fallback glyphs share its baseline. Android grows that line for
+    // a fallback font's deeper descent (Arabic), so its height is box's.
+    const { ascent, descent } = Skia.Font(typeface, fontSize).getMetrics();
+    const baseline = H / 2 - (box?.height ?? -ascent + descent) / 2 - ascent;
+    // Where RN Text puts it, so the hand-off doesn't jump: centred on a frame
+    // Yoga snaps to the pixel grid. SkParagraph (like Android's text engine)
+    // spends half of each glyph's letter spacing before it, shifting the line
+    // by LS / 2 (its `left`); iOS CoreText spends it all after, so on iOS the
+    // first glyph sits at the frame's edge.
+    const x =
+      PixelRatio.roundToNearestPixel((W - para.getMaxIntrinsicWidth()) / 2) -
+      (Platform.OS === 'ios' ? para.getLineMetrics()[0].left : 0);
+    const y = baseline - para.getLineMetrics()[0].baseline;
+    const ink = rasterInk(para, x, y);
+    const b = ink.bounds;
     const sample = st => {
       const pts = [];
-      for (const path of paths) {
-        const b = path.getBounds();
-        const x0 = Math.ceil(b.x / st) * st;
-        const y0 = Math.ceil(b.y / st) * st;
-        for (let py = y0; py <= b.y + b.height; py += st)
-          for (let px = x0; px <= b.x + b.width; px += st)
-            if (path.contains(px, py)) pts.push({ x: px, y: py });
-      }
+      if (!b) return pts;
+      const x0 = Math.ceil(b.x / st) * st;
+      const y0 = Math.ceil(b.y / st) * st;
+      for (let py = y0; py <= b.y + b.height; py += st)
+        for (let px = x0; px <= b.x + b.width; px += st)
+          if (ink.inked(px, py)) pts.push({ x: px, y: py });
       return pts;
     };
     let st = DUST.SAMPLE_STEP;
@@ -140,11 +158,11 @@ export default function AmountDust({
     lastSample = {
       key: sampleKey,
       particles: makeParticles(pts, DUST.SEED),
-      glyphs: all,
+      glyphs: ink,
       step: st,
     };
     return lastSample;
-  }, [font, fontSize, w60, chars, W, H, sampleKey]);
+  }, [provider, typeface, fontSize, w60, text, color, W, H, sampleKey]);
 
   // Plain array: worklet closures copy it to the UI thread.
   const ink = useMemo(
@@ -173,7 +191,7 @@ export default function AmountDust({
       w * 4,
     );
   }, [ink]);
-  // Opaque black 2×2: a released grain's hole in the solid text (luminance mask).
+  // Opaque black 2×2: a released grain's hole, erased from the solid text.
   const holeSprite = useMemo(
     () =>
       Skia.Image.MakeImage(
@@ -270,10 +288,31 @@ export default function AmountDust({
     }
     finished.value = false;
   }, [mode]);
-  // From here the canvas draws the amount, so callers hide their text.
+  // Hand-off from the caller's text (onReady callers) to the canvas. A Skia
+  // view paints only once its screen is on display, and then a frame or two
+  // after it is asked (it presents asynchronously): hiding the text as soon as
+  // the dust was ready left a frame with neither (the amount blinked out after
+  // "Loading details"). So the solid amount turns on once the screen has
+  // appeared (or the slide has started), and the text hides two frames later:
+  // at worst the two overlap for a frame.
+  const solid = useSharedValue(onReady ? 0 : 1);
+  const navigation = useNavigation();
+  const [shown, setShown] = useState(!onReady);
+  useEffect(
+    () =>
+      navigation.addListener('transitionEnd', e => {
+        if (!e.data.closing) setShown(true);
+      }),
+    [navigation],
+  );
   useEffect(() => {
-    if (ready) onReady?.();
-  }, [ready, mode]);
+    if (!ready || !(shown || mode)) return;
+    solid.value = 1;
+    let id = requestAnimationFrame(() => {
+      id = requestAnimationFrame(() => onReady?.());
+    });
+    return () => cancelAnimationFrame(id);
+  }, [ready, shown, mode]);
 
   // The clock and slide inputs: the mapper below re-runs when any of them
   // changes. `snap` reads them once per pass (not per grain), on the UI thread
@@ -360,18 +399,13 @@ export default function AmountDust({
     if (!N) return;
     fill(particles, cells.value, holes.value, transforms.value, snap(inputs));
   }, [holes, transforms]);
-  // The text mask's layers cover only the glyphs (plus anti-aliasing), not
-  // the whole screen-sized canvas: holes elsewhere have nothing to cut.
-  const band = useMemo(() => {
-    if (!glyphs) return null;
-    const b = glyphs.getBounds();
-    return Skia.XYWHRect(b.x - 2, b.y - 2, b.width + 4, b.height + 4);
-  }, [glyphs]);
-
   if (!box?.width) return null;
   return (
-    <Canvas
+    // The wrapper blocks touches: Skia's Android view manager drops
+    // pointerEvents, and this canvas reaches over the top bar.
+    <View
       pointerEvents="none"
+      collapsable={false}
       style={{
         position: 'absolute',
         alignSelf: 'center',
@@ -380,28 +414,26 @@ export default function AmountDust({
         top: box.height / 2 - H / 2,
       }}
     >
-      {!!N && !!holeSprite && !debugOverlay && (
-        <Group clip={band}>
-          <Mask
-            mode="luminance"
-            mask={
-              <Group>
-                <Rect x={0} y={0} width={W} height={H} color="white" />
-                <Atlas
-                  image={holeSprite}
-                  sprites={sprites}
-                  transforms={holes}
-                />
-              </Group>
-            }
-          >
-            <Path path={glyphs} color={color} />
-          </Mask>
-        </Group>
-      )}
-      {!!N && !!sprite && (
-        <Atlas image={sprite} sprites={cells} transforms={transforms} />
-      )}
-    </Canvas>
+      <Canvas style={{ width: W, height: H }}>
+        {/* The sampled raster, then each released grain's hole erased from it
+            (dstOut; the canvas is a transparent overlay, so only the raster is
+            cut). A luminance Mask did the same through a layer that drew the
+            text's anti-aliased edges ~3% lighter than RN Text. */}
+        {!!N && !!holeSprite && !debugOverlay && (
+          <>
+            <Image image={glyphs.image} {...glyphs.rect} opacity={solid} />
+            <Atlas
+              image={holeSprite}
+              sprites={sprites}
+              transforms={holes}
+              blendMode="dstOut"
+            />
+          </>
+        )}
+        {!!N && !!sprite && (
+          <Atlas image={sprite} sprites={cells} transforms={transforms} />
+        )}
+      </Canvas>
+    </View>
   );
 }
