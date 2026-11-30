@@ -56,10 +56,12 @@ async function runFullRestoreSparkState({
   isRestoringState = true;
   try {
     const handle = await acquire(mnemonic, { mode: 'client', borrow: true });
+    // Snapshot the pre-Breez DB marker BEFORE awaiting sync so early deposit
+    // claims or sends cannot poison hadRows / newestRowAt.
+    const marker = await getMigrationMarker(identityPubKey);
     // A timed-out sync still leaves the local Breez store readable.
     if (isInitialRestore) await handle.sync(SYNC_TIMEOUT_MS);
 
-    const marker = await getMigrationMarker(identityPubKey);
     let lastWalk = marker.fullPassDone ? marker.fullWalk : null;
     let offset = 0;
     let written = 0;

@@ -49,13 +49,17 @@ jest.mock('../app/functions/CustomElements/redesign/ListRow', () => {
   const RN = require('react-native');
   return {
     __esModule: true,
-    default: ({ title, sub, trailing }) =>
+    default: ({ title, sub, value, trailing }) =>
       MockReact.createElement(
         RN.View,
         null,
         MockReact.createElement(RN.Text, null, title),
         sub ? MockReact.createElement(RN.Text, null, sub) : null,
-        trailing || null,
+        trailing === 'value'
+          ? value != null
+            ? MockReact.createElement(RN.Text, null, value)
+            : null
+          : trailing || null,
       ),
   };
 });

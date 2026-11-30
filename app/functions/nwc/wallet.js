@@ -28,6 +28,12 @@ const DEFAULT_PAGE = 50;
 let seedCache = null;
 const lastSyncAt = new Map(); // identity -> ms of last successful sync
 
+export function clearNwcWalletCache() {
+  seedCache = null;
+  nwcWallet = null;
+  lastSyncAt.clear();
+}
+
 const nwcStorageDir = identity =>
   documentDirectory
     ? `${decodeURIComponent(
@@ -90,23 +96,29 @@ const lightningTag = (invoice, name) => {
   }
 };
 
-// Payment by Breez id, else by payment hash (stored as the invoice's id).
+// Payment by Breez id, else by payment hash (stored as the invoice's id, or
+// passed as fallback for pre-upgrade rows whose sparkID was an SSP UUID).
 // sinceSecs: invoice creation time. Incoming invoices are looked up by payment
 // hash, so scan every receive since then rather than a fixed recent page.
-async function findPayment(h, id, sinceSecs) {
+async function findPayment(h, id, sinceSecs, fallbackPaymentHash) {
   let p = null;
   try {
     p = await h.getPayment(id);
   } catch (e) {
     if (!isMissingPaymentError(e)) throw e;
   }
-  if (p || !/^[0-9a-f]{64}$/i.test(String(id))) return p;
+  const hash = /^[0-9a-f]{64}$/i.test(String(id))
+    ? String(id)
+    : /^[0-9a-f]{64}$/i.test(String(fallbackPaymentHash || ''))
+    ? String(fallbackPaymentHash)
+    : null;
+  if (p || !hash) return p;
   const recent = await h.listPayments(
     sinceSecs != null
       ? { typeFilter: ['receive'], fromTimestamp: sinceSecs }
       : { limit: 200 },
   );
-  return recent.find(x => x.details?.htlcDetails?.paymentHash === id) || null;
+  return recent.find(x => x.details?.htlcDetails?.paymentHash === hash) || null;
 }
 
 const preimageOf = p =>
@@ -255,10 +267,10 @@ export const sendNWCSparkLightningPayment = async ({ invoice, amountSats }) => {
   }
 };
 
-const paymentStatus = async (id, sinceSecs) => {
+const paymentStatus = async (id, sinceSecs, fallbackPaymentHash) => {
   try {
     const paymentResponse = await withNwcWallet(async h => {
-      const p = await findPayment(h, id, sinceSecs);
+      const p = await findPayment(h, id, sinceSecs, fallbackPaymentHash);
       if (!p) throw new Error('Payment not found');
       return { id: p.id, status: p.status, paymentPreimage: preimageOf(p) };
     });
@@ -269,13 +281,19 @@ const paymentStatus = async (id, sinceSecs) => {
   }
 };
 
-export const NWCSparkLightningPaymentStatus = paymentStatus;
+export const NWCSparkLightningPaymentStatus = (id, fallbackPaymentHash) =>
+  paymentStatus(id, undefined, fallbackPaymentHash);
 // An unpaid incoming invoice has no SDK payment yet: report it as pending.
 // createdAtMs: the stored invoice created_at; 60s slack for clock skew.
-export const getNWCLightningReceiveRequest = async (id, createdAtMs) => {
+export const getNWCLightningReceiveRequest = async (
+  id,
+  createdAtMs,
+  fallbackPaymentHash,
+) => {
   const res = await paymentStatus(
     id,
     createdAtMs ? Math.floor(createdAtMs / 1000) - 60 : undefined,
+    fallbackPaymentHash,
   );
   if (!res.didWork && res.error === 'Payment not found')
     return { didWork: true, paymentResponse: { status: 'pending' } };

@@ -14,7 +14,11 @@ jest.mock('../../../app/functions/CustomElements/textTheme', () => ({}));
 jest.mock('../../../app/functions/CustomElements/themeIcon', () => ({}));
 jest.mock('../../../app/functions/unilateralExit/exitBackup', () => ({}));
 jest.mock('../../../app/functions/unilateralExit/exitEngine', () => ({}));
-jest.mock('../../../app/constants', () => ({ FONT: {}, CENTER: {} }));
+jest.mock('../../../app/constants', () => ({
+  FONT: {},
+  CENTER: {},
+  TYPE: new Proxy({}, { get: () => ({}) }),
+}));
 jest.mock('../../../context-store/theme', () => ({}));
 jest.mock('../../../context-store/keys', () => ({}));
 

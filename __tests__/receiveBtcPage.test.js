@@ -444,7 +444,7 @@ function sharedPaylinkURL(callIndex = -1) {
 
 function pressQrCard(renderer) {
   const card = renderer.root.findAllByType(QrCard)[0];
-  press(card.findAllByType(TouchableOpacity)[0]);
+  press(card);
 }
 
 function pressTopBarEdit(renderer) {
@@ -511,14 +511,18 @@ describe('ReceivePaymentHome', () => {
       );
     });
 
-    test('pressing the QR area copies the displayed address', async () => {
+    test('pressing the QR area opens the address sheet for the displayed address', async () => {
       const renderer = await renderReceive();
 
       pressQrCard(renderer);
 
-      expect(copyToClipboard).toHaveBeenCalledWith(
-        'alice-e40605@blitzwalletapp.com',
-        mockShowToast,
+      expect(mockNavigation.navigate).toHaveBeenCalledWith(
+        'CustomHalfModal',
+        expect.objectContaining({
+          wantedContent: 'sendAddress',
+          address: 'alice-e40605@blitzwalletapp.com',
+          isReceive: true,
+        }),
       );
     });
   });
@@ -863,11 +867,15 @@ describe('ReceivePaymentHome', () => {
         mockShowToast,
       );
 
-      copyToClipboard.mockClear();
+      mockNavigation.navigate.mockClear();
       pressQrCard(renderer);
-      expect(copyToClipboard).toHaveBeenCalledWith(
-        'lnbc50n1pqqtest',
-        mockShowToast,
+      expect(mockNavigation.navigate).toHaveBeenCalledWith(
+        'CustomHalfModal',
+        expect.objectContaining({
+          wantedContent: 'sendAddress',
+          address: 'lnbc50n1pqqtest',
+          isReceive: true,
+        }),
       );
     });
 
@@ -1120,7 +1128,6 @@ describe('ReceivePaymentHome', () => {
         expect(line).not.toContain('@blitzwalletapp.com');
         expect(line).not.toContain('invoice-');
       });
-      expectText(renderer, 'receive.scanWithLightningWallet');
       act(() => renderer.unmount());
     }
   });

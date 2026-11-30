@@ -61,6 +61,7 @@ describe('parseNWCAuthRequest', () => {
       permissions: { getBalance: true, receivePayments: true },
       optionalPermissions: ['sendPayments', 'lookupInvoice'],
       budget: { option: 'Daily', amount: 100000 },
+      returnTo: null,
     });
   });
 

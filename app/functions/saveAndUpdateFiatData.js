@@ -7,9 +7,17 @@ export async function getCachedFiatRate(selectedCurrency) {
     const cacheKey = `fiatRate_${selectedCurrency.toLowerCase()}`;
     const cached = JSON.parse(await getLocalStorageItem(cacheKey));
     if (
-      cached?.fiatRate?.coin?.toLowerCase() === selectedCurrency.toLowerCase()
+      cached?.fiatRate?.coin?.toLowerCase() ===
+        selectedCurrency.toLowerCase() &&
+      Number.isFinite(cached.fiatRate.value) &&
+      cached.fiatRate.value > 0
     ) {
-      return cached; // { lastFetched, fiatRate: { coin, value } }
+      return {
+        ...cached,
+        lastFetched: Number.isFinite(cached.lastFetched)
+          ? cached.lastFetched
+          : 0,
+      }; // { lastFetched, fiatRate: { coin, value } }
     }
     return null;
   } catch (err) {

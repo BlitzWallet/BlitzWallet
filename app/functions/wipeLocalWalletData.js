@@ -30,7 +30,9 @@ import { deleteRootstockSwapTable } from './boltz/rootstock/swapDb';
 import { NWCInvoiceManager } from './nwc/cachedNWCTxs';
 import { nwcEventLedger } from './nwc/eventLedger';
 import { clearNativeNWCState } from './nwc/sharedStorage';
+import { clearNwcWalletCache } from './nwc/wallet';
 import { wipeAllBreezStorage } from './spark/walletRuntime';
+import { stopExitEngine } from './unilateralExit/exitEngine';
 import {
   initializeAllDatabases,
   resetDatabaseInitialization,
@@ -84,6 +86,8 @@ const tableDeletes = [
   () => NWCInvoiceManager.resetDatabase(),
   () => nwcEventLedger.resetDatabase(),
   () => clearNativeNWCState(),
+  () => clearNwcWalletCache(),
+  () => stopExitEngine(),
   deleteBreezIntentTables,
   // Closes every live Breez wallet first (no instance may outlive a reset or
   // the RNRestart after it), then deletes its stores.

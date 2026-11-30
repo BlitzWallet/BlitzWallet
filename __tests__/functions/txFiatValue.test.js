@@ -86,7 +86,11 @@ describe('buildSnapshotFiatValue', () => {
   });
   it('null when old, token, wrong/unusable rate, or already present', () => {
     expect(
-      buildSnapshotFiatValue({ ...details, time: now - 11 * 60000 }, freshRate, now),
+      buildSnapshotFiatValue(
+        { ...details, time: now - 25 * 60 * 60000 },
+        freshRate,
+        now,
+      ),
     ).toBeNull();
     expect(
       buildSnapshotFiatValue({ ...details, isLRC20Payment: true }, freshRate, now),

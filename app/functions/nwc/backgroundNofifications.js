@@ -549,10 +549,12 @@ const handleLookupInvoice = async (requestParams, selectedNWCAccount) => {
       sparkPaymentResponse = await wallet.getNWCLightningReceiveRequest(
         sparkID,
         invoiceWithoutSparkID.created_at,
+        invoiceWithoutSparkID.payment_hash,
       );
     } else {
       sparkPaymentResponse = await wallet.NWCSparkLightningPaymentStatus(
         sparkID,
+        invoiceWithoutSparkID.payment_hash,
       );
     }
 

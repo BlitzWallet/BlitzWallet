@@ -72,8 +72,8 @@ export default function AccountCard({
           : undefined
       }
       subLines={1}
-      value={trailingText}
-      trailing={'value'}
+      value={trailing ? undefined : trailingText}
+      trailing={trailing ?? 'value'}
       showChevron={showChevron && !isLoading}
       chevronSize={18}
     />

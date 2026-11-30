@@ -143,9 +143,10 @@ jest.mock('../app/functions/CustomElements/sendPaymentAnimation', () => ({
   SliderProgressAnimation: mockStub('progress').default,
 }));
 jest.mock('../app/functions/CustomElements/emojiBar', () => mockStub('emoji'));
-jest.mock('../app/functions/CustomElements/redesign/TopBar', () =>
-  mockStub('topbar'),
-);
+jest.mock('../app/functions/CustomElements/redesign/TopBar', () => ({
+  ...mockStub('topbar'),
+  TOPBAR_SIDE: { icon: 44, pill: 80 },
+}));
 jest.mock('../app/functions/CustomElements/redesign/AmountHero', () =>
   mockStub('hero'),
 );

@@ -330,7 +330,7 @@ export default function ExpandedTx({
       newTx.details.description = newMemo;
       newTx.useTempId = true;
       newTx.id = transaction.sparkID;
-      newTx.tempID = transaction.sparkID;
+      newTx.tempId = transaction.sparkID;
 
       await bulkUpdateSparkTransactions(
         [newTx],
@@ -446,7 +446,10 @@ export default function ExpandedTx({
       return (
         <View style={styles.splitAvatars}>
           {shown.map((entry, index) => {
-            const name = bulkNamesArray[index];
+            const entryContact = decodedAddedContacts?.find(
+              c => c.uuid === entry.contactUUID,
+            );
+            const name = entryContact?.name || entryContact?.uniqueName;
             return (
               <View
                 key={entry.contactUUID}

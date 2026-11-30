@@ -1031,19 +1031,25 @@ export const getBulkPaymentGroupTransferIds = async accountId => {
   }
 };
 
-export const getBulkSparkTransactions = async sparkIDs => {
-  if (!sparkIDs || sparkIDs.length === 0) return [];
+export const getBulkSparkTransactions = async (sparkIDs, accountId = null) => {
+  if (!sparkIDs || sparkIDs.length === 0) return new Map();
 
   try {
     await ensureSparkDatabaseReady();
 
     const placeholders = sparkIDs.map(() => '?').join(',');
-    const query = `
+    const query = accountId
+      ? `
+      SELECT * FROM ${SPARK_TRANSACTIONS_TABLE_NAME}
+      WHERE accountId = ? AND sparkID IN (${placeholders})
+    `
+      : `
       SELECT * FROM ${SPARK_TRANSACTIONS_TABLE_NAME}
       WHERE sparkID IN (${placeholders})
     `;
 
-    const results = await sqlLiteDB.getAllAsync(query, sparkIDs);
+    const params = accountId ? [accountId, ...sparkIDs] : sparkIDs;
+    const results = await sqlLiteDB.getAllAsync(query, params);
 
     // Create a Map for O(1) lookups
     const txMap = new Map();

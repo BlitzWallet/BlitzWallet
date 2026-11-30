@@ -1,8 +1,30 @@
 import {
+  AndroidImportance,
   scheduleNotificationAsync,
+  setNotificationChannelAsync,
   setNotificationHandler,
 } from 'expo-notifications';
 import { Platform } from 'react-native';
+
+const SILENT_NWC_CHANNEL_ID = 'blitzWalletNwcSilent';
+let silentChannelPromise = null;
+
+const ensureSilentAndroidChannel = () => {
+  if (Platform.OS !== 'android') return Promise.resolve();
+  if (!silentChannelPromise) {
+    silentChannelPromise = Promise.resolve(
+      setNotificationChannelAsync?.(SILENT_NWC_CHANNEL_ID, {
+        name: 'Wallet Connect Activity',
+        importance: AndroidImportance?.LOW ?? 2,
+        sound: null,
+        enableVibrate: false,
+      }),
+    ).catch(() => {
+      silentChannelPromise = null;
+    });
+  }
+  return silentChannelPromise;
+};
 
 if (Platform.OS !== 'web') {
   // Configure notification behavior
@@ -32,6 +54,9 @@ export const pushInstantNotification = async (
 ) => {
   try {
     const { identifier, silent = false } = options;
+    if (silent && Platform.OS === 'android') {
+      await ensureSilentAndroidChannel();
+    }
     const notificationId = await scheduleNotificationAsync({
       identifier,
       content: {
@@ -41,7 +66,11 @@ export const pushInstantNotification = async (
         sound: silent ? false : 'default',
         ...(silent ? { data: { nwcSilent: true } } : {}),
       },
-      trigger: null, // null trigger means immediate notification
+      // On Android 8+, channel importance/sound govern silent notifications.
+      trigger:
+        silent && Platform.OS === 'android'
+          ? { channelId: SILENT_NWC_CHANNEL_ID }
+          : null,
     });
 
     console.log('Notification sent with ID:', notificationId);

@@ -179,7 +179,7 @@ export default function EditStoreNamePage() {
                 'settings.posPath.settings.storeNameInputPlaceholder',
               )}
               onFocus={() => setIsKeyboardActive(true)}
-              onBlur={handleHardwareBack}
+              onBlur={() => setIsKeyboardActive(false)}
               showTextCount
               right={
                 <View style={styles.statusIcon}>

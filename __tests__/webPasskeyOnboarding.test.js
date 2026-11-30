@@ -25,6 +25,7 @@ jest.mock('../app/constants', () => ({
   FONT: {},
   ICONS: {},
   SIZES: { xLarge: 30, large: 20, smedium: 16, small: 12 },
+  TYPE: new Proxy({}, { get: () => ({}) }),
 }));
 
 jest.mock('../app/functions/CustomElements', () => ({

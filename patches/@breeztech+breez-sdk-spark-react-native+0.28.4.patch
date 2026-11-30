@@ -1,6 +1,6 @@
-diff --git a/node_modules/@breeztech/breez-sdk-spark-react-native/lib/module/generated/breez_sdk_spark.js b/node_modules/@breeztech/breez-sdk-spark-react-native/lib/module/generated/breez_sdk_spark.js
---- a/node_modules/@breeztech/breez-sdk-spark-react-native/lib/module/generated/breez_sdk_spark.js
-+++ b/node_modules/@breeztech/breez-sdk-spark-react-native/lib/module/generated/breez_sdk_spark.js
+diff --git a/lib/module/generated/breez_sdk_spark.js b/lib/module/generated/breez_sdk_spark.js
+--- a/lib/module/generated/breez_sdk_spark.js
++++ b/lib/module/generated/breez_sdk_spark.js
 @@ -169,7 +169,7 @@
  const FfiConverterTypeEventListener=new FfiConverterCallback();// Put the implementation in a struct so we don't pollute the top-level namespace
  const uniffiCallbackInterfaceLogger={// Create the VTable using a series of closures.
@@ -10,9 +10,9 @@ diff --git a/node_modules/@breeztech/breez-sdk-spark-react-native/lib/module/gen
  FfiConverterTypeLogger.drop(uniffiHandle);}},register:()=>{nativeModule().ubrn_uniffi_breez_sdk_spark_fn_init_callback_vtable_logger(uniffiCallbackInterfaceLogger.vtable);}};// FfiConverter protocol for callback interfaces
  const FfiConverterTypeLogger=new FfiConverterCallback();/**
   * Request to add a new contact.
-diff --git a/node_modules/@breeztech/breez-sdk-spark-react-native/lib/commonjs/generated/breez_sdk_spark.js b/node_modules/@breeztech/breez-sdk-spark-react-native/lib/commonjs/generated/breez_sdk_spark.js
---- a/node_modules/@breeztech/breez-sdk-spark-react-native/lib/commonjs/generated/breez_sdk_spark.js
-+++ b/node_modules/@breeztech/breez-sdk-spark-react-native/lib/commonjs/generated/breez_sdk_spark.js
+diff --git a/lib/commonjs/generated/breez_sdk_spark.js b/lib/commonjs/generated/breez_sdk_spark.js
+--- a/lib/commonjs/generated/breez_sdk_spark.js
++++ b/lib/commonjs/generated/breez_sdk_spark.js
 @@ -169,7 +169,7 @@
  const FfiConverterTypeEventListener=new _uniffiBindgenReactNative.FfiConverterCallback();// Put the implementation in a struct so we don't pollute the top-level namespace
  const uniffiCallbackInterfaceLogger={// Create the VTable using a series of closures.
@@ -22,9 +22,9 @@ diff --git a/node_modules/@breeztech/breez-sdk-spark-react-native/lib/commonjs/g
  FfiConverterTypeLogger.drop(uniffiHandle);}},register:()=>{(0,_breez_sdk_sparkFfi.default)().ubrn_uniffi_breez_sdk_spark_fn_init_callback_vtable_logger(uniffiCallbackInterfaceLogger.vtable);}};// FfiConverter protocol for callback interfaces
  const FfiConverterTypeLogger=new _uniffiBindgenReactNative.FfiConverterCallback();/**
   * Request to add a new contact.
-diff --git a/node_modules/@breeztech/breez-sdk-spark-react-native/src/generated/breez_sdk_spark.ts b/node_modules/@breeztech/breez-sdk-spark-react-native/src/generated/breez_sdk_spark.ts
---- a/node_modules/@breeztech/breez-sdk-spark-react-native/src/generated/breez_sdk_spark.ts
-+++ b/node_modules/@breeztech/breez-sdk-spark-react-native/src/generated/breez_sdk_spark.ts
+diff --git a/src/generated/breez_sdk_spark.ts b/src/generated/breez_sdk_spark.ts
+--- a/src/generated/breez_sdk_spark.ts
++++ b/src/generated/breez_sdk_spark.ts
 @@ -879,7 +879,14 @@
    vtable: {
      log: (uniffiHandle: bigint, l: Uint8Array) => {

@@ -46,8 +46,10 @@ export default function ReceiveHomeRedesign() {
           return updatedB - updatedA;
         }
 
-        const nameA = contactA?.name || contactA?.uniqueName || '';
-        const nameB = contactB?.name || contactB?.uniqueName || '';
+        const nameA =
+          contactA?.contact?.name || contactA?.contact?.uniqueName || '';
+        const nameB =
+          contactB?.contact?.name || contactB?.contact?.uniqueName || '';
         return nameA.localeCompare(nameB);
       })
       .map(contact => contact.contact)

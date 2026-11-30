@@ -32,8 +32,10 @@ import {
 } from '../app/functions/spark/restore';
 import {
   clearMigrationMarkerCache,
+  getMigrationMarker,
   projectBreezPayments,
 } from '../app/functions/spark/paymentIngest';
+import { stopExitEngine } from '../app/functions/unilateralExit/exitEngine';
 import { hasPendingTxDrift } from '../app/functions/spark/pendingTxDrift';
 import { useGlobalContactsInfo } from './globalContacts';
 import { initWallet } from '../app/functions/initiateWalletConnection';
@@ -801,6 +803,9 @@ const SparkWalletProvider = ({ children }) => {
   // before this point lands (balance read, history diff, status sweep) and
   // nothing after it can be missed.
   const startConnectWork = () => {
+    if (sparkInfoRef.current.identityPubKey) {
+      getMigrationMarker(sparkInfoRef.current.identityPubKey).catch(() => {});
+    }
     getBalanceEngine().settle();
     runHistoryDiff(true).finally(() => runPendingSweep());
 
@@ -831,6 +836,7 @@ const SparkWalletProvider = ({ children }) => {
     async (shouldClearMnemonicCache = true) => {
       clearPendingInterval();
       detachWallet();
+      stopExitEngine();
       if (shouldClearMnemonicCache) {
         // Closes every cached Breez wallet, including the main one.
         clearMnemonicCache();
@@ -991,6 +997,12 @@ const SparkWalletProvider = ({ children }) => {
         );
 
         if (!unclaimedUtxos.didWork || !unclaimedUtxos.utxos.length) return;
+
+        // Ensure the pre-Breez migration marker snapshots existing DB state
+        // before any deposit row is written.
+        await getMigrationMarker(sparkInfoRef.current.identityPubKey).catch(
+          () => {},
+        );
 
         // Claim pass: each identity UTXO carries the address it paid to.
         for (const utxo of unclaimedUtxos.utxos) {

@@ -746,16 +746,18 @@ export default function AccountTransferHalfModal({
           title={sheetTitle}
           onBack={handleBackPress}
           right={
-            <BudgetCurrencyButton
-              label={
-                isSats || rateUnavailable ? 'SAT' : normalizedDisplayCurrency
-              }
-              onPress={openCurrencyPicker}
-              disabled={isLoadingRate}
-              accessibilityLabel={t(
-                'settings.nwc.createNWCAmount.changeCurrency',
-              )}
-            />
+            isUsdAsset ? undefined : (
+              <BudgetCurrencyButton
+                label={
+                  isSats || rateUnavailable ? 'SAT' : normalizedDisplayCurrency
+                }
+                onPress={openCurrencyPicker}
+                disabled={isLoadingRate}
+                accessibilityLabel={t(
+                  'settings.nwc.createNWCAmount.changeCurrency',
+                )}
+              />
+            )
           }
         />
         <View style={styles.amountBlock}>

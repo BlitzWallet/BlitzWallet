@@ -124,6 +124,13 @@ const legacyRequest = p =>
     updatedAt: new Date(p.timestamp * 1000),
     paymentPreimage: p.details?.htlcDetails?.preimage,
     coopExitTxid: p.details?.type === 'withdraw' ? p.details.txId : undefined,
+    invoice:
+      p.details?.type === 'lightning'
+        ? {
+            encodedInvoice: p.details.invoice || '',
+            memo: p.details.description || '',
+          }
+        : undefined,
     transfer:
       p.status === 'completed'
         ? { id: p.id, sparkId: p.id, totalValue: Number(p.amount) }
