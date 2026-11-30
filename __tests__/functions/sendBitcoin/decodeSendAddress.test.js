@@ -1,0 +1,260 @@
+// Routing tests for decodeSendAddress: which inputs resolve to a Blitz contact
+// (paid over Spark) and which reach parseInput untouched.
+import { bech32 } from 'bech32';
+
+const mockParseInput = jest.fn();
+jest.mock('bitcoin-address-parser', () => ({
+  parseInput: (...args) => mockParseInput(...args),
+  InputTypes: {
+    BITCOIN_ADDRESS: 'bitcoinAddress',
+    BOLT11: 'bolt11',
+    LNURL_AUTH: 'lnUrlAuth',
+    LNURL_PAY: 'lnUrlPay',
+    LNURL_WITHDRAWL: 'lnUrlWithdraw',
+  },
+}));
+
+const mockGetSingleContact = jest.fn();
+jest.mock('../../../db', () => ({
+  getSingleContact: (...args) => mockGetSingleContact(...args),
+  getPayLinkDoc: jest.fn(),
+  addDataToCollection: jest.fn(),
+}));
+
+jest.mock('../../../app/constants', () => ({
+  BTC_USD_SUFFIX_REGEX: /(?:-d60fbd|-e40605)$/,
+  BTC_SUFFIX_REGEX: /-e40605$/,
+}));
+
+jest.mock(
+  '../../../app/components/admin/homeComponents/sendBitcoin/functions/payments',
+  () => ({ getLNAddressForLiquidPayment: jest.fn() }),
+);
+jest.mock(
+  '../../../app/components/admin/homeComponents/sendBitcoin/functions/processBitcoinAddress',
+  () => jest.fn(),
+);
+jest.mock(
+  '../../../app/components/admin/homeComponents/sendBitcoin/functions/processBolt11Invoice',
+  () => jest.fn(async () => ({ kind: 'bolt11' })),
+);
+jest.mock(
+  '../../../app/components/admin/homeComponents/sendBitcoin/functions/processLNUrlAuth',
+  () => jest.fn(),
+);
+jest.mock(
+  '../../../app/components/admin/homeComponents/sendBitcoin/functions/processLNUrlPay',
+  () => jest.fn(async () => ({ kind: 'lnurlPay' })),
+);
+jest.mock(
+  '../../../app/components/admin/homeComponents/sendBitcoin/functions/processLNUrlWithdrawl',
+  () => jest.fn(),
+);
+jest.mock(
+  '../../../app/components/admin/homeComponents/sendBitcoin/functions/processSparkAddress',
+  () => jest.fn(async () => ({ kind: 'spark' })),
+);
+jest.mock(
+  '../../../app/components/admin/homeComponents/sendBitcoin/functions/buildSparkInvoiceDecode',
+  () => jest.fn(() => ({})),
+);
+jest.mock('../../../app/functions/spark/decodeInvoices', () => ({
+  decodeSparkInvoice: jest.fn(async () => ({})),
+}));
+jest.mock('../../../app/functions/gift/deriveGiftWallet', () => ({
+  deriveSparkAddress: jest.fn(() => ({ address: 'spark1subaccount' })),
+}));
+jest.mock('../../../app/functions/cachedImage', () => ({
+  getCachedProfileImage: jest.fn(async () => null),
+}));
+jest.mock('../../../app/functions/spark', () => ({
+  receiveSparkLightningPayment: jest.fn(),
+}));
+jest.mock('../../../app/functions/branta/index', () => ({
+  handleBrantaVerification: jest.fn(async () => null),
+}));
+jest.mock('../../../app/functions/crashlyticsLogs', () => ({
+  crashlyticsLogReport: jest.fn(),
+}));
+jest.mock('expo-image', () => ({ Image: { prefetch: jest.fn() } }));
+
+const decodeSendAddress =
+  require('../../../app/components/admin/homeComponents/sendBitcoin/functions/decodeSendAdress').default;
+
+const toLNURL = url =>
+  bech32
+    .encode('lnurl', bech32.toWords(Buffer.from(url, 'utf8')), 2000)
+    .toUpperCase();
+
+const OLIVER_LNURL =
+  'LNURL1DP68GURN8GHJ7CNVD9685AMPD3KX2ARPWPCZUCM0D5HJUAM9D3KZ66MWDAMKUTMVDE6HYMRS9AHKC6TKV4EQ8UWZ59';
+
+const oliverContact = (profile = {}) => [
+  {
+    contacts: {
+      myProfile: {
+        uuid: 'uuid-oliver',
+        name: 'Oliver',
+        uniqueName: 'oliver',
+        sparkAddress: 'spark1oliver',
+        ...profile,
+      },
+    },
+  },
+];
+
+async function run(btcAdress) {
+  const goBackFunction = jest.fn();
+  const setPaymentInfo = jest.fn();
+  await decodeSendAddress({
+    btcAdress,
+    goBackFunction,
+    setPaymentInfo,
+    navigate: { navigate: jest.fn(), replace: jest.fn(), popTo: jest.fn() },
+    setLoadingMessage: jest.fn(),
+    enteredPaymentInfo: {},
+    t: key => key,
+    globalContactsInformation: { myProfile: { uniqueName: 'me' } },
+  });
+  return { goBackFunction, setPaymentInfo };
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockParseInput.mockResolvedValue({ type: 'lnUrlPay', data: {} });
+  mockGetSingleContact.mockResolvedValue(oliverContact());
+});
+
+describe('Blitz LNURLs resolve to the Blitz contact (Spark)', () => {
+  it.each([
+    ['the reported lightning: LNURL', `lightning:${OLIVER_LNURL}`],
+    ['uppercase LIGHTNING: prefix', `LIGHTNING:${OLIVER_LNURL}`],
+    ['bare LNURL', OLIVER_LNURL],
+    ['lowercase LNURL', OLIVER_LNURL.toLowerCase()],
+    ['surrounding whitespace', `  lightning:${OLIVER_LNURL}\n`],
+    [
+      '/p/ path from encodeLNURL',
+      toLNURL('https://blitzwalletapp.com/p/oliver'),
+    ],
+    [
+      'blitz-wallet.com domain',
+      toLNURL('https://blitz-wallet.com/.well-known/lnurlp/oliver'),
+    ],
+    [
+      'blitzwallet.app domain',
+      toLNURL('https://blitzwallet.app/.well-known/lnurlp/oliver'),
+    ],
+  ])('%s', async (_, input) => {
+    const { goBackFunction, setPaymentInfo } = await run(input);
+
+    expect(mockGetSingleContact).toHaveBeenCalledWith('oliver');
+    expect(mockParseInput).not.toHaveBeenCalled();
+    expect(goBackFunction).not.toHaveBeenCalled();
+    expect(setPaymentInfo).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'spark',
+        blitzContactInfo: expect.objectContaining({ uniqueName: 'oliver' }),
+      }),
+    );
+  });
+
+  it('pasted LNURL and pasted address produce the same payment info', async () => {
+    const fromLnurl = await run(`lightning:${OLIVER_LNURL}`);
+    const fromAddress = await run('oliver@blitzwalletapp.com');
+    expect(fromLnurl.setPaymentInfo.mock.calls[0][0]).toEqual(
+      fromAddress.setPaymentInfo.mock.calls[0][0],
+    );
+  });
+
+  it('sub-account LNURL resolves via the parent contact', async () => {
+    mockGetSingleContact.mockResolvedValue([
+      {
+        ...oliverContact()[0],
+        accountsLnurl: { abc123: { identityPubKey: '02'.padEnd(66, 'a') } },
+      },
+    ]);
+    const { setPaymentInfo } = await run(
+      toLNURL('https://blitzwalletapp.com/.well-known/lnurlp/oliver-abc123'),
+    );
+    expect(mockGetSingleContact).toHaveBeenCalledWith('oliver');
+    expect(setPaymentInfo).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'spark' }),
+    );
+  });
+
+  it('unknown Blitz user returns blitzUserNotFound', async () => {
+    mockGetSingleContact.mockResolvedValue([undefined]);
+    const { goBackFunction, setPaymentInfo } = await run(
+      `lightning:${OLIVER_LNURL}`,
+    );
+    expect(goBackFunction).toHaveBeenCalledWith(
+      'wallet.sendPages.handlingAddressErrors.blitzUserNotFound',
+    );
+    expect(setPaymentInfo).not.toHaveBeenCalled();
+  });
+
+  it('legacy contact without a Spark address falls back to the lightning address', async () => {
+    mockGetSingleContact.mockResolvedValue(
+      oliverContact({ sparkAddress: undefined }),
+    );
+    const { setPaymentInfo } = await run(`lightning:${OLIVER_LNURL}`);
+    expect(mockParseInput).toHaveBeenCalledWith('oliver@blitzwalletapp.com');
+    expect(setPaymentInfo).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'lnurlPay' }),
+    );
+    expect(setPaymentInfo.mock.calls[0][0].blitzContactInfo).toBeUndefined();
+  });
+});
+
+describe('everything else reaches parseInput unchanged', () => {
+  it.each([
+    [
+      'non-Blitz LNURL',
+      `lightning:${toLNURL(
+        'https://walletofsatoshi.com/.well-known/lnurlp/bob',
+      )}`,
+    ],
+    [
+      'Blitz subdomain (POS) LNURL',
+      toLNURL('https://pay.blitzwalletapp.com/.well-known/lnurlp/store'),
+    ],
+    [
+      'http (not https) Blitz LNURL',
+      toLNURL('http://blitzwalletapp.com/.well-known/lnurlp/oliver'),
+    ],
+    [
+      'lookalike domain LNURL',
+      toLNURL('https://blitzwalletapp.com.evil.io/.well-known/lnurlp/oliver'),
+    ],
+    ['invalid bech32 LNURL', 'lightning:LNURL1NOTREALLYVALID'],
+    ['lightning: BOLT11 invoice', 'lightning:lnbc10u1pjexample'],
+    ['non-Blitz lightning address', 'bob@walletofsatoshi.com'],
+    ['on-chain address', 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq'],
+  ])('%s', async (_, input) => {
+    await run(input);
+    expect(mockGetSingleContact).not.toHaveBeenCalled();
+    expect(mockParseInput).toHaveBeenCalledWith(input);
+  });
+});
+
+describe('existing Blitz paths still work', () => {
+  it.each([
+    ['plain Blitz address', 'oliver@blitzwalletapp.com'],
+    ['@ contact tag', '@oliver'],
+  ])('%s', async (_, input) => {
+    const { setPaymentInfo } = await run(input);
+    expect(mockGetSingleContact).toHaveBeenCalledWith('oliver');
+    expect(mockParseInput).not.toHaveBeenCalled();
+    expect(setPaymentInfo).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'spark' }),
+    );
+  });
+
+  it('Kenyan phone number still resolves to the phone provider', async () => {
+    await run('+254717252303');
+    expect(mockGetSingleContact).not.toHaveBeenCalled();
+    expect(mockParseInput).toHaveBeenCalledWith(
+      expect.stringMatching(/^254717252303@/),
+    );
+  });
+});
