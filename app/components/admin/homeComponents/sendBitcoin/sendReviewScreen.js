@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
+import Animated from 'react-native-reanimated';
 import { useTranslation } from 'react-i18next';
 import { InputTypes } from 'bitcoin-address-parser';
 import {
@@ -22,8 +23,6 @@ import SwipeButtonNew from '../../../../functions/CustomElements/sliderButton';
 import { SliderProgressAnimation } from '../../../../functions/CustomElements/sendPaymentAnimation';
 import TopBar from '../../../../functions/CustomElements/redesign/TopBar';
 import AmountHero from '../../../../functions/CustomElements/redesign/AmountHero';
-import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
-import KeyValueRow from '../../../../functions/CustomElements/redesign/KeyValueRow';
 import useContentWidth from '../../../../functions/CustomElements/redesign/useContentWidth';
 import {
   isSendingPayingEventEmiiter,
@@ -47,7 +46,11 @@ import { waitForForground } from '../../../../hooks/useWaitForForground';
 import normalizeLNURLAddress from '../../../../functions/lnurl/normalizeLNURLAddress';
 import { publishMessage } from '../../../../functions/messaging/publishMessage';
 import customUUID from '../../../../functions/customUUID';
-import RecipientRow from './components/recipientRow';
+import useHeroTop from '../../../../screens/inAccount/confirmTx/useHeroTop';
+import AmountDust from '../../../../screens/inAccount/confirmTx/AmountDust';
+import useSendCommitMotion from '../../../../screens/inAccount/confirmTx/useSendCommitMotion';
+import { waitForDustSpread } from '../../../../screens/inAccount/confirmTx/dustModel';
+import RecipientRow, { recipientView } from './components/recipientRow';
 import SwapRatesChangedState from './components/swapRatesChangedState';
 import formatSparkPaymentAddress from './functions/formatSparkPaymentAddress';
 import useSendPaymentDetails from './hooks/useSendPaymentDetails';
@@ -59,6 +62,7 @@ import {
 } from './functions/formatSendText';
 import { buildEnteredFiatValue } from '../../../../functions/txFiatValue';
 import useBlockSendDuringExit from '../../../../functions/unilateralExit/useBlockSendDuringExit';
+import FadedRows from '../../../../functions/CustomElements/redesign/FadedRows';
 import BottomActions from '../../../../functions/CustomElements/redesign/BottomActions';
 import { FADE } from '../../../../functions/CustomElements/redesign/BottomFade';
 
@@ -137,6 +141,7 @@ export default function SendReviewScreen(props) {
     convertedSendAmount,
     paymentValidation,
     primaryDisplay,
+    secondaryDisplay,
     conversionFiatStats,
     isLNURLPayment,
     userPaymentMethod,
@@ -156,6 +161,7 @@ export default function SendReviewScreen(props) {
   const { tokens } = GetThemeColors();
   const { bottomPadding } = useGlobalInsets();
   const contentWidth = useContentWidth();
+  const heroTop = useHeroTop();
 
   const didWarnAboutBudget = useRef(null);
   const [showProgressAnimation, setShowProgressAnimation] = useState(false);
@@ -524,6 +530,9 @@ export default function SendReviewScreen(props) {
         isSendingPayingEventEmiiter.emit(SENDING_PAYMENT_EVENT_NAME, false);
       }
 
+      // Success: the dust finishes spreading before the Sent screen
+      // condenses it back into the amount.
+      if (paymentResponse.didWork) await waitForDustSpread(reduced);
       if (progressAnimationRef.current) {
         progressAnimationRef.current.completeProgress();
         await new Promise(res => setTimeout(res, 600));
@@ -541,69 +550,41 @@ export default function SendReviewScreen(props) {
         }
         requestAnimationFrame(() => {
           requestAnimationFrame(() => {
-            navigate.reset({
-              index: 0,
-              routes: [
-                {
-                  name: 'HomeAdmin',
-                  params: {
-                    screen: 'Home',
-                  },
-                },
-                {
-                  name: 'ConfirmTxPage',
-                  params: {
-                    transaction: paymentResponse.response,
-                    lnurlAddress:
-                      paymentInfo?.type === InputTypes.LNURL_PAY
-                        ? normalizeLNURLAddress(paymentInfo?.data?.address)
-                        : undefined,
-                    blitzContactInfo: selectedContactInfo,
-                    paymentDisplay: primaryDisplayRef.current,
-                    displayAmount,
-                    displayTokenTicker,
-                  },
-                },
-              ],
+            navigate.navigate('ConfirmTxPage', {
+              transaction: paymentResponse.response,
+              lnurlAddress:
+                paymentInfo?.type === InputTypes.LNURL_PAY
+                  ? normalizeLNURLAddress(paymentInfo?.data?.address)
+                  : undefined,
+              blitzContactInfo: selectedContactInfo,
+              paymentDisplay: primaryDisplayRef.current,
+              displayAmount,
+              displayTokenTicker,
             });
           });
         });
       } else {
         requestAnimationFrame(() => {
           requestAnimationFrame(() => {
-            navigate.reset({
-              index: 0,
-              routes: [
-                {
-                  name: 'HomeAdmin',
-                  params: {
-                    screen: 'Home',
-                  },
-                },
-                {
-                  name: 'ConfirmTxPage',
-                  params: {
-                    transaction: paymentResponse.response,
-                    error: paymentResponse.error,
-                    // Ambiguous failure: the payment may have been sent, so the
-                    // confirm page shows a non-final state with no resend.
-                    ...(paymentResponse.outcome === 'unknown'
-                      ? {
-                          paymentStatus: 'unknown',
-                          intentId: paymentResponse.intentId,
-                        }
-                      : {}),
-                    lnurlAddress:
-                      paymentInfo?.type === InputTypes.LNURL_PAY
-                        ? normalizeLNURLAddress(paymentInfo?.data?.address)
-                        : undefined,
-                    blitzContactInfo: selectedContactInfo,
-                    paymentDisplay: primaryDisplayRef.current,
-                    displayAmount,
-                    displayTokenTicker,
-                  },
-                },
-              ],
+            navigate.navigate('ConfirmTxPage', {
+              transaction: paymentResponse.response,
+              error: paymentResponse.error,
+              // Ambiguous failure: the payment may have been sent, so the
+              // confirm page shows a non-final state with no resend.
+              ...(paymentResponse.outcome === 'unknown'
+                ? {
+                    paymentStatus: 'unknown',
+                    intentId: paymentResponse.intentId,
+                  }
+                : {}),
+              lnurlAddress:
+                paymentInfo?.type === InputTypes.LNURL_PAY
+                  ? normalizeLNURLAddress(paymentInfo?.data?.address)
+                  : undefined,
+              blitzContactInfo: selectedContactInfo,
+              paymentDisplay: primaryDisplayRef.current,
+              displayAmount,
+              displayTokenTicker,
             });
           });
         });
@@ -736,6 +717,7 @@ export default function SendReviewScreen(props) {
 
   const amountText = formatAmountText(displayAmount, details);
   const secondaryText = formatSecondaryText(convertedSendAmount, details);
+  const showOtherRow = !isUsingLRC20 && !!secondaryText;
   const feeAmountText = formatFeeText(effectivePaymentFee, details);
   const feeSpeedText =
     isLightningPayment || isLiquidPayment || isSparkPayment
@@ -743,6 +725,28 @@ export default function SendReviewScreen(props) {
       : t('wallet.sendPages.feeInfo.tenMinutes', {
           numMins: ONCHAIN_SPEED_MINUTES[onchainSpeed],
         });
+
+  // Commit motion: see useSendCommitMotion.
+  const sendingVisual = showProgressAnimation || isUsingFastPay;
+  const {
+    reduced,
+    swipeProgress,
+    onHeroLayout,
+    rowsStyle,
+    toLineStyle,
+    sendingToStyle,
+    heroStyle,
+    dustProps,
+  } = useSendCommitMotion(sendingVisual, amountText);
+  const toView = recipientView({
+    paymentInfo,
+    contactInfo:
+      fromPage && fromPage !== 'contacts' ? undefined : selectedContactInfo,
+    isDollarBalance:
+      resolvedPaymentMethod === 'USD' || selectedLRC20Asset === USDB_TOKEN_ID,
+    isToken: isUsingLRC20 && selectedLRC20Asset !== USDB_TOKEN_ID,
+    t,
+  });
 
   return (
     <CustomKeyboardAvoidingView
@@ -754,45 +758,30 @@ export default function SendReviewScreen(props) {
           title={t('constants.send')}
           showBack={!isSending && !isUsingFastPay}
         />
-        <CustomScrollView
-          contentContainerStyle={
-            uiState === 'SWAP_RATES_CHANGED'
-              ? styles.swapContainer
-              : styles.scrollContainer
-          }
-        >
-          {uiState === 'SWAP_RATES_CHANGED' ? (
+        {uiState === 'SWAP_RATES_CHANGED' ? (
+          <CustomScrollView contentContainerStyle={styles.swapContainer}>
             <SwapRatesChangedState />
-          ) : (
-            <>
-              <View style={styles.hero}>
-                <ThemeText
-                  styles={[styles.secondary, { color: tokens.muted }]}
-                  content={t('wallet.sendPages.reviewParts.sending')}
-                />
+          </CustomScrollView>
+        ) : (
+          <View style={[styles.body, { paddingTop: heroTop }]}>
+            <View style={styles.hero} onLayout={onHeroLayout}>
+              <Animated.View style={[styles.heroAmount, heroStyle]}>
                 <AmountHero
                   amount={amountText}
                   formatAmount={false}
                   amountSize={AMOUNT_HERO_SIZE.primary}
+                  fill
                 />
-                {!!secondaryText && (
-                  <ThemeText
-                    variant="body"
-                    CustomNumberOfLines={1}
-                    styles={[styles.secondary, { color: tokens.muted }]}
-                    content={secondaryText}
-                  />
-                )}
-              </View>
-              <ListCard
-                style={[
-                  styles.card,
-                  {
-                    marginBottom: CONTENT_KEYBOARD_OFFSET,
-                  },
-                ]}
+              </Animated.View>
+              {!reduced && <AmountDust {...dustProps} color={tokens.ink} />}
+            </View>
+            <View style={styles.toLine}>
+              <Animated.View
+                style={toLineStyle}
+                pointerEvents={sendingVisual ? 'none' : 'auto'}
               >
                 <RecipientRow
+                  variant="line"
                   paymentInfo={paymentInfo}
                   contactInfo={
                     fromPage && fromPage !== 'contacts'
@@ -805,9 +794,53 @@ export default function SendReviewScreen(props) {
                   }
                   isToken={isUsingLRC20 && selectedLRC20Asset !== USDB_TOKEN_ID}
                 />
+              </Animated.View>
+              <Animated.View
+                style={[styles.sendingTo, sendingToStyle]}
+                pointerEvents="none"
+              >
+                <ThemeText
+                  styles={[styles.sendingToText, { color: tokens.muted }]}
+                  CustomNumberOfLines={2}
+                  content={
+                    toView.hasTo
+                      ? t('wallet.stablecoinSend.sendingTo', {
+                          address: toView.name,
+                        })
+                      : t('wallet.sendPages.reviewParts.sending')
+                  }
+                />
+              </Animated.View>
+            </View>
+            <View style={styles.spacer} />
+            <FadedRows style={styles.rows}>
+              <Animated.View
+                pointerEvents={sendingVisual ? 'none' : 'auto'}
+                style={rowsStyle}
+              >
+                <View style={styles.row}>
+                  <ThemeText
+                    variant="body"
+                    styles={{ color: tokens.muted }}
+                    content={t('constants.fee')}
+                  />
+                  {isLoadingFee ? (
+                    <SkeletonBar width={96} height={14} borderRadius={7} />
+                  ) : (
+                    <ThemeText
+                      variant="body"
+                      CustomNumberOfLines={1}
+                      styles={styles.rowValue}
+                      content={feeAmountText}
+                    />
+                  )}
+                </View>
+                <View
+                  style={[styles.divider, { backgroundColor: tokens.divider }]}
+                />
                 {isOnchain ? (
                   <TouchableOpacity
-                    style={styles.feeRow}
+                    style={styles.row}
                     onPress={openSpeedSheet}
                     disabled={isSending || isLoadingFee || isUsingFastPay}
                     accessibilityRole="button"
@@ -815,50 +848,78 @@ export default function SendReviewScreen(props) {
                       'wallet.sendPages.feeInfo.changeSpeedTitle',
                     )}
                   >
-                    <View style={styles.feeText}>
-                      {isLoadingFee ? (
-                        <View style={styles.feeLoading}>
-                          <ThemeText
-                            variant="body"
-                            content={t('wallet.sendPages.feeInfo.title')}
-                            styles={styles.feeLoadingLabel}
-                          />
-                          <View style={styles.feeLoadingValue}>
-                            <SkeletonBar
-                              width={140}
-                              height={14}
-                              borderRadius={7}
-                            />
-                          </View>
-                        </View>
-                      ) : (
-                        <KeyValueRow
-                          layout="stacked"
-                          label={t('wallet.sendPages.feeInfo.title')}
-                          value={`${feeAmountText} · ${feeSpeedText}`}
-                        />
-                      )}
-                    </View>
-                    <ThemeIcon
-                      redesign
-                      iconName="Pencil"
-                      size={18}
-                      colorOverride={tokens.muted}
+                    <ThemeText
+                      variant="body"
+                      styles={{ color: tokens.muted }}
+                      content={t('receive.arrives')}
                     />
+                    <View style={styles.arrives}>
+                      <ThemeText
+                        variant="body"
+                        CustomNumberOfLines={1}
+                        styles={styles.rowValue}
+                        content={feeSpeedText}
+                      />
+                      <ThemeIcon
+                        redesign
+                        iconName="Pencil"
+                        size={16}
+                        colorOverride={tokens.muted}
+                      />
+                    </View>
                   </TouchableOpacity>
                 ) : (
-                  <KeyValueRow
-                    layout="stacked"
-                    label={t('wallet.sendPages.feeInfo.title')}
-                    value={`${feeAmountText} · ${feeSpeedText}`}
+                  <View style={styles.row}>
+                    <ThemeText
+                      variant="body"
+                      styles={{ color: tokens.muted }}
+                      content={t('receive.arrives')}
+                    />
+                    <ThemeText
+                      variant="body"
+                      CustomNumberOfLines={1}
+                      styles={styles.rowValue}
+                      content={feeSpeedText}
+                    />
+                  </View>
+                )}
+                {showOtherRow && (
+                  <View
+                    style={[
+                      styles.divider,
+                      { backgroundColor: tokens.divider },
+                    ]}
                   />
                 )}
-              </ListCard>
-            </>
-          )}
-        </CustomScrollView>
+                {showOtherRow && (
+                  <View style={styles.row}>
+                    <ThemeText
+                      variant="body"
+                      styles={{ color: tokens.muted }}
+                      content={
+                        primaryDisplay.denomination === 'fiat'
+                          ? t('wallet.stablecoinSend.bitcoinAmount')
+                          : t('wallet.sendPages.reviewParts.fiatAmount', {
+                              currency:
+                                secondaryDisplay?.forceCurrency ||
+                                masterInfoObject.fiatCurrency,
+                            })
+                      }
+                    />
+                    <ThemeText
+                      variant="body"
+                      CustomNumberOfLines={1}
+                      styles={styles.rowValue}
+                      content={secondaryText}
+                    />
+                  </View>
+                )}
+              </Animated.View>
+            </FadedRows>
+          </View>
+        )}
 
-        <BottomActions>
+        <BottomActions fade={uiState === 'SWAP_RATES_CHANGED'}>
           {uiState === 'SWAP_RATES_CHANGED' ? (
             <CustomButton
               size="regular"
@@ -883,6 +944,7 @@ export default function SendReviewScreen(props) {
                   variant="redesign"
                   title={t('wallet.sendPages.reviewParts.slideToSend')}
                   onSwipeSuccess={handleSwipe}
+                  progress={swipeProgress}
                   resetAfterSuccessAnimDuration={true}
                   shouldResetAfterSuccess={
                     !canSendPayment ||
@@ -906,20 +968,40 @@ const styles = StyleSheet.create({
     flex: 1,
     ...CENTER,
   },
-  scrollContainer: { flexGrow: 1, paddingTop: 86, paddingBottom: FADE },
+  body: { flex: 1 },
   swapContainer: { flexGrow: 1, paddingTop: 132, paddingBottom: FADE },
   hero: { alignItems: 'center' },
-  secondary: { marginTop: 4 },
-  card: { marginTop: 48 },
+  // Full width: the hero text centres itself (AmountHero `fill`).
+  heroAmount: { alignSelf: 'stretch' },
+  toLine: { marginTop: 10, alignItems: 'center' },
+  spacer: { flexGrow: 1, minHeight: 24 },
+  rows: { marginBottom: CONTENT_KEYBOARD_OFFSET },
+  sendingTo: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sendingToText: { ...TYPE.body, textAlign: 'center', maxWidth: 300 },
+  row: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingVertical: 8,
+    marginHorizontal: 12,
+  },
+  rowValue: { flexShrink: 1, textAlign: 'right' },
+  arrives: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flexShrink: 1,
+  },
+  divider: { height: StyleSheet.hairlineWidth },
   buttonContainer: {
     alignItems: 'center',
     justifyContent: 'center',
   },
   rateButton: { alignSelf: 'stretch' },
-  feeRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  feeText: { flex: 1 },
-  // Matches KeyValueRow stacked: 14 pad, 22 label, 2 gap, 20 value.
-  feeLoading: { paddingVertical: 14 },
-  feeLoadingLabel: { ...TYPE.body },
-  feeLoadingValue: { height: 20, marginTop: 2, justifyContent: 'center' },
 });

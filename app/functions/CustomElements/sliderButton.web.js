@@ -10,6 +10,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { I18nManager, StyleSheet, Text, View } from 'react-native';
+import { withTiming } from 'react-native-reanimated';
 import { CENTER, COLORS, FONT, SIZES } from '../../constants';
 import FullLoadingScreen from './loadingScreen';
 import { useGlobalThemeContext } from '../../../context-store/theme';
@@ -63,6 +64,7 @@ const SwipeButtonNew = React.memo(function SwipeButtonNew({
   maxWidth = 375,
   shouldDisplaySuccessState = false,
   titleStyles,
+  progress: progressSV, // optional shared value (0-1) mirroring the thumb, e.g. for AmountDust
 }) {
   console.log('RUNNIG SLIDER BUTTON WEB');
   const { screenDimensions } = useAppStatus();
@@ -113,6 +115,7 @@ const SwipeButtonNew = React.memo(function SwipeButtonNew({
     onSwipeStart,
     onSwipeSuccess,
     onSwipeFail,
+    progressSV,
   };
 
   const setThumbWidth = (px, ms) => {
@@ -130,6 +133,8 @@ const SwipeButtonNew = React.memo(function SwipeButtonNew({
       : 'none';
     node.style.opacity = `${1 - progress}`;
     node.style.transform = `translateX(${progress * 100}px)`;
+    const sv = cfg.current.progressSV;
+    if (sv) sv.value = withTiming(progress, { duration: ms || 0 });
   };
 
   const resetThumb = () => {

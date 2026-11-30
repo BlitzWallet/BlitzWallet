@@ -8,12 +8,19 @@ import BottomFade, { SOLID } from './BottomFade';
 // rests clear of the fade.
 // The buttons overlap the view above by SOLID so content scrolls under their
 // top edge and fades out there, like the tab bar. Pass overlap={false} when
-// the view above isn't a scroll view that can sit under the buttons.
-export default function BottomActions({ children, style, overlap = true }) {
+// the view above isn't a scroll view that can sit under the buttons, or
+// fade={false} for no fade at all (content above ends at the buttons).
+export default function BottomActions({
+  children,
+  style,
+  overlap = true,
+  fade = true,
+}) {
+  if (!fade) overlap = false;
   const [height, setHeight] = useState(0);
   return (
     <>
-      {height > 0 && (
+      {fade && height > 0 && (
         <BottomFade
           height={height}
           blockTouches={false}

@@ -1410,14 +1410,18 @@
         "splitNamesMore": "{{first}}, {{second}}, {{third}} und {{count}} weitere",
         "splitEach": "{{amount}} pro Person",
         "splitDifferent": "Unterschiedliche Beträge",
+        "splitEven": "Gleicher Betrag",
         "sending": "Wird gesendet",
+        "to": "to",
+        "fiatAmount": "{{currency}} amount",
         "slideToSend": "Zum Senden schieben",
         "verified": "Verifiziert",
         "viewAddress": "Adresse anzeigen",
         "verifiedBody": "Branta hat geprüft, dass diese Zahlungsanforderung wirklich von {{merchantName}} stammt, damit Sie wissen, an wen Sie zahlen.",
         "verifiedBodyNoName": "Branta hat geprüft, dass diese Zahlungsanforderung echt ist, damit Sie wissen, an wen Sie zahlen.",
         "checkAddress": "Prüfen Sie, ob sie mit der Ihnen gegebenen übereinstimmt.",
-        "checkAddress_receive": "Prüfen Sie, ob sie mit der von Ihnen geteilten übereinstimmt."
+        "checkAddress_receive": "Prüfen Sie, ob sie mit der von Ihnen geteilten übereinstimmt.",
+        "splitType": "Aufteilungstyp"
       }
     },
     "switchOption": {
@@ -1750,10 +1754,6 @@
       "nameDescription": "Ihr Anzeigename ist der Name, unter dem andere Sie sehen. Er kann jederzeit geändert werden.",
       "uniquenameDescription": "Wenn Sie Ihren Benutzernamen ändern, ändert sich auch Ihre Lightning-Adresse. Zahlungen an Ihren alten Benutzernamen gehen verloren.",
       "bioDescription": "Ihre Biografie ist eine kurze Beschreibung, damit andere Sie besser kennenlernen können."
-    },
-    "confirmRequestPage": {
-      "requestSent": "Anfrage gesendet",
-      "toName": "An {{name}}"
     }
   },
   "settings": {
@@ -2935,6 +2935,7 @@
         "copyReport": "In die Zwischenablage kopieren",
         "confirmMessage_sent": "Erfolgreich gesendet",
         "confirmMessage_received": "Erfolgreich empfangen",
+        "confirmMessage_requested": "Erfolgreich angefordert",
         "sendingInProgress": "Ihre Zahlung wurde gesendet. Bitte warten Sie, während sie bestätigt wird.",
         "statusUnknown": "Zahlungsstatus unbekannt",
         "statusUnknownMessage": "Wir konnten nicht bestätigen, ob diese Zahlung durchgegangen ist. Senden Sie sie noch nicht erneut. Prüfen Sie zuerst ihren Status.",
@@ -2943,9 +2944,7 @@
         "statusCompleted": "Ihre Zahlung ist durchgegangen.",
         "statusFailed": "Diese Zahlung ist nicht durchgegangen. Sie können sie bedenkenlos erneut senden.",
         "confirmMessage": "{{direction}} erfolgreich",
-        "bulkSuccess": "Anfragen erfolgreich gesendet",
-        "bulkPartialSuccess": "Keine Anfragen gesendet",
-        "splitPartialFailure": "Nicht alle in dieser Aufteilung wurden bezahlt. Einige Zahlungen sind fehlgeschlagen oder konnten nicht bestätigt werden. Prüfen Sie Ihre Aktivität, bevor Sie sie erneut senden.",
+        "splitPartialFailure": "Nicht alle in dieser Aufteilung wurden bezahlt. Einige Zahlungen sind fehlgeschlagen oder konnten nicht bestätigt werden. Prüfe deine Aktivität, bevor du sie erneut sendest.",
         "stablecoinDesc": "{{asset}} auf {{chain}}",
         "failedPaymentSupportSubject": "Support bei fehlgeschlagener Zahlung"
       },
@@ -2979,7 +2978,7 @@
       "explorePage": {
         "timeLeft": "({{time}} verbleibend)",
         "title": "Blitz-Downloads",
-      "timePeriod": "Zeitraum",
+        "timePeriod": "Zeitraum",
         "goalUserCount": "von {{goalUserCount}} Nutzern",
         "percentOfGoal": "{{goalPercent}} % des Ziels erreicht",
         "numAddedUsers": "+{{numNewUsers}} neue Nutzer heute",

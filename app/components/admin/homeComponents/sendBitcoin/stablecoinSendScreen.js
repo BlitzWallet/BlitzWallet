@@ -1,4 +1,5 @@
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import CustomScrollView from '../../../../functions/CustomElements/scrollView';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigation, useRoute } from '@react-navigation/native';
@@ -15,9 +16,7 @@ import TopBar, {
 import AmountHero from '../../../../functions/CustomElements/redesign/AmountHero';
 import CurrencyButton from '../../../../functions/CustomElements/redesign/CurrencyButton';
 import PaymentMethod from '../../../../functions/CustomElements/redesign/PaymentMethod';
-import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
-import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
-import KeyValueRow from '../../../../functions/CustomElements/redesign/KeyValueRow';
+import ThemeIcon from '../../../../functions/CustomElements/themeIcon';
 import useContentWidth from '../../../../functions/CustomElements/redesign/useContentWidth';
 import CustomNumberKeyboard from '../../../../functions/CustomElements/customNumberKeyboard';
 import SwipeButtonNew from '../../../../functions/CustomElements/sliderButton';
@@ -29,6 +28,7 @@ import {
   CENTER,
   CONTENT_KEYBOARD_OFFSET,
   ICONS,
+  TYPE,
   USDB_TOKEN_ID,
 } from '../../../../constants';
 import { HIDDEN_OPACITY } from '../../../../constants/theme';
@@ -74,16 +74,15 @@ import { formatCountdown } from '../../../../functions/timeFormatter';
 import { useAuthContext } from '../../../../../context-store/authContext';
 import { waitForForground } from '../../../../hooks/useWaitForForground';
 import useBlockSendDuringExit from '../../../../functions/unilateralExit/useBlockSendDuringExit';
+import FadedRows from '../../../../functions/CustomElements/redesign/FadedRows';
 import BottomActions from '../../../../functions/CustomElements/redesign/BottomActions';
-import { FADE } from '../../../../functions/CustomElements/redesign/BottomFade';
 import { FADE_TOP } from '../../../../functions/CustomElements/redesign/TopFade';
+import useHeroTop from '../../../../screens/inAccount/confirmTx/useHeroTop';
+import AmountDust from '../../../../screens/inAccount/confirmTx/AmountDust';
+import useSendCommitMotion from '../../../../screens/inAccount/confirmTx/useSendCommitMotion';
+import { waitForDustSpread } from '../../../../screens/inAccount/confirmTx/dustModel';
 
 const QUOTE_TTL_MS = 115_000;
-
-function truncateAddress(addr) {
-  if (!addr || addr.length <= 16) return addr || '';
-  return `${addr.slice(0, 8)}...${addr.slice(-6)}`;
-}
 
 export default function StablecoinSendScreen() {
   useBlockSendDuringExit();
@@ -101,6 +100,7 @@ export default function StablecoinSendScreen() {
 
   const { tokens } = GetThemeColors();
   const contentWidth = useContentWidth();
+  const heroTop = useHeroTop();
   const didWarnAboutBudget = useRef(null);
   const { fiatStats } = useNodeContext();
   const usdFiatStats = useDisplayUsdRate();
@@ -531,6 +531,9 @@ export default function StablecoinSendScreen() {
         publicKey,
       );
 
+      // Errors throw above, so this is success: the dust finishes spreading
+      // before the Sent screen condenses it back into the amount.
+      await waitForDustSpread(reduced);
       if (progressAnimationRef.current) {
         progressAnimationRef.current.completeProgress();
         await new Promise(res => setTimeout(res, 600));
@@ -547,25 +550,11 @@ export default function StablecoinSendScreen() {
 
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
-          navigate.reset({
-            index: 0,
-            routes: [
-              {
-                name: 'HomeAdmin',
-                params: {
-                  screen: 'Home',
-                },
-              },
-              {
-                name: 'ConfirmTxPage',
-                params: {
-                  transaction: pendingTx,
-                  paymentDisplay: primaryDisplayRef.current,
-                  displayAmount: rawInput,
-                  stablecoinInfo: { asset, label: chainLabel },
-                },
-              },
-            ],
+          navigate.navigate('ConfirmTxPage', {
+            transaction: pendingTx,
+            paymentDisplay: primaryDisplayRef.current,
+            displayAmount: rawInput,
+            stablecoinInfo: { asset, label: chainLabel },
           });
         });
       });
@@ -573,26 +562,12 @@ export default function StablecoinSendScreen() {
       console.log(err, 'error navigating to bla bla bla');
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
-          navigate.reset({
-            index: 0,
-            routes: [
-              {
-                name: 'HomeAdmin',
-                params: {
-                  screen: 'Home',
-                },
-              },
-              {
-                name: 'ConfirmTxPage',
-                params: {
-                  transaction: {},
-                  error: err.message,
-                  lnurlAddress: undefined,
-                  blitzContactInfo: undefined,
-                  stablecoinInfo: { asset, label: chainLabel },
-                },
-              },
-            ],
+          navigate.navigate('ConfirmTxPage', {
+            transaction: {},
+            error: err.message,
+            lnurlAddress: undefined,
+            blitzContactInfo: undefined,
+            stablecoinInfo: { asset, label: chainLabel },
           });
         });
       });
@@ -695,6 +670,7 @@ export default function StablecoinSendScreen() {
   ]);
 
   const isConfirmMode = screenMode === 'CONFIRM_PAYMENT';
+  const Body = isConfirmMode ? View : CustomScrollView;
 
   const receiveAmountContent = `${APPROXIMATE_SYMBOL}${formatBalanceAmount(
     formatStablecoinAmount(
@@ -755,6 +731,24 @@ export default function StablecoinSendScreen() {
   const countdownDanger =
     countdown != null && countdown < 30000 && tokens.danger;
 
+  // Commit motion: see useSendCommitMotion. Errors navigate to ConfirmTxPage
+  // and nothing sets `sending` back to false, so its restore path never runs.
+  const {
+    reduced,
+    swipeProgress,
+    onHeroLayout,
+    rowsStyle,
+    toLineStyle,
+    sendingToStyle,
+    heroStyle,
+    dustProps,
+  } = useSendCommitMotion(sending, amountText);
+
+  const networkTitle = t('wallet.stablecoinSend.networkLabel', {
+    currency: asset,
+    chain: chainLabel,
+  });
+
   return (
     <GlobalThemeView useStandardWidth={false}>
       <View style={[styles.replacementContainer, { width: contentWidth }]}>
@@ -790,116 +784,181 @@ export default function StablecoinSendScreen() {
             </View>
           }
         />
-        <CustomScrollView
-          contentContainerStyle={[
-            styles.scrollContent,
-            !isConfirmMode && styles.scrollContentCentered,
-            isConfirmMode && styles.scrollContentConfirm,
-          ]}
-          keyboardShouldPersistTaps="handled"
+        {/* Confirm: hero fixed, only the rows scroll (FadedRows) */}
+        <Body
+          {...(isConfirmMode
+            ? { style: [styles.body, { paddingTop: heroTop }] }
+            : {
+                contentContainerStyle: [
+                  styles.scrollContent,
+                  styles.scrollContentCentered,
+                ],
+                keyboardShouldPersistTaps: 'handled',
+              })}
         >
-          <View style={styles.hero}>
-            {isConfirmMode && (
+          <View
+            style={styles.hero}
+            onLayout={isConfirmMode ? onHeroLayout : undefined}
+          >
+            <Animated.View
+              style={[styles.heroAmount, isConfirmMode && heroStyle]}
+            >
+              <AmountHero
+                amount={amountText}
+                formatAmount={false}
+                mutedValue={!convertedSendAmount}
+                amountSize={AMOUNT_HERO_SIZE.primary}
+                fill
+              />
+            </Animated.View>
+            {isConfirmMode && !reduced && (
+              <AmountDust {...dustProps} color={tokens.ink} />
+            )}
+            {!isConfirmMode && (
               <ThemeText
+                variant="body"
+                CustomNumberOfLines={1}
                 styles={[styles.secondary, { color: tokens.muted }]}
-                content={t('wallet.sendPages.reviewParts.sending')}
+                content={`${t(
+                  'wallet.stablecoinSend.recipientGets',
+                )} ${receiveAmountContent}`}
               />
             )}
-            <AmountHero
-              amount={amountText}
-              formatAmount={false}
-              mutedValue={!convertedSendAmount}
-              amountSize={AMOUNT_HERO_SIZE.primary}
-            />
-            <ThemeText
-              variant="body"
-              CustomNumberOfLines={1}
-              styles={[styles.secondary, { color: tokens.muted }]}
-              content={`${t(
-                'wallet.stablecoinSend.recipientGets',
-              )} ${receiveAmountContent}`}
-            />
           </View>
 
-          {/* Confirm mode: destination, fee and quote clock */}
+          {/* Confirm mode: destination line, then flush rows */}
           {isConfirmMode && (
-            <ListCard style={styles.card}>
-              <ListRow
-                onPress={() =>
-                  navigate.navigate('CustomHalfModal', {
-                    wantedContent: 'sendAddress',
-                    address,
-                    title: t('wallet.stablecoinSend.networkLabel', {
-                      currency: asset,
-                      chain: chainLabel,
-                    }),
-                    sliderHight: 0.6,
-                  })
-                }
-                minHeight={72}
-                lead={
-                  <View style={styles.confirmIconWrapper}>
-                    <View
-                      style={[
-                        styles.confirmChainCircle,
-                        { backgroundColor: tokens.disc },
-                      ]}
-                    >
-                      <Image
-                        style={styles.confirmChainIcon}
-                        source={ICONS[`chain_${chainLabel?.toLowerCase()}`]}
-                        contentFit="contain"
-                      />
+            <>
+              <View style={styles.toLine}>
+                <Animated.View
+                  style={toLineStyle}
+                  pointerEvents={sending ? 'none' : 'auto'}
+                >
+                  <TouchableOpacity
+                    style={[styles.line, { backgroundColor: tokens.surface }]}
+                    hitSlop={styles.lineHitSlop}
+                    accessibilityRole="button"
+                    accessibilityLabel={networkTitle}
+                    onPress={() =>
+                      navigate.navigate('CustomHalfModal', {
+                        wantedContent: 'sendAddress',
+                        address,
+                        title: networkTitle,
+                        sliderHight: 0.6,
+                      })
+                    }
+                  >
+                    <View style={styles.confirmIconWrapper}>
+                      <View
+                        style={[
+                          styles.confirmChainCircle,
+                          { backgroundColor: tokens.disc },
+                        ]}
+                      >
+                        <Image
+                          style={styles.confirmChainIcon}
+                          source={ICONS[`chain_${chainLabel?.toLowerCase()}`]}
+                          contentFit="contain"
+                        />
+                      </View>
+                      <View
+                        style={[
+                          styles.confirmCurrencyBadge,
+                          { borderColor: tokens.ground },
+                        ]}
+                      >
+                        <Image
+                          style={styles.confirmCurrencyIcon}
+                          source={ICONS[`${asset?.toLowerCase()}Logo`]}
+                          contentFit="contain"
+                        />
+                      </View>
                     </View>
-                    <View
-                      style={[
-                        styles.confirmCurrencyBadge,
-                        { borderColor: tokens.ground },
-                      ]}
-                    >
-                      <Image
-                        style={styles.confirmCurrencyIcon}
-                        source={ICONS[`${asset?.toLowerCase()}Logo`]}
-                        contentFit="contain"
-                      />
-                    </View>
-                  </View>
-                }
-                title={t('wallet.stablecoinSend.networkLabel', {
-                  currency: asset,
-                  chain: chainLabel,
-                })}
-                sub={truncateAddress(address)}
-                showChevron
-              />
-              {showUsdRow && (
-                <KeyValueRow
-                  mono={false}
-                  label={t('wallet.stablecoinSend.usdAmount')}
-                  value={usdAmountText}
-                />
-              )}
-              {showBitcoinRow && (
-                <KeyValueRow
-                  mono={false}
-                  label={t('wallet.stablecoinSend.bitcoinAmount')}
-                  value={bitcoinAmountText}
-                />
-              )}
-              <KeyValueRow
-                mono={false}
-                label={t('constants.fee')}
-                value={feeText}
-              />
-              <KeyValueRow
-                mono={false}
-                label={t('wallet.stablecoinSend.quoteExpiresIn')}
-                value={countdown != null ? formatCountdown(countdown) : '—'}
-                valueColor={countdownDanger || undefined}
-              />
-            </ListCard>
+                    <ThemeText
+                      styles={[styles.lineText, { color: tokens.ink }]}
+                      CustomNumberOfLines={2}
+                      content={networkTitle}
+                    />
+                    <ThemeIcon
+                      redesign
+                      iconName="ChevronRight"
+                      size={16}
+                      colorOverride={tokens.muted}
+                    />
+                  </TouchableOpacity>
+                </Animated.View>
+                <Animated.View
+                  style={[styles.sendingTo, sendingToStyle]}
+                  pointerEvents="none"
+                >
+                  <ThemeText
+                    styles={[styles.lineText, { color: tokens.muted }]}
+                    CustomNumberOfLines={2}
+                    content={t('wallet.sendPages.reviewParts.sending')}
+                  />
+                </Animated.View>
+              </View>
+              <View style={styles.spacer} />
+              <FadedRows style={styles.rows}>
+                <Animated.View
+                  pointerEvents={sending ? 'none' : 'auto'}
+                  style={rowsStyle}
+                >
+                  {[
+                    [
+                      'recipientGets',
+                      t('wallet.stablecoinSend.recipientGets'),
+                      receiveAmountContent,
+                    ],
+                    showUsdRow && [
+                      'usd',
+                      t('wallet.stablecoinSend.usdAmount'),
+                      usdAmountText,
+                    ],
+                    showBitcoinRow && [
+                      'btc',
+                      t('wallet.stablecoinSend.bitcoinAmount'),
+                      bitcoinAmountText,
+                    ],
+                    ['fee', t('constants.fee'), feeText],
+                    [
+                      'quote',
+                      t('wallet.stablecoinSend.quoteExpiresIn'),
+                      countdown != null ? formatCountdown(countdown) : '—',
+                      countdownDanger || undefined,
+                    ],
+                  ]
+                    .filter(Boolean)
+                    .map(([key, label, value, color], i) => (
+                      <View key={key}>
+                        {i > 0 && (
+                          <View
+                            style={[
+                              styles.divider,
+                              { backgroundColor: tokens.divider },
+                            ]}
+                          />
+                        )}
+                        <View style={styles.row}>
+                          <ThemeText
+                            variant="body"
+                            styles={{ color: tokens.muted }}
+                            content={label}
+                          />
+                          <ThemeText
+                            variant="body"
+                            CustomNumberOfLines={1}
+                            styles={[styles.rowValue, color && { color }]}
+                            content={value}
+                          />
+                        </View>
+                      </View>
+                    ))}
+                </Animated.View>
+              </FadedRows>
+            </>
           )}
-        </CustomScrollView>
+        </Body>
 
         {/* Source method picker: shown in edit mode only */}
         {!isConfirmMode && (
@@ -942,7 +1001,7 @@ export default function StablecoinSendScreen() {
 
         {/* CONFIRM_PAYMENT: swipe button */}
         {isConfirmMode && (
-          <BottomActions>
+          <BottomActions fade={false}>
             <View style={styles.buttonContainer}>
               {sending ? (
                 <SliderProgressAnimation
@@ -957,6 +1016,7 @@ export default function StablecoinSendScreen() {
                   variant="redesign"
                   title={t('wallet.sendPages.reviewParts.slideToSend')}
                   onSwipeSuccess={handleSend}
+                  progress={swipeProgress}
                   resetAfterSuccessAnimDuration={true}
                   shouldResetAfterSuccess={!sending}
                   containerStyles={{
@@ -984,11 +1044,49 @@ const styles = StyleSheet.create({
   },
   // Amount step: centred like SendAmount; the review keeps the top offset.
   scrollContentCentered: { paddingTop: 10, justifyContent: 'center' },
-  scrollContentConfirm: { paddingBottom: FADE },
+  body: { flex: 1 },
   keyboard: { marginVertical: CONTENT_KEYBOARD_OFFSET },
   hero: { alignItems: 'center' },
+  // Full width: the hero text centres itself (AmountHero `fill`).
+  heroAmount: { alignSelf: 'stretch' },
   secondary: { marginTop: 4, textAlign: 'center' },
-  card: { marginTop: 48 },
+  toLine: { marginTop: 10, alignItems: 'center' },
+  line: {
+    maxWidth: 300,
+    alignSelf: 'center',
+    minHeight: 54,
+    paddingVertical: 12,
+    paddingLeft: 12,
+    paddingRight: 14,
+    borderRadius: 999,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  lineHitSlop: { top: 10, bottom: 10, left: 10, right: 10 },
+  lineText: {
+    ...TYPE.body,
+    textAlign: 'center',
+    includeFontPadding: false,
+    flexShrink: 1,
+  },
+  sendingTo: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  spacer: { flexGrow: 1, minHeight: 24 },
+  rows: { marginBottom: CONTENT_KEYBOARD_OFFSET },
+  row: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingVertical: 8,
+  },
+  rowValue: { flexShrink: 1, textAlign: 'right' },
+  divider: { height: StyleSheet.hairlineWidth },
   // Keeps the countdown pill and currency button side by side in the always
   // mounted right slot (the slot's own row/gap only applies to its children).
   topBarRight: {
@@ -1014,28 +1112,27 @@ const styles = StyleSheet.create({
   },
   confirmIconWrapper: {
     position: 'relative',
-    marginRight: 10,
   },
   confirmChainCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 45,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
   },
   confirmChainIcon: {
-    width: 40,
-    height: 40,
+    width: 22,
+    height: 22,
   },
   confirmCurrencyBadge: {
     position: 'absolute',
-    width: 20,
-    height: 20,
-    borderRadius: 15,
-    bottom: -4,
-    right: -4,
-    borderWidth: 2,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    bottom: -3,
+    right: -3,
+    borderWidth: 1.5,
     overflow: 'hidden',
   },
   confirmCurrencyIcon: {

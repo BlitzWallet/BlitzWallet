@@ -21,6 +21,7 @@ import { getCachedProfileImage } from '../../../../../functions/cachedImage';
 import { getPayLinkDoc, addDataToCollection } from '../../../../../../db';
 import { receiveSparkLightningPayment } from '../../../../../functions/spark';
 import { isBlitzLNURLAddress } from '../../../../../functions/lnurl';
+import normalizeLNURLAddress from '../../../../../functions/lnurl/normalizeLNURLAddress';
 import { isNWCAuthRequestURL } from '../../../../../functions/nwc/walletAuth';
 import { handleBrantaVerification } from '../../../../../functions/branta/index';
 import { Image as ExpoImage } from 'expo-image';
@@ -156,6 +157,16 @@ export default async function decodeSendAddress(props) {
     const phoneCandidates = getPhonePaymentCandidates(phoneInput);
     const isPhonePayment = phoneCandidates.length > 0;
     if (isPhonePayment) btcAdress = phoneCandidates[0];
+
+    // A bech32 LNURL pointing at a Blitz domain is a Blitz user — resolve it to
+    // `user@domain` so the contact check below routes it over Spark.
+    if (!isPhonePayment) {
+      const stripped = btcAdress.trim().replace(/^lightning:/i, '');
+      if (stripped.toLowerCase().startsWith('lnurl')) {
+        const blitzAddress = normalizeLNURLAddress(stripped);
+        if (blitzAddress) btcAdress = blitzAddress;
+      }
+    }
 
     if (
       !isPhonePayment &&

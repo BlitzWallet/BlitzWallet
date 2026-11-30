@@ -35,8 +35,18 @@ jest.mock('react-native-reanimated', () => {
     __esModule: true,
     default: { View },
     FadeIn: { duration: () => undefined },
+    Easing: { out: () => undefined, cubic: undefined },
+    useSharedValue: v => ({ value: v }),
+    useAnimatedStyle: fn => fn(),
+    withTiming: v => v,
+    useReducedMotion: () => false,
   };
 });
+jest.mock('../app/screens/inAccount/confirmTx/AmountDust', () => ({
+  __esModule: true,
+  default: () => null,
+  useSwipeDust: () => {},
+}));
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => mockNavigate,
   useFocusEffect: () => {},
@@ -122,7 +132,9 @@ jest.mock('../app/functions/CustomElements/textTheme', () => {
   };
 });
 jest.mock('../app/functions/CustomElements/themeIcon', () => mockStub('icon'));
-jest.mock('../app/functions/CustomElements/scrollView', () => mockStub('scroll'));
+jest.mock('../app/functions/CustomElements/scrollView', () =>
+  mockStub('scroll'),
+);
 jest.mock('../app/functions/CustomElements/button', () => mockStub('button'));
 jest.mock('../app/functions/CustomElements/sliderButton', () =>
   mockStub('slider'),
@@ -169,7 +181,10 @@ jest.mock(
 );
 jest.mock(
   '../app/components/admin/homeComponents/sendBitcoin/components/recipientRow',
-  () => mockStub('recipient'),
+  () => ({
+    ...mockStub('recipient'),
+    recipientView: () => ({ hasTo: false, name: '' }),
+  }),
 );
 jest.mock(
   '../app/components/admin/homeComponents/sendBitcoin/components/swapRatesChangedState',
@@ -443,7 +458,11 @@ describe('SendReview rate reset', () => {
     ['Spark', { isSparkPayment: true }],
     ['LNURL', { isLNURLPayment: true }],
   ])('a fixed %s payment decodes again in place', async (_name, flags) => {
-    const params = { btcAdress: 'addr', paymentInfo: invoice, lockedAmount: true };
+    const params = {
+      btcAdress: 'addr',
+      paymentInfo: invoice,
+      lockedAmount: true,
+    };
     await pressReenter(params, flags);
     expect(mockNavigate.replace).toHaveBeenCalledWith(
       'ConfirmPaymentScreen',

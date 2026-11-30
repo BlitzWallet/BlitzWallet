@@ -5,12 +5,14 @@ const mockNavigate = {
   popToTop: jest.fn(),
   replace: jest.fn(),
   push: jest.fn(),
+  addListener: jest.fn(() => () => {}),
 };
 
 let mockSparkInformation = { tokens: {} };
 
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => mockNavigate,
+  CommonActions: { reset: jest.fn() },
 }));
 
 jest.mock('react-i18next', () => ({
@@ -23,11 +25,40 @@ jest.mock('../app/constants', () => {
   const theme = jest.requireActual('../app/constants/theme');
   return {
     ...theme,
+    AMOUNT_HERO_SIZE: { primary: 60 },
     CENTER: {},
     ICONS: {},
     USDB_TOKEN_ID: 'usdb-token-id',
   };
 });
+
+// Local mocks: scrollView.js pulls in untranspiled gesture-handler ESM, and
+// the result screen fades blocks in with reanimated.
+jest.mock('react-native-gesture-handler', () => ({
+  Gesture: {},
+  GestureDetector: ({ children }) => children,
+}));
+jest.mock('react-native-reanimated', () => {
+  const RN = require('react-native');
+  return {
+    __esModule: true,
+    default: { View: RN.View },
+    useSharedValue: v => ({ value: v }),
+    useAnimatedStyle: () => ({}),
+    withTiming: v => v,
+    withDelay: (_d, v) => v,
+    useReducedMotion: () => false,
+  };
+});
+jest.mock('react-native-worklets', () => ({ scheduleOnRN: fn => fn() }));
+jest.mock('../app/screens/inAccount/confirmTx/AmountDust', () => () => null);
+jest.mock('../app/functions/CustomElements/redesign/TopBar', () => () => null);
+jest.mock('../app/functions/CustomElements/redesign/BottomFade', () => ({
+  __esModule: true,
+  default: () => null,
+  FADE: 0,
+  SOLID: 0,
+}));
 
 jest.mock('lottie-react-native', () => {
   const MockReact = require('react');
@@ -144,7 +175,9 @@ const mockRow = () => {
 jest.mock('../app/functions/CustomElements/redesign/ListCard', () => mockRow());
 jest.mock('../app/functions/CustomElements/redesign/ListRow', () => mockRow());
 jest.mock('../app/functions/CustomElements/redesign/Disc', () => mockRow());
-jest.mock('../app/functions/CustomElements/redesign/TextButton', () => mockRow());
+jest.mock('../app/functions/CustomElements/redesign/TextButton', () =>
+  mockRow(),
+);
 
 jest.mock('../app/functions/CustomElements/button', () => ({
   __esModule: true,
@@ -253,9 +286,7 @@ describe('reporting a failed payment', () => {
     };
 
     const pressRow = (renderer, title) =>
-      act(async () =>
-        renderer.root.findByProps({ title }).props.onPress(),
-      );
+      act(async () => renderer.root.findByProps({ title }).props.onPress());
 
     beforeEach(() => {
       jest.clearAllMocks();
@@ -298,31 +329,55 @@ describe('confirmation receipt links', () => {
     { tag: 'message', message: 'Receipt', url: 'https://other.example' },
     { tag: 'aes', description: 'Receipt', url: 'https://other.example' },
     { tag: 'url', description: 'Receipt', url: 'javascript:void(0)' },
-  ])('does not offer unchecked or executable receipt links: %p', async successAction => {
-    const renderer = await renderConfirm({
-      transaction: { details: { amount: 1000, direction: 'OUTGOING', successAction } },
-    });
-    const receiptButtons = renderer.root.findAllByType(CustomButton).filter(
-      button => button.props.textContent === 'screens.inAccount.confirmTxPage.lud9SuccessAction',
-    );
-    expect(receiptButtons).toHaveLength(0);
-  });
+  ])(
+    'does not offer unchecked or executable receipt links: %p',
+    async successAction => {
+      const renderer = await renderConfirm({
+        transaction: {
+          details: { amount: 1000, direction: 'OUTGOING', successAction },
+        },
+      });
+      const receiptButtons = renderer.root
+        .findAllByType(CustomButton)
+        .filter(
+          button =>
+            button.props.textContent ===
+            'screens.inAccount.confirmTxPage.lud9SuccessAction',
+        );
+      expect(receiptButtons).toHaveLength(0);
+    },
+  );
 
   test('keeps a valid receipt clickable through the protected browser helper', async () => {
     openBrowserAsync.mockClear();
     const renderer = await renderConfirm({
-      transaction: { details: { amount: 1000, direction: 'OUTGOING', successAction: {
-        tag: 'url', description: 'Receipt', url: 'https://merchant.example/receipt',
-      } } },
+      transaction: {
+        details: {
+          amount: 1000,
+          direction: 'OUTGOING',
+          successAction: {
+            tag: 'url',
+            description: 'Receipt',
+            url: 'https://merchant.example/receipt',
+          },
+        },
+      },
     });
-    const receiptButton = renderer.root.findAllByType(CustomButton).find(
-      button => button.props.textContent === 'screens.inAccount.confirmTxPage.lud9SuccessAction',
-    );
+    const receiptButton = renderer.root
+      .findAllByType(CustomButton)
+      .find(
+        button =>
+          button.props.textContent ===
+          'screens.inAccount.confirmTxPage.lud9SuccessAction',
+      );
     expect(receiptButton).toBeDefined();
     await act(async () => receiptButton.props.actionFunction());
-    expect(openBrowserAsync).toHaveBeenCalledWith('https://merchant.example/receipt', {
-      windowFeatures: { noopener: true, noreferrer: true },
-    });
+    expect(openBrowserAsync).toHaveBeenCalledWith(
+      'https://merchant.example/receipt',
+      {
+        windowFeatures: { noopener: true, noreferrer: true },
+      },
+    );
   });
 });
 
