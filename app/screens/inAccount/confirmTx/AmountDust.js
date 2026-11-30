@@ -11,10 +11,11 @@ import {
   Rect,
   Skia,
   useFont,
-  useRSXformBuffer,
 } from '@shopify/react-native-skia';
 import {
   makeMutable,
+  startMapper,
+  stopMapper,
   useAnimatedReaction,
   useFrameCallback,
   useSharedValue,
@@ -98,8 +99,7 @@ export default function AmountDust({
 
   // particles: one grain per sample point; glyphs: the same text as one solid
   // path, drawn wherever grains have not yet left.
-  // step: sample spacing (pt), finer for short amounts so a "₿5" makes as
-  // much dust as a long one.
+  // step: sample spacing (pt), sized so every amount makes ~DUST.GRAINS grains.
   const sampleKey = `${text}|${box?.width}|${W}|${H}`;
   const { particles, glyphs, step } = useMemo(() => {
     if (lastSample?.key === sampleKey) return lastSample;
@@ -133,8 +133,8 @@ export default function AmountDust({
     };
     let st = DUST.SAMPLE_STEP;
     let pts = sample(st);
-    if (pts.length && pts.length < DUST.MIN_GRAINS) {
-      st *= Math.sqrt(pts.length / DUST.MIN_GRAINS);
+    if (pts.length) {
+      st *= Math.sqrt(pts.length / DUST.GRAINS);
       pts = sample(st);
     }
     lastSample = {
@@ -275,12 +275,9 @@ export default function AmountDust({
     if (ready) onReady?.();
   }, [ready, mode]);
 
-  // The clock and slide inputs. Skia re-runs a buffer worklet only when a
-  // shared value in its own closure changes (worklets it calls are not
-  // scanned), so the buffer worklets below close over `inputs` and hand it to
-  // `snap`. Read once per grain on the UI thread (cheap there), but once per
-  // pass when priming from JS, where each shared-value read is a synchronised
-  // call.
+  // The clock and slide inputs: the mapper below re-runs when any of them
+  // changes. `snap` reads them once per pass (not per grain), on the UI thread
+  // per frame and from JS when priming, where each read is a synchronised call.
   const inputs = [t, modeStart, scatterStart, sweep0, progress];
   const snap = ([tc, ms, ss, s0, pr]) => {
     'worklet';
@@ -304,48 +301,72 @@ export default function AmountDust({
   };
   // Wide enough that a fully released patch leaves no anti-aliased glyph edge.
   const hole = step * DUST.HOLE_K;
-  const holeAt = (val, p, f) => {
+  // One pass fills the holes, the grain transforms and the alpha cells. The
+  // wander runs on wall-clock time, so the review's cloud and the Sent
+  // screen's (a separate mount) sway in step and the hand-off does not jump.
+  const fill = (P, C, Hs, Ts, f) => {
     'worklet';
-    const sc = (hole * released(p, f)) / 2;
-    val.set(sc, 0, p.hx - sc, p.hy - sc);
+    for (let i = 0; i < P.length; i++) {
+      const p = P[i];
+      const r = released(p, f);
+      const hs = (hole * r) / 2;
+      Hs[i].set(hs, 0, p.hx - hs, p.hy - hs);
+      const o = debugOverlay
+        ? { x: p.hx, y: p.hy, a: 0.5 }
+        : !mode || mode === 'scrub'
+        ? sweepAt(p, f.sweep, f.wt)
+        : mode === 'scatter'
+        ? scatterAt(p, f.sweep0, f.tm, f.wt)
+        : condenseAt(p, f.tm, f.wt);
+      // A grain still in the solid text has scale 0.
+      const sc = (p.s / 2) * (debugOverlay ? 1 : r);
+      Ts[i].set(sc, 0, o.x - sc, o.y - sc);
+      C[i].setXYWH(Math.round(o.a * (LEVELS - 1)) * CELL + 1, 1, 2, 2);
+    }
   };
-  // Position and alpha cell. The wander runs on wall-clock time, so the
-  // review's cloud and the Sent screen's (a separate mount) sway in step and
-  // the hand-off between them does not jump.
-  const grainAt = (val, cell, p, f) => {
-    'worklet';
-    const o = debugOverlay
-      ? { x: p.hx, y: p.hy, a: 0.5 }
-      : !mode || mode === 'scrub'
-      ? sweepAt(p, f.sweep, f.wt)
-      : mode === 'scatter'
-      ? scatterAt(p, f.sweep0, f.tm, f.wt)
-      : condenseAt(p, f.tm, f.wt);
-    // A grain still in the solid text has scale 0.
-    const sc = (p.s / 2) * (debugOverlay ? 1 : released(p, f));
-    val.set(sc, 0, o.x - sc, o.y - sc);
-    cell.setXYWH(Math.round(o.a * (LEVELS - 1)) * CELL + 1, 1, 2, 2);
-  };
-  const holes = useRSXformBuffer(N, (val, i) => {
-    'worklet';
-    holeAt(val, parts.value[i], snap(inputs));
-  });
-  const transforms = useRSXformBuffer(N, (val, i) => {
-    'worklet';
-    grainAt(val, cells.value[i], parts.value[i], snap(inputs));
-  });
-  // The buffers start as RSXform(1, 0, 0, 0) and their mappers first run a
+  const holes = useMemo(
+    () => makeMutable(new Array(N).fill(0).map(() => Skia.RSXform(1, 0, 0, 0))),
+    [N],
+  );
+  const transforms = useMemo(
+    () => makeMutable(new Array(N).fill(0).map(() => Skia.RSXform(1, 0, 0, 0))),
+    [N],
+  );
+  // Skia's useRSXformBuffer calls its worklet once per grain, so the inputs
+  // were read (and a snapshot allocated) 2N times a frame; this reads them
+  // once. `_value` assignment notifies the canvas, as Skia's buffers do.
+  useEffect(() => {
+    if (!N) return;
+    const id = startMapper(() => {
+      'worklet';
+      fill(
+        parts.value,
+        cells.value,
+        holes.value,
+        transforms.value,
+        snap(inputs),
+      );
+      holes._value = holes.value;
+      transforms._value = transforms.value;
+    }, inputs);
+    return () => stopMapper(id);
+  }, [N, parts, cells, holes, transforms, progress, mode, hole, debugOverlay]);
+  // The buffers start as RSXform(1, 0, 0, 0) and the mapper first runs a
   // frame after the canvas first draws: with no holes cut, that first frame
   // shows the whole solid amount (a flash on the Sent screen, whose dust
   // starts fully spread). Fill them before the first draw, which runOnUI
   // defers until after this commit.
   useLayoutEffect(() => {
     if (!N) return;
-    const f = snap(inputs);
-    const c = cells.value;
-    holes.value.forEach((v, i) => holeAt(v, particles[i], f));
-    transforms.value.forEach((v, i) => grainAt(v, c[i], particles[i], f));
+    fill(particles, cells.value, holes.value, transforms.value, snap(inputs));
   }, [holes, transforms]);
+  // The text mask's layers cover only the glyphs (plus anti-aliasing), not
+  // the whole screen-sized canvas: holes elsewhere have nothing to cut.
+  const band = useMemo(() => {
+    if (!glyphs) return null;
+    const b = glyphs.getBounds();
+    return Skia.XYWHRect(b.x - 2, b.y - 2, b.width + 4, b.height + 4);
+  }, [glyphs]);
 
   if (!box?.width) return null;
   return (
@@ -360,17 +381,23 @@ export default function AmountDust({
       }}
     >
       {!!N && !!holeSprite && !debugOverlay && (
-        <Mask
-          mode="luminance"
-          mask={
-            <Group>
-              <Rect x={0} y={0} width={W} height={H} color="white" />
-              <Atlas image={holeSprite} sprites={sprites} transforms={holes} />
-            </Group>
-          }
-        >
-          <Path path={glyphs} color={color} />
-        </Mask>
+        <Group clip={band}>
+          <Mask
+            mode="luminance"
+            mask={
+              <Group>
+                <Rect x={0} y={0} width={W} height={H} color="white" />
+                <Atlas
+                  image={holeSprite}
+                  sprites={sprites}
+                  transforms={holes}
+                />
+              </Group>
+            }
+          >
+            <Path path={glyphs} color={color} />
+          </Mask>
+        </Group>
       )}
       {!!N && !!sprite && (
         <Atlas image={sprite} sprites={cells} transforms={transforms} />

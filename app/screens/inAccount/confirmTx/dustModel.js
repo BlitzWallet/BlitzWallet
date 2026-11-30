@@ -25,7 +25,7 @@ export const DUST = {
   CANVAS_H: 360, // glyph sampling band
   RELEASE_MS: 40, // virtual ms for a grain's spot in the glyph to empty
   HOLE_K: 2.9, // × sample step: the patch of solid glyph a released grain takes
-  MIN_GRAINS: 2600, // short amounts sample finer so the cloud is as dense (more drops frames on an SE)
+  GRAINS: 2000, // every amount, short or long, is sampled to about this many grains
   // Success: the cloud spreads at least this long after commit; with the
   // review's 600 ms hold it is fully spread (≤ 1.79 s with no slide) before the
   // Sent screen condenses it from there.
