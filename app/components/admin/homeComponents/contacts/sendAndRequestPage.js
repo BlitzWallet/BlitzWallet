@@ -176,19 +176,11 @@ export default function SendAndRequestPage(props) {
     if (paymentType === 'send') {
       navigate.navigate('ConfirmPaymentScreen', result.params);
     } else {
-      navigate.replace('ConfirmPaymentRequest', {
-        amount: formatBalanceAmount(
-          payment.amountValue || 0,
-          false,
-          payment.masterInfoObject,
-        ),
-        fiatStats: payment.primaryDisplay.forceFiatStats,
-        masterInfoObject: {
-          ...masterInfoObject,
-          userBalanceDenomination: payment.primaryDisplay.denomination,
-        },
-        forceCurrency: payment.primaryDisplay.forceCurrency,
-        selectedContact,
+      navigate.navigate('ConfirmTxPage', {
+        isRequest: true,
+        blitzContactInfo: selectedContact,
+        displayAmount: payment.amountValue,
+        paymentDisplay: payment.primaryDisplay,
       });
     }
   }, [navigate, payment, paymentType, selectedContact]);

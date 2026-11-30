@@ -1,6 +1,12 @@
 import { StyleSheet, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import CustomScrollView from '../../../../functions/CustomElements/scrollView';
-import { AMOUNT_HERO_SIZE, CENTER, TYPE } from '../../../../constants';
+import {
+  AMOUNT_HERO_SIZE,
+  CENTER,
+  CONTENT_KEYBOARD_OFFSET,
+  TYPE,
+} from '../../../../constants';
 import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import { useGlobalContextProvider } from '../../../../../context-store/context';
 import {
@@ -26,13 +32,9 @@ import { SliderProgressAnimation } from '../../../../functions/CustomElements/se
 import TopBar from '../../../../functions/CustomElements/redesign/TopBar';
 import AmountHero from '../../../../functions/CustomElements/redesign/AmountHero';
 import PaymentMethod from '../../../../functions/CustomElements/redesign/PaymentMethod';
-import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
-import { RowShell } from '../../../../functions/CustomElements/redesign/ListRow';
-import KeyValueRow from '../../../../functions/CustomElements/redesign/KeyValueRow';
 import SkeletonBar from '../../../../functions/CustomElements/redesign/SkeletonBar';
 import useContentWidth from '../../../../functions/CustomElements/redesign/useContentWidth';
-import ContactAvatar from '../contacts/internalComponents/contactAvatar';
-import { useImageCache } from '../../../../../context-store/imageCache';
+import { SplitAvatars, formatSplitNames } from './components/splitRecipients';
 import {
   formatAmountText,
   formatFeeText,
@@ -64,8 +66,13 @@ import { useBudgetWarning } from '../../../../hooks/useBudgetWarning';
 import { getDefaultDisplayCurrency } from '../../../../functions/displayCurrency';
 import { useAuthContext } from '../../../../../context-store/authContext';
 import { waitForForground } from '../../../../hooks/useWaitForForground';
+import FadedRows from '../../../../functions/CustomElements/redesign/FadedRows';
 import BottomActions from '../../../../functions/CustomElements/redesign/BottomActions';
 import { FADE } from '../../../../functions/CustomElements/redesign/BottomFade';
+import useHeroTop from '../../../../screens/inAccount/confirmTx/useHeroTop';
+import AmountDust from '../../../../screens/inAccount/confirmTx/AmountDust';
+import useSendCommitMotion from '../../../../screens/inAccount/confirmTx/useSendCommitMotion';
+import { waitForDustSpread } from '../../../../screens/inAccount/confirmTx/dustModel';
 
 export default function ConfirmSplitPayment(props) {
   const navigate = useNavigation();
@@ -133,6 +140,7 @@ export default function ConfirmSplitPayment(props) {
   const [rateChangeDetected, setRateChangeDetected] = useState(false);
   const [showProgressAnimation, setShowProgressAnimation] = useState(false);
   const [isCalculatingFeeQuote, setIsCalculatingFeeQuote] = useState(false);
+  const heroTop = useHeroTop();
 
   // ── Derived totals ──────────────────────────────────────────────────────────
 
@@ -191,6 +199,8 @@ export default function ConfirmSplitPayment(props) {
   }, [primaryDisplay]);
 
   const displayAmount = convertSatsToDisplay(totalSplitSats);
+  const displayAmountRef = useRef(displayAmount);
+  displayAmountRef.current = displayAmount;
 
   const { shouldWarn } = useBudgetWarning(totalSplitSats);
 
@@ -645,6 +655,10 @@ export default function ConfirmSplitPayment(props) {
 
       isSendingPayingEventEmiiter.emit(SENDING_PAYMENT_EVENT_NAME, false);
 
+      // Full success: the dust finishes spreading before the Sent screen
+      // condenses it back into the amount.
+      if (!result?.error && !result?.failed?.length)
+        await waitForDustSpread(reduced);
       if (progressAnimationRef.current) {
         progressAnimationRef.current.completeProgress();
         await new Promise(res => setTimeout(res, 600));
@@ -661,21 +675,14 @@ export default function ConfirmSplitPayment(props) {
       // bug here if tx is undefind we crash the next page
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
-          navigate.reset({
-            index: 0,
-            routes: [
-              { name: 'HomeAdmin', params: { screen: 'Home' } },
-              {
-                name: 'ConfirmTxPage',
-                params: {
-                  transaction: result?.transaction,
-                  isSplitPayment: true,
-                  error: result.error,
-                  splitHasFailures: result?.failed?.length > 0,
-                  paymentDisplay: primaryDisplayRef.current,
-                },
-              },
-            ],
+          navigate.navigate('ConfirmTxPage', {
+            transaction: result?.transaction,
+            isSplitPayment: true,
+            error: result.error,
+            splitHasFailures: result?.failed?.length > 0,
+            splitRecipients,
+            paymentDisplay: primaryDisplayRef.current,
+            displayAmount: displayAmountRef.current,
           });
         });
       });
@@ -709,6 +716,26 @@ export default function ConfirmSplitPayment(props) {
     poolInfoRef,
   ]);
 
+  // Commit motion: see useSendCommitMotion.
+  const displayDetails = {
+    masterInfoObject,
+    primaryDisplay,
+    secondaryDisplay,
+    conversionFiatStats,
+    fiatStats,
+  };
+  const amountText = formatAmountText(displayAmount, displayDetails);
+  const {
+    reduced,
+    swipeProgress,
+    onHeroLayout,
+    rowsStyle,
+    toLineStyle,
+    sendingToStyle,
+    heroStyle,
+    dustProps,
+  } = useSendCommitMotion(showProgressAnimation, amountText);
+
   // ── Early exit for error state ──────────────────────────────────────────────
 
   if (errorMessage) {
@@ -724,49 +751,14 @@ export default function ConfirmSplitPayment(props) {
 
   // ── Render ──────────────────────────────────────────────────────────────────
 
-  const displayDetails = {
-    masterInfoObject,
-    primaryDisplay,
-    secondaryDisplay,
-    conversionFiatStats,
-    fiatStats,
-  };
-  const amountText = formatAmountText(displayAmount, displayDetails);
   const secondaryText = formatSecondaryText(totalSplitSats, displayDetails);
-  const feeSpeedText = `${formatFeeText(paymentFee, displayDetails)} · ${t(
-    'constants.instant',
-  )}`;
+  const isConfirm = uiState === 'CONFIRM_PAYMENT';
+  const Body = isConfirm ? View : CustomScrollView;
+  const feeText = formatFeeText(paymentFee, displayDetails);
 
   // Names and shares for the recipient row. Display only: equal shares differ
   // by at most the remainder the last person absorbs.
-  const splitNames = (splitRecipients || []).map(
-    r =>
-      String(r?.contact?.name || r?.contact?.uniqueName || '')
-        .trim()
-        .split(/\s+/)[0],
-  );
-  const splitNamesText =
-    splitNames.length <= 1
-      ? t('wallet.sendPages.reviewParts.splitNamesOne', {
-          first: splitNames[0] || '',
-        })
-      : splitNames.length === 2
-      ? t('wallet.sendPages.reviewParts.splitNamesTwo', {
-          first: splitNames[0],
-          second: splitNames[1],
-        })
-      : splitNames.length === 3
-      ? t('wallet.sendPages.reviewParts.splitNamesThree', {
-          first: splitNames[0],
-          second: splitNames[1],
-          third: splitNames[2],
-        })
-      : t('wallet.sendPages.reviewParts.splitNamesMore', {
-          first: splitNames[0],
-          second: splitNames[1],
-          third: splitNames[2],
-          count: splitNames.length - 3,
-        });
+  const splitNamesText = formatSplitNames(splitRecipients, t);
   const shareValues = (splitRecipients || []).map(r =>
     isUSDSplit ? r?.amountCents || 0 : r?.amountSats || 0,
   );
@@ -775,86 +767,157 @@ export default function ConfirmSplitPayment(props) {
     Math.max(...shareValues) - Math.min(...shareValues) <
       Math.max(shareValues.length, 1);
   const splitShareText = isEvenSplit
-    ? t('wallet.sendPages.reviewParts.splitEach', {
-        amount: formatAmountText(
-          convertSatsToDisplay(splitRecipients?.[0]?.amountSats),
-          displayDetails,
-        ),
-      })
+    ? t('wallet.sendPages.reviewParts.splitEven')
     : t('wallet.sendPages.reviewParts.splitDifferent');
 
   return (
     <GlobalThemeView useStandardWidth={false}>
       <View style={[styles.replacementContainer, { width: contentWidth }]}>
         <TopBar title={t('constants.send')} />
-        <CustomScrollView
-          contentContainerStyle={
-            uiState === 'SWAP_RATES_CHANGED'
-              ? styles.swapContainer
-              : styles.balanceScrollContainer
-          }
+        {/* Confirm: hero fixed, only the rows scroll (FadedRows) */}
+        <Body
+          {...(isConfirm
+            ? { style: [styles.body, { paddingTop: heroTop }] }
+            : {
+                contentContainerStyle:
+                  uiState === 'SWAP_RATES_CHANGED'
+                    ? styles.swapContainer
+                    : styles.balanceScrollContainer,
+              })}
         >
           {/* Amount display — always shown except during rate-change intercept */}
           {uiState !== 'SWAP_RATES_CHANGED' && (
-            <View style={styles.hero}>
-              <ThemeText
-                styles={[styles.secondary, { color: tokens.muted }]}
-                content={t('wallet.sendPages.reviewParts.sending')}
-              />
-              <AmountHero
-                amount={amountText}
-                formatAmount={false}
-                amountSize={AMOUNT_HERO_SIZE.primary}
-              />
-              {uiState === 'CONFIRM_PAYMENT' && !!secondaryText && (
+            <View
+              style={styles.hero}
+              onLayout={isConfirm ? onHeroLayout : undefined}
+            >
+              {!isConfirm && (
                 <ThemeText
-                  variant="body"
-                  CustomNumberOfLines={1}
                   styles={[styles.secondary, { color: tokens.muted }]}
-                  content={secondaryText}
+                  content={t('wallet.sendPages.reviewParts.sending')}
                 />
+              )}
+              <Animated.View
+                style={[styles.heroAmount, isConfirm && heroStyle]}
+              >
+                <AmountHero
+                  amount={amountText}
+                  formatAmount={false}
+                  amountSize={AMOUNT_HERO_SIZE.primary}
+                  fill
+                />
+              </Animated.View>
+              {isConfirm && !reduced && (
+                <AmountDust {...dustProps} color={tokens.ink} />
               )}
             </View>
           )}
 
-          {/* Recipient summary and fee info */}
-          {uiState === 'CONFIRM_PAYMENT' && (
-            <ListCard style={styles.card}>
-              <RowShell
-                minHeight={72}
-                accessibilityLabel={splitNamesText}
-                lead={<SplitAvatars contacts={splitRecipients} />}
-              >
-                <View style={styles.splitTexts}>
+          {/* Recipient line, then flush rows */}
+          {isConfirm && (
+            <>
+              <View style={styles.toLine}>
+                <Animated.View
+                  style={[
+                    styles.line,
+                    { backgroundColor: tokens.surface },
+                    toLineStyle,
+                  ]}
+                  accessible
+                  accessibilityLabel={splitNamesText}
+                  pointerEvents="none"
+                >
+                  <SplitAvatars contacts={splitRecipients} />
+                </Animated.View>
+                <Animated.View
+                  style={[styles.sendingTo, sendingToStyle]}
+                  pointerEvents="none"
+                >
                   <ThemeText
-                    styles={styles.splitNames}
+                    styles={[styles.lineText, { color: tokens.muted }]}
                     CustomNumberOfLines={2}
-                    content={splitNamesText}
+                    content={t('wallet.stablecoinSend.sendingTo', {
+                      address: splitNamesText,
+                    })}
                   />
-                  <ThemeText
-                    variant="hint"
-                    CustomNumberOfLines={1}
-                    content={splitShareText}
+                </Animated.View>
+              </View>
+              <View style={styles.spacer} />
+              <FadedRows style={styles.rows}>
+                <Animated.View
+                  pointerEvents={showProgressAnimation ? 'none' : 'auto'}
+                  style={rowsStyle}
+                >
+                  <View style={styles.row}>
+                    <ThemeText
+                      variant="body"
+                      styles={{ color: tokens.muted }}
+                      content={t('wallet.sendPages.reviewParts.splitType')}
+                    />
+                    <ThemeText
+                      variant="body"
+                      CustomNumberOfLines={1}
+                      styles={styles.rowValue}
+                      content={splitShareText}
+                    />
+                  </View>
+                  <View
+                    style={[
+                      styles.divider,
+                      { backgroundColor: tokens.divider },
+                    ]}
                   />
-                </View>
-              </RowShell>
-              {isCalculatingFeeQuote ? (
-                <View style={styles.feeLoading}>
-                  <ThemeText
-                    variant="body"
-                    content={t('wallet.sendPages.feeInfo.title')}
-                    styles={styles.feeLabel}
-                  />
-                  <SkeletonBar width={96} height={14} borderRadius={7} />
-                </View>
-              ) : (
-                <KeyValueRow
-                  layout="stacked"
-                  label={t('wallet.sendPages.feeInfo.title')}
-                  value={feeSpeedText}
-                />
-              )}
-            </ListCard>
+                  {!!secondaryText && (
+                    <>
+                      <View style={styles.row}>
+                        <ThemeText
+                          variant="body"
+                          styles={{ color: tokens.muted }}
+                          content={
+                            primaryDisplay.denomination === 'fiat'
+                              ? t('wallet.stablecoinSend.bitcoinAmount')
+                              : t('wallet.sendPages.reviewParts.fiatAmount', {
+                                  currency:
+                                    secondaryDisplay?.forceCurrency ||
+                                    masterInfoObject.fiatCurrency,
+                                })
+                          }
+                        />
+                        <ThemeText
+                          variant="body"
+                          CustomNumberOfLines={1}
+                          styles={styles.rowValue}
+                          content={secondaryText}
+                        />
+                      </View>
+                      <View
+                        style={[
+                          styles.divider,
+                          { backgroundColor: tokens.divider },
+                        ]}
+                      />
+                    </>
+                  )}
+                  <View style={styles.row}>
+                    <ThemeText
+                      variant="body"
+                      styles={{ color: tokens.muted }}
+                      content={t('constants.fee')}
+                    />
+                    {isCalculatingFeeQuote ? (
+                      <SkeletonBar width={96} height={14} borderRadius={7} />
+                    ) : (
+                      <ThemeText
+                        variant="body"
+                        CustomNumberOfLines={1}
+                        styles={styles.rowValue}
+                        content={feeText}
+                      />
+                    )}
+                  </View>
+                </Animated.View>
+              </FadedRows>
+            </>
           )}
 
           {/* Payment method picker */}
@@ -879,7 +942,7 @@ export default function ConfirmSplitPayment(props) {
 
           {/* Rates changed */}
           {uiState === 'SWAP_RATES_CHANGED' && <SwapRatesChangedState />}
-        </CustomScrollView>
+        </Body>
 
         {/* CHOOSE_METHOD — continue button */}
         {uiState === 'CHOOSE_METHOD' && (
@@ -912,7 +975,7 @@ export default function ConfirmSplitPayment(props) {
 
         {/* CONFIRM_PAYMENT — swipe slider or progress animation */}
         {uiState === 'CONFIRM_PAYMENT' && (
-          <BottomActions>
+          <BottomActions fade={false}>
             <View style={styles.buttonContainer}>
               {showProgressAnimation ? (
                 <SliderProgressAnimation
@@ -927,6 +990,7 @@ export default function ConfirmSplitPayment(props) {
                   variant="redesign"
                   title={t('wallet.sendPages.reviewParts.slideToSend')}
                   onSwipeSuccess={sendPayment}
+                  progress={swipeProgress}
                   resetAfterSuccessAnimDuration={true}
                   shouldResetAfterSuccess={!canSendPayment}
                   containerStyles={{
@@ -942,52 +1006,49 @@ export default function ConfirmSplitPayment(props) {
   );
 }
 
-// Up to three overlapping avatars for the recipient row (SendReview split).
-function SplitAvatars({ contacts = [] }) {
-  const { cache } = useImageCache();
-  const { tokens } = GetThemeColors();
-  return (
-    <View style={styles.avatars}>
-      {contacts.slice(0, 3).map(({ contact }, index) => (
-        <View
-          key={contact?.uuid || index}
-          style={[
-            styles.avatarRing,
-            { backgroundColor: tokens.surface },
-            index > 0 && styles.avatarOverlap,
-          ]}
-        >
-          <ContactAvatar
-            name={contact?.name || contact?.uniqueName}
-            seed={contact?.uuid}
-            address={contact?.receiveAddress}
-            updated={cache[contact?.uuid]?.updated}
-            uri={cache[contact?.uuid]?.localUri}
-            size={32}
-            fontSize={12}
-          />
-        </View>
-      ))}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   replacementContainer: {
     flex: 1,
     ...CENTER,
   },
   hero: { alignItems: 'center' },
+  // Full width: the hero text centres itself (AmountHero `fill`).
+  heroAmount: { alignSelf: 'stretch' },
   secondary: { marginTop: 4, textAlign: 'center' },
-  card: { marginTop: 48 },
-  splitTexts: { flexGrow: 1, flexShrink: 1 },
-  splitNames: { ...TYPE.body, includeFontPadding: false },
-  avatars: { flexDirection: 'row', alignItems: 'center' },
-  avatarRing: { borderRadius: 18, padding: 2 },
-  avatarOverlap: { marginLeft: -10 },
-  feeLoading: { paddingVertical: 14, gap: 8 },
-  feeLabel: { ...TYPE.body },
+  toLine: { marginTop: 10, alignItems: 'center' },
+  line: {
+    maxWidth: 300,
+    minHeight: 54,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+  },
+  lineText: { ...TYPE.body, textAlign: 'center' },
+  lineNames: { flexShrink: 1 },
+  sendingTo: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  spacer: { flexGrow: 1, minHeight: 24 },
+  rows: { marginBottom: CONTENT_KEYBOARD_OFFSET },
+  row: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+    paddingVertical: 8,
+    marginHorizontal: 12,
+  },
+  rowValue: { flexShrink: 1, textAlign: 'right' },
+  divider: { height: StyleSheet.hairlineWidth },
   swapContainer: { flexGrow: 1, paddingTop: 132, paddingBottom: FADE },
+  body: { flex: 1 },
   balanceScrollContainer: {
     flexGrow: 1,
     paddingTop: 72,

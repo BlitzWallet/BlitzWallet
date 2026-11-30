@@ -1,0 +1,38 @@
+# Reaches the stablecoin confirm screen and checks the R7 layout. NEVER slides.
+#
+# Needs a logged-in, funded throwaway wallet. Lives outside the .maestro root
+# because `yarn e2e:*` runs flows there that clear the keychain.
+#
+# maestro test -e APP_ID=org.reactjs.native.example.BlitzWallet -e ADDRESS=0x... \
+#   --format junit --output e2e-artifacts/report.xml --test-output-dir e2e-artifacts \
+#   .maestro/funded/stablecoin-confirm-layout.yaml
+appId: ${APP_ID}
+---
+- launchApp
+- extendedWaitUntil:
+    visible: Send
+    timeout: 30000
+- tapOn: Send
+- tapOn:
+    text: .*address.*
+# ADDRESS is an EVM address (e.g. USDC on Base) that opens Stablecoin send.
+- inputText: ${ADDRESS}
+# Sim text injection drops characters if the next action comes too soon.
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn: Next
+- extendedWaitUntil:
+    visible: Review
+    timeout: 30000
+- tapOn: '1'
+- tapOn: '0'
+- tapOn: '0'
+- tapOn: Review
+- extendedWaitUntil:
+    visible: Slide to send
+    timeout: 30000
+- assertVisible: Recipient gets
+- assertVisible: Fee
+- assertVisible: Quote expires in
+- assertNotVisible: Sending
+- takeScreenshot: stablecoin-confirm-1g

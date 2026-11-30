@@ -26,22 +26,8 @@ export default async function processLNUrlAuth(input, context) {
 
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
-      navigate.reset({
-        index: 0, // The top-level route index
-        routes: [
-          {
-            name: 'HomeAdmin', // Navigate to HomeAdmin
-            params: {
-              screen: 'Home',
-            },
-          },
-          {
-            name: 'ConfirmTxPage',
-            params: {
-              useLNURLAuth: true,
-            },
-          },
-        ],
+      navigate.navigate('ConfirmTxPage', {
+        useLNURLAuth: true,
       });
     });
   });

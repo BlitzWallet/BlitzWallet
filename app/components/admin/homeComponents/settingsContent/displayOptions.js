@@ -213,11 +213,11 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     paddingVertical: 18,
     paddingHorizontal: 16,
-    alignItems: 'center',
   },
   previewLabel: {
     ...TYPE.hint,
     includeFontPadding: false,
+    textAlign: 'center',
   },
   previewBalance: {
     fontFamily: FONT.Title_Medium,
@@ -227,12 +227,14 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
     includeFontPadding: false,
     marginTop: 2,
+    textAlign: 'center',
   },
   hiddenBalance: {
     fontSize: 34,
     lineHeight: 44,
     includeFontPadding: false,
     marginTop: 2,
+    textAlign: 'center',
   },
   section: { marginTop: 20 },
   fieldLabel: {

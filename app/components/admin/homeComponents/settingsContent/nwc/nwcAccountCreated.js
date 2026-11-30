@@ -1,41 +1,39 @@
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
-import { useCallback, useEffect, useRef } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { useCallback } from 'react';
 import { useNavigation } from '@react-navigation/native';
-import MotionLottie from '../../../../../functions/CustomElements/MotionLottie';
 import { useTranslation } from 'react-i18next';
-import { GlobalThemeView } from '../../../../../functions/CustomElements';
+import {
+  GlobalThemeView,
+  ThemeText,
+} from '../../../../../functions/CustomElements';
 import CustomButton from '../../../../../functions/CustomElements/button';
+import CustomScrollView from '../../../../../functions/CustomElements/scrollView';
 import { copyToClipboard } from '../../../../../functions';
-import { CENTER, MAX_WEB_CONTENT_WIDTH } from '../../../../../constants';
-import { useGlobalThemeContext } from '../../../../../../context-store/theme';
+import { useTheme } from '../../../../../../context-store/theme';
 import { useToast } from '../../../../../../context-store/toastManager';
-import { getConfirmTxAnimation } from '../../../../../functions/lottieAnimations';
 import useHandleBackPressNew from '../../../../../hooks/useHandleBackPressNew';
 import TopBar from '../../../../../functions/CustomElements/redesign/TopBar';
-import PageHeader from '../../../../../functions/CustomElements/redesign/PageHeader';
+import ResultAnimation from '../../../../../functions/CustomElements/redesign/ResultAnimation';
+import BottomActions from '../../../../../functions/CustomElements/redesign/BottomActions';
+import { FADE } from '../../../../../functions/CustomElements/redesign/BottomFade';
+import useContentWidth from '../../../../../functions/CustomElements/redesign/useContentWidth';
 import ListRow from '../../../../../functions/CustomElements/redesign/ListRow';
 import Disc from '../../../../../functions/CustomElements/redesign/Disc';
 import ListCard from '../../../../../functions/CustomElements/redesign/ListCard';
 import IconButton from '../../../../../functions/CustomElements/redesign/IconButton';
+import { CENTER } from '../../../../../constants';
+import { FADE_TOP } from '../../../../../functions/CustomElements/redesign/TopFade';
 
 export default function NWCAccountCreated(props) {
   const navigate = useNavigation();
   const { t } = useTranslation();
   const { showToast } = useToast();
-  const { theme, darkModeType } = useGlobalThemeContext();
-  const { width } = useWindowDimensions();
-  const contentWidth = Math.min(width, MAX_WEB_CONTENT_WIDTH) - 40;
-  const animationRef = useRef(null);
+  const { tokens } = useTheme();
+  const contentWidth = useContentWidth();
   const { connectionString, accountName } = props.route.params;
   const handleDone = useCallback(() => {
     navigate.popTo('NosterWalletConnect', undefined, { merge: true });
     return true;
-  }, []);
-
-  const confirmAnimation = getConfirmTxAnimation(theme, darkModeType);
-
-  useEffect(() => {
-    animationRef.current?.play();
   }, []);
 
   useHandleBackPressNew(handleDone);
@@ -44,21 +42,19 @@ export default function NWCAccountCreated(props) {
     <GlobalThemeView useStandardWidth={true} styles={styles.globalContainer}>
       <View style={[styles.contentContainer, { width: contentWidth }]}>
         <TopBar onBack={handleDone} />
-        <View style={styles.innerContainer}>
-          <MotionLottie
-            ref={animationRef}
-            source={confirmAnimation}
-            renderMode="SOFTWARE"
-            loop={false}
-            style={{ width: 125, height: 125 }}
+        <CustomScrollView contentContainerStyle={styles.scrollContent}>
+          <ResultAnimation />
+          <ThemeText
+            variant="title"
+            styles={styles.title}
+            content={t('settings.nwc.accountCreated.title')}
           />
-          <PageHeader
-            title={t('settings.nwc.accountCreated.title')}
-            sub={t('settings.nwc.accountCreated.subtitle', {
+          <ThemeText
+            variant="body"
+            styles={[styles.subtitle, { color: tokens.muted }]}
+            content={t('settings.nwc.accountCreated.subtitle', {
               connection: accountName,
             })}
-            titleStyles={styles.title}
-            subStyles={styles.subtitle}
           />
           <ListCard style={styles.card}>
             <ListRow
@@ -75,12 +71,14 @@ export default function NWCAccountCreated(props) {
               subLines={1}
             />
           </ListCard>
-        </View>
-        <CustomButton
-          actionFunction={handleDone}
-          textContent={t('constants.done')}
-          size={'regular'}
-        />
+        </CustomScrollView>
+        <BottomActions>
+          <CustomButton
+            actionFunction={handleDone}
+            textContent={t('constants.done')}
+            size={'regular'}
+          />
+        </BottomActions>
       </View>
     </GlobalThemeView>
   );
@@ -89,16 +87,25 @@ export default function NWCAccountCreated(props) {
 const styles = StyleSheet.create({
   globalContainer: { flex: 1, alignItems: 'center' },
   contentContainer: { flex: 1, ...CENTER },
-  innerContainer: {
-    flex: 1,
+
+  scrollContent: {
+    flexGrow: 1,
     alignItems: 'center',
-    marginTop: 10,
+    width: '100%',
+    paddingBottom: FADE,
+    paddingTop: FADE_TOP,
+  },
+  column: {
+    alignItems: 'center',
   },
   title: {
+    marginTop: 20,
     textAlign: 'center',
   },
   subtitle: {
+    marginTop: 8,
+    maxWidth: 300,
     textAlign: 'center',
   },
-  card: { width: '100%', marginTop: 5 },
+  card: { width: '100%', marginTop: 24 },
 });

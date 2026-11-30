@@ -1,0 +1,31 @@
+# Sends ~100 sats on mainnet from Review and checks the settled result (S1).
+# NOT run by the agent: owner runs it on a funded throwaway wallet.
+#
+# maestro test -e APP_ID=org.reactjs.native.example.BlitzWallet -e INVOICE=lnbc1... \
+#   --format junit --output e2e-artifacts/report.xml --test-output-dir e2e-artifacts \
+#   .maestro/funded/send-small-mainnet.yaml
+appId: ${APP_ID}
+---
+- runFlow:
+    file: send-to-review.yaml
+    env:
+      APP_ID: ${APP_ID}
+      INVOICE: ${INVOICE}
+- extendedWaitUntil:
+    visible: Slide to send
+    timeout: 30000
+# Dust timing: frames at e2e-artifacts/send-dust.mp4 (ffmpeg -vf fps=60).
+- startRecording: send-dust
+- swipe:
+    start: 15%, 88%
+    end: 90%, 88%
+- extendedWaitUntil:
+    visible: Sent successfully
+    timeout: 60000
+- stopRecording
+- assertVisible: .*100.*
+# Recipient name only when the invoice resolves to a contact.
+- assertVisible: Done
+- assertNotVisible: Sending
+- takeScreenshot: s1-settled
+- tapOn: Done

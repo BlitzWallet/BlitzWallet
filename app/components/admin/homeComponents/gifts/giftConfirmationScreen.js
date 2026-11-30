@@ -1,10 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  View,
-  StyleSheet,
-  TouchableOpacity,
-  useWindowDimensions,
-} from 'react-native';
+import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import CustomScrollView from '../../../../functions/CustomElements/scrollView';
 import {
   GlobalThemeView,
@@ -14,7 +9,6 @@ import {
   CENTER,
   CONTENT_KEYBOARD_OFFSET,
   FONT,
-  MAX_WEB_CONTENT_WIDTH,
   TYPE,
 } from '../../../../constants';
 import { useTheme } from '../../../../../context-store/theme';
@@ -37,6 +31,7 @@ import useHandleBackPressNew from '../../../../hooks/useHandleBackPressNew';
 import { formatGiftAmount } from './giftDisplay';
 import BottomActions from '../../../../functions/CustomElements/redesign/BottomActions';
 import { FADE } from '../../../../functions/CustomElements/redesign/BottomFade';
+import useContentWidth from '../../../../functions/CustomElements/redesign/useContentWidth';
 import { FADE_TOP } from '../../../../functions/CustomElements/redesign/TopFade';
 
 const K = 'screens.inAccount.giftPages.giftConfirmation.';
@@ -87,8 +82,7 @@ export default function GiftConfirmation(props) {
   const { fiatStats } = useNodeContext();
   const { tokens } = useTheme();
   const { t } = useTranslation();
-  const { width } = useWindowDimensions();
-  const contentWidth = Math.min(width, MAX_WEB_CONTENT_WIDTH) - 40;
+  const contentWidth = useContentWidth();
   const [copiedKey, setCopiedKey] = useState(null);
   const copiedTimer = useRef(null);
 
@@ -259,7 +253,10 @@ export default function GiftConfirmation(props) {
 const styles = StyleSheet.create({
   container: { flex: 1, ...CENTER },
   scrollView: { flex: 1 },
-  scrollContent: { paddingTop: FADE_TOP, paddingBottom: FADE },
+  scrollContent: {
+    paddingTop: FADE_TOP,
+    paddingBottom: FADE,
+  },
   header: { alignItems: 'center', marginTop: 16, marginBottom: 28 },
   title: {
     marginTop: 16,

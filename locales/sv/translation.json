@@ -1410,14 +1410,18 @@
         "splitNamesMore": "{{first}}, {{second}}, {{third}} och {{count}} till",
         "splitEach": "{{amount}} var",
         "splitDifferent": "Olika belopp",
+        "splitEven": "Samma belopp",
         "sending": "Skickar",
+        "to": "to",
+        "fiatAmount": "{{currency}} amount",
         "slideToSend": "Skjut för att skicka",
         "verified": "Verifierad",
         "viewAddress": "Visa adress",
         "verifiedBody": "Branta har kontrollerat att denna betalningsbegäran verkligen kommer från {{merchantName}}, så att du vet vem du betalar.",
         "verifiedBodyNoName": "Branta har kontrollerat att denna betalningsbegäran är äkta, så att du vet vem du betalar.",
         "checkAddress": "Kontrollera att den matchar den du fick.",
-        "checkAddress_receive": "Kontrollera att den matchar den du delade."
+        "checkAddress_receive": "Kontrollera att den matchar den du delade.",
+        "splitType": "Delningstyp"
       }
     },
     "switchOption": {
@@ -1750,10 +1754,6 @@
       "nameDescription": "Ditt visningsnamn är hur andra ser dig. Det kan ändras när som helst.",
       "uniquenameDescription": "Om du ändrar ditt användarnamn ändras också din Lightning-adress. Betalningar till ditt gamla användarnamn går förlorade.",
       "bioDescription": "Din bio är en kort beskrivning som hjälper andra att lära känna dig."
-    },
-    "confirmRequestPage": {
-      "requestSent": "Begäran skickad",
-      "toName": "Till {{name}}"
     }
   },
   "settings": {
@@ -2936,8 +2936,7 @@
         "copyReport": "Kopiera till Urklipp",
         "confirmMessage_sent": "Skickat framgångsrikt",
         "confirmMessage_received": "Mottaget framgångsrikt",
-        "bulkSuccess": "Förfrågningar skickades",
-        "bulkPartialSuccess": "Inga förfrågningar skickades",
+        "confirmMessage_requested": "Begärt framgångsrikt",
         "splitPartialFailure": "Alla i den här uppdelningen fick inte betalt. Vissa betalningar misslyckades eller kunde inte bekräftas. Kontrollera din aktivitet innan du skickar dem igen.",
         "sendingInProgress": "Din betalning har skickats. Vänta medan den bekräftas.",
         "statusUnknown": "Betalningsstatus okänd",

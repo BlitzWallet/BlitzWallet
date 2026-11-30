@@ -63,6 +63,7 @@ const SwipeButtonNew = memo(function SwipeButtonNew({
   maxWidth = 375,
   shouldDisplaySuccessState = false,
   titleStyles,
+  progress: progressSV, // optional shared value (0-1) mirroring the thumb, e.g. for AmountDust
 }) {
   const { screenDimensions } = useAppStatus();
   const { theme, darkModeType } = useGlobalThemeContext();
@@ -102,6 +103,12 @@ const SwipeButtonNew = memo(function SwipeButtonNew({
     };
   });
 
+  // A fresh thumb sits at 0: drop a value left by the previous slider (the
+  // screen swaps the slider out while sending and back in on failure).
+  useEffect(() => {
+    if (progressSV) progressSV.value = 0;
+  }, [progressSV]);
+
   const handleSwipeProgress = progress => {
     const jumpDistance = Math.abs(prevPoint.current - progress);
     prevPoint.current = progress;
@@ -117,6 +124,7 @@ const SwipeButtonNew = memo(function SwipeButtonNew({
       duration,
       easing: Easing.linear,
     });
+    if (progressSV) progressSV.value = withTiming(progress, { duration });
   };
 
   const reset = () => {

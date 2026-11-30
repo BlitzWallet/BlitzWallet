@@ -38,6 +38,8 @@ export default function AmountHero({
   amountFont = FONT.Title_Medium,
   fractionFont = FONT.Title_Regular,
   align = 'center',
+  // Span the row and centre the line in the Text itself (see styles.fill).
+  fill = false,
 }) {
   const { tokens } = useTheme();
   const { masterInfoObject: contextMasterInfoObject } =
@@ -95,6 +97,7 @@ export default function AmountHero({
       minimumFontScale={0.5}
       styles={[
         styles.amount,
+        fill && styles.fill,
         {
           fontFamily: amountFont,
           fontSize: isHidden ? amountSize * 0.73 : amountSize,
@@ -138,6 +141,10 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     flexShrink: 1,
   },
+  // A Text sized to its content gets re-laid at floor(width) on Android; when
+  // the line no longer fits, adjustsFontSizeToFit shrinks an amount that fits
+  // (د.إ0.01: 60 → 57). The send dust draws this text, so it must not move.
+  fill: { flexGrow: 1, textAlign: 'center' },
   cents: {
     letterSpacing: 0,
     includeFontPadding: false,

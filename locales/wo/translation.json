@@ -1383,14 +1383,18 @@
         "splitNamesMore": "{{first}}, {{second}}, {{third}} ak {{count}} yeneen",
         "splitEach": "{{amount}} ku nekk",
         "splitDifferent": "Lim yu wuute",
+        "splitEven": "Lim bu yem",
         "sending": "Mingi yónnee",
+        "to": "to",
+        "fiatAmount": "{{currency}} amount",
         "slideToSend": "Xëccal ngir yónnee",
         "verified": "Wóoral na",
         "viewAddress": "Xool adrees bi",
         "verifiedBody": "Branta wóoral na ne laaju fey bii jóge ci {{merchantName}} dëgg, kon xam na ku ngay fey.",
         "verifiedBodyNoName": "Branta wóoral na ne laaju fey bii dëgg la, kon xam na ku ngay fey.",
         "checkAddress": "Xool ne dëppoo na ak bi ñu la jox.",
-        "checkAddress_receive": "Xool ne dëppoo na ak bi nga séddoo."
+        "checkAddress_receive": "Xool ne dëppoo na ak bi nga séddoo.",
+        "splitType": "Xeetu séddale"
       },
       "selectLRC20Token": {
         "title": "Tànnal token",
@@ -1618,10 +1622,6 @@
       "header": "Lan nga bëgg a laaj?",
       "paidInSats": "Feyu nañu ci sats",
       "paidInUsd": "Feyu nañu ci USD"
-    },
-    "confirmRequestPage": {
-      "requestSent": "Laaj bi dem na",
-      "toName": "Jëm ci {{name}}"
     },
     "sendAndRequestPage": {
       "sendBitcoin": "Yónnee Bitcoin",
@@ -2931,6 +2931,7 @@
         "copyReport": "Kopi ko",
         "confirmMessage_sent": "Yónnee bi antu na",
         "confirmMessage_received": "Jot bi antu na",
+        "confirmMessage_requested": "Laaj bi antu na",
         "sendingInProgress": "Sa fey dem na. Xaaral ba ñu dëggal ko.",
         "statusUnknown": "Xamuñu taxawaayu fey bi",
         "statusUnknownMessage": "Mënunu wóoral ndax fey bii dox na. Bul ko yónneewaatal léegi. Xool taxawaay bi jëkk.",
@@ -2938,8 +2939,6 @@
         "statusPending": "Sa fey bi mingi dox.",
         "statusCompleted": "Sa fey bi dox na.",
         "statusFailed": "Fey bii doxuwul. Mën nga koo yónneewaata te amul jafe-jafe.",
-        "bulkSuccess": "Laaj yi dem nañu bu baax",
-        "bulkPartialSuccess": "Benn laaj demul",
         "stablecoinDesc": "{{asset}} ci {{chain}}",
         "walletConnected": "Kalpe bi lëkkaloo na",
         "lud9SuccessAction": "Xool resi bi"

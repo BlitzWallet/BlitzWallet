@@ -1410,14 +1410,18 @@
         "splitNamesMore": "{{first}}, {{second}}, {{third}} e mais {{count}}",
         "splitEach": "{{amount}} cada",
         "splitDifferent": "Valores diferentes",
+        "splitEven": "Mesmo valor",
         "sending": "Enviando",
+        "to": "to",
+        "fiatAmount": "{{currency}} amount",
         "slideToSend": "Deslize para enviar",
         "verified": "Verificado",
         "viewAddress": "Ver endereço",
         "verifiedBody": "A Branta verificou que esta solicitação de pagamento realmente vem de {{merchantName}}, para você saber para quem está pagando.",
         "verifiedBodyNoName": "A Branta verificou que esta solicitação de pagamento é autêntica, para você saber para quem está pagando.",
         "checkAddress": "Confira o endereço.",
-        "checkAddress_receive": "Confira o endereço."
+        "checkAddress_receive": "Confira o endereço.",
+        "splitType": "Tipo de divisão"
       }
     },
     "switchOption": {
@@ -1750,10 +1754,6 @@
       "nameDescription": "Seu nome de exibição é como as outras pessoas veem você. Ele pode ser alterado a qualquer momento.",
       "uniquenameDescription": "Alterar seu perfil também altera seu endereço Blitz. Pagamentos para seu perfil antigo serão perdidos.",
       "bioDescription": "Sua bio é uma breve descrição para ajudar outras pessoas a conhecer você."
-    },
-    "confirmRequestPage": {
-      "requestSent": "Solicitação enviada",
-      "toName": "Para {{name}}"
     }
   },
   "settings": {
@@ -2935,9 +2935,8 @@
         "copyReport": "Copiar para a área de transferência",
         "confirmMessage_sent": "Enviado com sucesso",
         "confirmMessage_received": "Recebido com sucesso",
+        "confirmMessage_requested": "Solicitado com sucesso",
         "confirmMessage": "{{direction}} com sucesso",
-        "bulkSuccess": "Solicitações enviadas com sucesso",
-        "bulkPartialSuccess": "Nenhuma solicitação enviada",
         "splitPartialFailure": "Nem todos nesta divisão foram pagos. Alguns pagamentos falharam ou não puderam ser confirmados. Verifique sua atividade antes de enviá-los novamente.",
         "sendingInProgress": "Seu pagamento foi enviado. Aguarde enquanto ele é confirmado.",
         "statusUnknown": "Status do pagamento desconhecido",

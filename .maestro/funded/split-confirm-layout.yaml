@@ -1,0 +1,38 @@
+# Reaches the split confirm screen with 2 contacts and checks the R8 layout. NEVER slides.
+#
+# Needs a logged-in, funded throwaway wallet with at least 2 contacts. Lives
+# outside the .maestro root because `yarn e2e:*` runs flows there that clear the keychain.
+#
+# maestro test -e APP_ID=org.reactjs.native.example.BlitzWallet \
+#   --format junit --output e2e-artifacts/report.xml --test-output-dir e2e-artifacts \
+#   .maestro/funded/split-confirm-layout.yaml
+appId: ${APP_ID}
+---
+- launchApp
+- extendedWaitUntil:
+    visible: Contacts
+    timeout: 30000
+- tapOn: Contacts
+# Split bill: pick two contacts, enter an amount, continue to the confirm screen.
+- tapOn: .*[Ss]plit.*
+- extendedWaitUntil:
+    visible: .*[Ss]plit.*
+    timeout: 15000
+- tapOn:
+    index: 0
+    text: .*contact.*
+- tapOn:
+    index: 1
+    text: .*contact.*
+- tapOn: '1'
+- tapOn: '0'
+- tapOn: '0'
+- tapOn: Review
+- extendedWaitUntil:
+    visible: Slide to send
+    timeout: 30000
+- assertVisible: to
+- assertVisible: .* and .*
+- assertVisible: Fee
+- assertNotVisible: Sending to.*
+- takeScreenshot: split-confirm-1g

@@ -1410,14 +1410,18 @@
         "splitNamesMore": "{{first}}, {{second}}, {{third}} et {{count}} de plus",
         "splitEach": "{{amount}} chacun",
         "splitDifferent": "Montants différents",
+        "splitEven": "Même montant",
         "sending": "Envoi",
+        "to": "to",
+        "fiatAmount": "{{currency}} amount",
         "slideToSend": "Glissez pour envoyer",
         "verified": "Vérifié",
         "viewAddress": "Voir l'adresse",
         "verifiedBody": "Branta a vérifié que cette demande de paiement provient bien de {{merchantName}}, pour que vous sachiez à qui vous payez.",
         "verifiedBodyNoName": "Branta a vérifié que cette demande de paiement est authentique, pour que vous sachiez à qui vous payez.",
         "checkAddress": "Vérifiez qu'elle correspond à celle qu'on vous a donnée.",
-        "checkAddress_receive": "Vérifiez qu'elle correspond à celle que vous avez partagée."
+        "checkAddress_receive": "Vérifiez qu'elle correspond à celle que vous avez partagée.",
+        "splitType": "Type de partage"
       }
     },
     "switchOption": {
@@ -1750,10 +1754,6 @@
       "nameDescription": "Votre nom d’affichage est la façon dont les autres vous voient. Vous pouvez le modifier à tout moment.",
       "uniquenameDescription": "Changer votre nom d'utilisateur change aussi votre adresse Lightning. Les paiements envoyés à votre ancien nom d'utilisateur seront perdus.",
       "bioDescription": "Votre bio est une courte description qui aide les autres à mieux vous connaître."
-    },
-    "confirmRequestPage": {
-      "requestSent": "Demande envoyée",
-      "toName": "À {{name}}"
     }
   },
   "settings": {
@@ -2936,8 +2936,7 @@
         "copyReport": "Copier dans le presse-papiers",
         "confirmMessage_sent": "Envoyé avec succès",
         "confirmMessage_received": "Reçu avec succès",
-        "bulkSuccess": "Demandes envoyées avec succès",
-        "bulkPartialSuccess": "Aucune demande envoyée",
+        "confirmMessage_requested": "Demandé avec succès",
         "splitPartialFailure": "Tout le monde n'a pas été payé dans ce partage. Certains paiements ont échoué ou n'ont pas pu être confirmés. Vérifie ton activité avant de les renvoyer.",
         "sendingInProgress": "Votre paiement a été envoyé. Veuillez patienter pendant sa confirmation.",
         "statusUnknown": "Statut du paiement inconnu",
