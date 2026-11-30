@@ -18,11 +18,11 @@ import {
   AMOUNT_HERO_SIZE,
   CENTER,
   CONTENT_KEYBOARD_OFFSET,
+  TYPE,
 } from '../../../../../constants';
 import { SIZES } from '../../../../../constants/theme';
 import { useGlobalContextProvider } from '../../../../../../context-store/context';
 import { useNodeContext } from '../../../../../../context-store/nodeContext';
-import { useFlashnet } from '../../../../../../context-store/flashnetContext';
 import GetThemeColors from '../../../../../hooks/themeColors';
 import useHandleBackPressNew from '../../../../../hooks/useHandleBackPressNew';
 import useNWCNotificationsEnabled from '../../../../../hooks/useNWCNotificationsEnabled';
@@ -31,7 +31,6 @@ import useAmountInputConversion from '../../../../../hooks/useAmountInputConvers
 import useDisplayCurrencyController from '../../../../../hooks/useDisplayCurrencyController';
 import {
   getDefaultDisplayCurrency,
-  resolveUsdFiatStats,
   normalizeDisplayCurrency,
   SATS_DISPLAY_CURRENCY,
 } from '../../../../../functions/displayCurrency';
@@ -47,12 +46,15 @@ import ResultAnimation from '../../../../../functions/CustomElements/redesign/Re
 import ListCard from '../../../../../functions/CustomElements/redesign/ListCard';
 import ListRow from '../../../../../functions/CustomElements/redesign/ListRow';
 import TextButton from '../../../../../functions/CustomElements/redesign/TextButton';
-import TopBar from '../../../../../functions/CustomElements/redesign/TopBar';
+import TopBar, {
+  TOPBAR_SIDE,
+} from '../../../../../functions/CustomElements/redesign/TopBar';
 import BudgetCurrencyButton from '../../../../../functions/CustomElements/redesign/CurrencyButton';
 import AmountHero from '../../../../../functions/CustomElements/redesign/AmountHero';
 import AnimatedStep, {
   PAGE_DURATION,
 } from '../../../../../functions/CustomElements/redesign/AnimatedStep';
+import useDisplayUsdRate from '../../../../../hooks/useDisplayUsdRate';
 
 const STEP_ORDER = ['request', 'limit', 'loading', 'success', 'error'];
 const LIMIT_HEIGHT = 640;
@@ -387,14 +389,10 @@ function LimitStep({ appName, limit, onBack, onDone }) {
   const { t } = useTranslation();
   const { masterInfoObject } = useGlobalContextProvider();
   const { fiatStats } = useNodeContext();
-  const { swapUSDPriceDollars } = useFlashnet();
+  const usdFiatStats = useDisplayUsdRate();
   const { tokens } = GetThemeColors();
   const { height: windowHeight } = useWindowDimensions();
 
-  const usdFiatStats = useMemo(
-    () => resolveUsdFiatStats(fiatStats, swapUSDPriceDollars),
-    [fiatStats, swapUSDPriceDollars],
-  );
   const initialDisplayCurrency = useMemo(
     () =>
       getDefaultDisplayCurrency({
@@ -418,6 +416,7 @@ function LimitStep({ appName, limit, onBack, onDone }) {
     conversionFiatStats,
     convertDisplayToSats,
     convertSatsToDisplay,
+    rateUnavailable,
   } = useCurrencyDisplay({
     displayCurrency,
     fiatStats,
@@ -507,11 +506,14 @@ function LimitStep({ appName, limit, onBack, onDone }) {
   return (
     <>
       <TopBar
+        sideWidth={TOPBAR_SIDE.pill}
         onBack={onBack}
         shouldDismissKeyboard={true}
         right={
           <BudgetCurrencyButton
-            label={isSats ? 'SAT' : normalizedDisplayCurrency}
+            label={
+              isSats || rateUnavailable ? 'SAT' : normalizedDisplayCurrency
+            }
             onPress={openPicker}
             disabled={isLoadingRate}
             accessibilityLabel={t(
@@ -591,21 +593,18 @@ const styles = StyleSheet.create({
     paddingTop: 16,
   },
   title: {
-    fontSize: 22,
-    lineHeight: 28,
+    ...TYPE.title,
     marginTop: 12,
     textAlign: 'center',
     includeFontPadding: false,
   },
   subtitle: {
-    fontSize: 15,
-    lineHeight: 22,
+    ...TYPE.body,
     textAlign: 'center',
     includeFontPadding: false,
   },
   caption: {
-    fontSize: 14,
-    lineHeight: 20,
+    ...TYPE.label,
     paddingTop: 20,
     paddingBottom: 8,
     paddingHorizontal: 4,
@@ -640,8 +639,7 @@ const styles = StyleSheet.create({
     paddingRight: 12,
   },
   resetLabel: {
-    fontSize: 14,
-    lineHeight: 20,
+    ...TYPE.label,
     includeFontPadding: false,
   },
   resultContent: {

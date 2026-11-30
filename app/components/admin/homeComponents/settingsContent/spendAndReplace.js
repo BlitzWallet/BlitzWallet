@@ -9,6 +9,7 @@ import {
 import {
   MAX_WEB_CONTENT_WIDTH,
   SPEND_AND_REPLACE_STORAGE_KEY,
+  TYPE,
 } from '../../../../constants';
 import { useGlobalContextProvider } from '../../../../../context-store/context';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
@@ -24,6 +25,7 @@ import TopBar from '../../../../functions/CustomElements/redesign/TopBar';
 import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
 import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
 import { FADE_TOP } from '../../../../functions/CustomElements/redesign/TopFade';
+import { useGlobalInsets } from '../../../../../context-store/insetsProvider';
 
 export default function SpendAndReplace() {
   const { t } = useTranslation();
@@ -32,6 +34,7 @@ export default function SpendAndReplace() {
   const { fiatStats } = useNodeContext();
   const { dollarBalanceToken } = useUserBalanceContext();
   const { tokens } = useGlobalThemeContext();
+  const { bottomPadding } = useGlobalInsets();
   const { width } = useWindowDimensions();
   const contentWidth = Math.min(width, MAX_WEB_CONTENT_WIDTH) - 40;
 
@@ -53,7 +56,7 @@ export default function SpendAndReplace() {
   });
 
   return (
-    <GlobalThemeView useStandardWidth={true}>
+    <GlobalThemeView edgeToEdge useStandardWidth={true}>
       <View style={[styles.content, { width: contentWidth }]}>
         <TopBar
           fade
@@ -61,7 +64,10 @@ export default function SpendAndReplace() {
         />
         <CustomScrollView
           style={styles.scroll}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: bottomPadding },
+          ]}
         >
           <ListCard style={styles.firstCard}>
             <ListRow
@@ -120,22 +126,20 @@ export default function SpendAndReplace() {
 const styles = StyleSheet.create({
   content: { alignSelf: 'center', flex: 1 },
   scroll: { flex: 1 },
-  scrollContent: { paddingTop: FADE_TOP, paddingBottom: 40 },
+  scrollContent: { paddingTop: FADE_TOP },
   firstCard: { marginTop: 0 },
-  rowTitle: { fontSize: 15, lineHeight: 21 },
+  rowTitle: { ...TYPE.body },
   balanceCard: {
     marginTop: 12,
     borderRadius: 20,
     padding: 16,
   },
   balanceLabel: {
-    fontSize: 13,
-    lineHeight: 19,
+    ...TYPE.hint,
     includeFontPadding: false,
   },
   balanceValue: {
-    fontSize: 22,
-    lineHeight: 30,
+    ...TYPE.title,
     fontVariant: ['tabular-nums'],
     includeFontPadding: false,
   },
@@ -147,8 +151,7 @@ const styles = StyleSheet.create({
   },
   divider: { height: 1 },
   explainer: {
-    fontSize: 13,
-    lineHeight: 19,
+    ...TYPE.hint,
     includeFontPadding: false,
     marginTop: 14,
   },

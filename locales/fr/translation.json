@@ -1440,6 +1440,7 @@
         "backupSub": "Gardez votre phrase de récupération en sécurité",
         "connectionTitle": "Connexion impossible pour le moment",
         "connectionSub": "Affichage de votre solde de {{time}}",
+        "sparkOutageTitle": "Spark est en panne",
         "tokensOne": "{{first}}",
         "tokensTwo": "{{first}} et {{second}}",
         "tokensMore": "{{first}}, {{second}} et {{count}} de plus"
@@ -2685,6 +2686,8 @@
       "daysLeft_other": "Environ {{count}} jours restants",
       "hoursLeft_one": "Environ {{count}} heure restante",
       "hoursLeft_other": "Environ {{count}} heures restantes",
+      "saveFirstTitle": "Enregistrez vos données de sortie",
+      "saveFirstSub": "Vous aurez besoin de ce fichier si vous perdez cet appareil pendant la sortie. Il révèle votre solde et votre historique : gardez-le privé et hors de cet appareil.",
       "sendAtLeast": "Envoyez au moins {{amount}} depuis un autre portefeuille à cette adresse.",
       "cancelButton": "Annuler la récupération",
       "feeAddress": "Adresse des frais",
@@ -2967,7 +2970,11 @@
         "moreDetails": "Plus de détails",
         "showLess": "Afficher moins",
         "waitingForConfirmations": "En attente de {{count}} confirmations",
-        "claimError": "Erreur lors de la réclamation du paiement."
+        "claimError": "Erreur lors de la réclamation du paiement.",
+        "valueWhenSent": "Valeur à l’envoi",
+        "valueWhenReceived": "Valeur à la réception",
+        "rateAtTime": "Taux à ce moment-là",
+        "valueToday": "Valeur aujourd’hui"
       },
       "explorePage": {
         "timeLeft": "({{time}} restantes)",
@@ -3747,6 +3754,7 @@
       "lookup_invoice": "Facture vérifiée",
       "pay_invoice": "Paiement envoyé",
       "openApp": "Ouvrez Blitz pour terminer la demande",
+      "readBurst": "{{count}} requêtes",
       "title": "Wallet Connect"
     }
   },

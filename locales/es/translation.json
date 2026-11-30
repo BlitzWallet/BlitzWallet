@@ -1440,6 +1440,7 @@
         "backupSub": "Mantén segura tu frase de recuperación",
         "connectionTitle": "No se puede conectar ahora",
         "connectionSub": "Mostrando tu saldo de {{time}}",
+        "sparkOutageTitle": "Spark está experimentando una interrupción",
         "tokensOne": "{{first}}",
         "tokensTwo": "{{first}} y {{second}}",
         "tokensMore": "{{first}}, {{second}} y {{count}} más"
@@ -2682,6 +2683,8 @@
       "daysLeft_other": "Quedan alrededor de {{count}} días",
       "hoursLeft_one": "Queda alrededor de {{count}} hora",
       "hoursLeft_other": "Quedan alrededor de {{count}} horas",
+      "saveFirstTitle": "Guarda tus datos de salida",
+      "saveFirstSub": "Necesitarás este archivo si pierdes este dispositivo durante la salida. Muestra tu saldo e historial, así que guárdalo en privado y fuera de este dispositivo.",
       "sendAtLeast": "Envía al menos {{amount}} desde otra billetera a esta dirección.",
       "cancelButton": "Cancelar recuperación",
       "feeAddress": "Dirección para comisiones",
@@ -2967,7 +2970,11 @@
         "moreDetails": "Más detalles",
         "showLess": "Mostrar menos",
         "waitingForConfirmations": "Esperando {{count}} confirmaciones",
-        "claimError": "Error al reclamar el pago."
+        "claimError": "Error al reclamar el pago.",
+        "valueWhenSent": "Valor al enviar",
+        "valueWhenReceived": "Valor al recibir",
+        "rateAtTime": "Tasa en ese momento",
+        "valueToday": "Valor hoy"
       },
       "explorePage": {
         "timeLeft": "({{time}} restantes)",
@@ -3747,6 +3754,7 @@
       "lookup_invoice": "Factura consultada",
       "pay_invoice": "Pago enviado",
       "openApp": "Abre Blitz para completar la solicitud",
+      "readBurst": "{{count}} solicitudes",
       "title": "Wallet Connect"
     }
   },

@@ -13,6 +13,7 @@ import {
   AMOUNT_HERO_SIZE,
   STARTING_INDEX_FOR_SAVINGS_DERIVE,
   USDB_TOKEN_ID,
+  TYPE,
 } from '../../../../constants';
 import useHandleBackPressNew from '../../../../hooks/useHandleBackPressNew';
 import { fromMicros } from './utils';
@@ -52,7 +53,9 @@ import {
   SATS_DISPLAY_CURRENCY,
 } from '../../../../functions/displayCurrency';
 import BudgetCurrencyButton from '../../../../functions/CustomElements/redesign/CurrencyButton';
-import TopBar from '../../../../functions/CustomElements/redesign/TopBar';
+import TopBar, {
+  TOPBAR_SIDE,
+} from '../../../../functions/CustomElements/redesign/TopBar';
 import AmountHero from '../../../../functions/CustomElements/redesign/AmountHero';
 import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
 import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
@@ -207,7 +210,11 @@ export default function WithdrawFromSavingsHalfModal({
   // Dollar destination → user types USD; Bitcoin destination → user types sats/fiat
   const paymentMode = selectedBalanceType !== 'interest' ? 'USD' : 'BTC';
   const usdFiatStats = useMemo(
-    () => ({ coin: 'USD', value: swapUSDPriceDollars }),
+    () => ({
+      coin: 'USD',
+      value: swapUSDPriceDollars,
+      fetchedAt: Date.now(),
+    }),
     [swapUSDPriceDollars],
   );
   const initialDisplayCurrency = useMemo(
@@ -244,14 +251,18 @@ export default function WithdrawFromSavingsHalfModal({
   const normalizedDisplayCurrency = normalizeDisplayCurrency(displayCurrency);
   const isSats = normalizedDisplayCurrency === SATS_DISPLAY_CURRENCY;
 
-  const { primaryDisplay, conversionFiatStats, convertDisplayToSats } =
-    useCurrencyDisplay({
-      displayCurrency,
-      fiatStats,
-      usdFiatStats,
-      currencyRates,
-      masterInfoObject,
-    });
+  const {
+    primaryDisplay,
+    conversionFiatStats,
+    convertDisplayToSats,
+    rateUnavailable,
+  } = useCurrencyDisplay({
+    displayCurrency,
+    fiatStats,
+    usdFiatStats,
+    currencyRates,
+    masterInfoObject,
+  });
 
   const { exactSats } = useAmountInputConversion({
     amount: amountValue,
@@ -1046,10 +1057,13 @@ export default function WithdrawFromSavingsHalfModal({
     return (
       <>
         <TopBar
+          sideWidth={TOPBAR_SIDE.pill}
           onBack={closeOrBack}
           right={
             <BudgetCurrencyButton
-              label={isSats ? 'SAT' : normalizedDisplayCurrency}
+              label={
+                isSats || rateUnavailable ? 'SAT' : normalizedDisplayCurrency
+              }
               onPress={openCurrencyPicker}
               disabled={isLoadingRate}
               accessibilityLabel={t(
@@ -1295,8 +1309,7 @@ const styles = StyleSheet.create({
     flexGrow: 0,
   },
   rowTitle: {
-    fontSize: 15,
-    lineHeight: 21,
+    ...TYPE.body,
   },
   disabledRow: {
     opacity: 0.45,
@@ -1307,8 +1320,7 @@ const styles = StyleSheet.create({
   },
   hint: {
     marginTop: 4,
-    fontSize: 14,
-    lineHeight: 21,
+    ...TYPE.label,
     textAlign: 'center',
     includeFontPadding: false,
   },
@@ -1322,8 +1334,7 @@ const styles = StyleSheet.create({
   },
   maxPillText: {
     fontFamily: FONT.Title_Regular,
-    fontSize: 14,
-    lineHeight: 20,
+    ...TYPE.label,
     includeFontPadding: false,
   },
   keypad: {

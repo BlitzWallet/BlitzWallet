@@ -1,7 +1,7 @@
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { MAX_WEB_CONTENT_WIDTH } from '../../../../constants';
+import { MAX_WEB_CONTENT_WIDTH, TYPE } from '../../../../constants';
 import {
   GlobalThemeView,
   ThemeText,
@@ -14,6 +14,7 @@ import TopBar from '../../../../functions/CustomElements/redesign/TopBar';
 import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
 import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
 import { FADE_TOP } from '../../../../functions/CustomElements/redesign/TopFade';
+import { useGlobalInsets } from '../../../../../context-store/insetsProvider';
 
 function parseExplainer(text) {
   const lines = String(text || '')
@@ -35,6 +36,7 @@ export default function CrashReportingSettingsPage() {
   const isInitialLoad = useRef(true);
   const { t } = useTranslation();
   const { tokens } = useTheme();
+  const { bottomPadding } = useGlobalInsets();
   const { width } = useWindowDimensions();
   const contentWidth = Math.min(width, MAX_WEB_CONTENT_WIDTH) - 40;
 
@@ -54,7 +56,7 @@ export default function CrashReportingSettingsPage() {
   );
 
   return (
-    <GlobalThemeView useStandardWidth={true}>
+    <GlobalThemeView edgeToEdge useStandardWidth={true}>
       <View style={[styles.content, { width: contentWidth }]}>
         <TopBar
           fade
@@ -62,7 +64,10 @@ export default function CrashReportingSettingsPage() {
         />
         <CustomScrollView
           style={styles.scroll}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: bottomPadding },
+          ]}
         >
           <ListCard style={styles.switchCard}>
             <ListRow
@@ -115,23 +120,22 @@ export default function CrashReportingSettingsPage() {
 const styles = StyleSheet.create({
   content: { alignSelf: 'center', flex: 1 },
   scroll: { flex: 1 },
-  scrollContent: { paddingTop: FADE_TOP, paddingBottom: 40 },
+  scrollContent: { paddingTop: FADE_TOP },
   switchCard: { marginTop: 0 },
-  rowTitle: { fontSize: 15, lineHeight: 21 },
+  rowTitle: { ...TYPE.body },
   explainerCard: {
     marginTop: 12,
     borderRadius: 20,
     padding: 16,
   },
-  explainerText: { fontSize: 14, lineHeight: 21 },
+  explainerText: { ...TYPE.label },
   bullets: { marginTop: 4 },
   bulletRow: { flexDirection: 'row', marginTop: 6 },
   bullet: {
     width: 20,
     paddingRight: 6,
     textAlign: 'right',
-    fontSize: 14,
-    lineHeight: 21,
+    ...TYPE.label,
   },
-  bulletText: { flex: 1, fontSize: 14, lineHeight: 21 },
+  bulletText: { flex: 1, ...TYPE.label },
 });

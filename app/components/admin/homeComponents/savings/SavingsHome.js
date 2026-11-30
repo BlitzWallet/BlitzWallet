@@ -12,6 +12,7 @@ import {
   AMOUNT_HERO_SIZE,
   CENTER,
   MAX_WEB_CONTENT_WIDTH,
+  TYPE,
 } from '../../../../constants';
 import GetThemeColors from '../../../../hooks/themeColors';
 import CircularProgress from '../pools/circularProgress';
@@ -35,11 +36,13 @@ import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
 import Disc from '../../../../functions/CustomElements/redesign/Disc';
 import useAfterTransition from '../../../../hooks/useAfterTransition';
 import { FADE_TOP } from '../../../../functions/CustomElements/redesign/TopFade';
+import { useGlobalInsets } from '../../../../../context-store/insetsProvider';
 
 export default function SavingsHome() {
   const navigate = useNavigation();
   const { t } = useTranslation();
   const { tokens } = GetThemeColors();
+  const { bottomPadding } = useGlobalInsets();
   const { masterInfoObject } = useGlobalContextProvider();
   const { fiatStats } = useNodeContext();
   const {
@@ -132,7 +135,7 @@ export default function SavingsHome() {
   }
 
   return (
-    <GlobalThemeView useStandardWidth={true}>
+    <GlobalThemeView edgeToEdge useStandardWidth={true}>
       <View style={[styles.container, { width: contentWidth }]}>
         <TopBar
           fade
@@ -148,7 +151,12 @@ export default function SavingsHome() {
             />
           }
         />
-        <CustomScrollView contentContainerStyle={styles.scrollContent}>
+        <CustomScrollView
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: bottomPadding },
+          ]}
+        >
           <View style={styles.heroCard}>
             <ThemeText
               styles={[styles.balanceLabel, { color: tokens.muted }]}
@@ -265,7 +273,6 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     paddingTop: FADE_TOP,
-    paddingBottom: 20,
   },
   heroCard: {
     width: '100%',
@@ -275,8 +282,7 @@ const styles = StyleSheet.create({
   },
   balanceLabel: {
     includeFontPadding: false,
-    fontSize: 14,
-    lineHeight: 20,
+    ...TYPE.label,
     textAlign: 'center',
   },
   goalsCard: {
@@ -285,8 +291,7 @@ const styles = StyleSheet.create({
   // Same spacing as SavingsActivityContainer's header.
   skeletonActivityHeader: { marginTop: 20, marginBottom: 8 },
   rowTitle: {
-    fontSize: 15,
-    lineHeight: 21,
+    ...TYPE.body,
   },
   goalEmojiCircle: {
     width: 40,
@@ -301,9 +306,8 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   disclaimer: {
-    fontSize: 12,
+    ...TYPE.caption,
     includeFontPadding: false,
-    lineHeight: 18,
     marginTop: 20,
     paddingHorizontal: 4,
   },

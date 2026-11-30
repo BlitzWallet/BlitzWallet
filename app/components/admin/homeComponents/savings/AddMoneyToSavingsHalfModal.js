@@ -10,7 +10,11 @@ import {
 import { useUserBalanceContext } from '../../../../../context-store/userBalanceContext';
 import { ThemeText } from '../../../../functions/CustomElements';
 import GetThemeColors from '../../../../hooks/themeColors';
-import { AMOUNT_HERO_SIZE, APPROXIMATE_SYMBOL } from '../../../../constants';
+import {
+  AMOUNT_HERO_SIZE,
+  APPROXIMATE_SYMBOL,
+  TYPE,
+} from '../../../../constants';
 import useHandleBackPressNew from '../../../../hooks/useHandleBackPressNew';
 import { fromMicros } from './utils';
 import { useGlobalContextProvider } from '../../../../../context-store/context';
@@ -40,7 +44,9 @@ import { sparkPaymenWrapper } from '../../../../functions/spark/payments';
 import { useSparkWallet } from '../../../../../context-store/sparkContext';
 import { useActiveCustodyAccount } from '../../../../../context-store/activeAccount';
 import truncateToTwoDecimals from '../../../../functions/truncateNumber';
-import TopBar from '../../../../functions/CustomElements/redesign/TopBar';
+import TopBar, {
+  TOPBAR_SIDE,
+} from '../../../../functions/CustomElements/redesign/TopBar';
 import AmountHero from '../../../../functions/CustomElements/redesign/AmountHero';
 import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
 import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
@@ -120,7 +126,11 @@ export default function AddMoneyToSavingsHalfModal({
     paymentMode === 'USD' ? dollarBalanceToken.toFixed(3) : bitcoinBalance;
 
   const usdFiatStats = useMemo(
-    () => ({ coin: 'USD', value: swapUSDPriceDollars }),
+    () => ({
+      coin: 'USD',
+      value: swapUSDPriceDollars,
+      fetchedAt: Date.now(),
+    }),
     [swapUSDPriceDollars],
   );
   // Dollar source types USD; bitcoin source types sats or the device currency.
@@ -147,14 +157,18 @@ export default function AddMoneyToSavingsHalfModal({
   const normalizedDisplayCurrency = normalizeDisplayCurrency(displayCurrency);
   const isSats = normalizedDisplayCurrency === SATS_DISPLAY_CURRENCY;
 
-  const { primaryDisplay, conversionFiatStats, convertDisplayToSats } =
-    useCurrencyDisplay({
-      displayCurrency,
-      fiatStats,
-      usdFiatStats,
-      currencyRates,
-      masterInfoObject,
-    });
+  const {
+    primaryDisplay,
+    conversionFiatStats,
+    convertDisplayToSats,
+    rateUnavailable,
+  } = useCurrencyDisplay({
+    displayCurrency,
+    fiatStats,
+    usdFiatStats,
+    currencyRates,
+    masterInfoObject,
+  });
 
   const { exactSats } = useAmountInputConversion({
     amount: amountValue,
@@ -574,10 +588,13 @@ export default function AddMoneyToSavingsHalfModal({
     return (
       <>
         <TopBar
+          sideWidth={TOPBAR_SIDE.pill}
           onBack={goBack}
           right={
             <BudgetCurrencyButton
-              label={isSats ? 'SAT' : normalizedDisplayCurrency}
+              label={
+                isSats || rateUnavailable ? 'SAT' : normalizedDisplayCurrency
+              }
               onPress={openCurrencyPicker}
               disabled={isLoadingRate}
               accessibilityLabel={t(
@@ -828,8 +845,7 @@ const styles = StyleSheet.create({
     flexGrow: 0,
   },
   rowTitle: {
-    fontSize: 15,
-    lineHeight: 21,
+    ...TYPE.body,
   },
   disabledRow: {
     opacity: 0.45,
@@ -840,8 +856,7 @@ const styles = StyleSheet.create({
   },
   hint: {
     marginTop: 4,
-    fontSize: 14,
-    lineHeight: 20,
+    ...TYPE.label,
     textAlign: 'center',
     includeFontPadding: false,
   },

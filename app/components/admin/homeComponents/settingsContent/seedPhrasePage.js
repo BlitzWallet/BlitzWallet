@@ -2,7 +2,7 @@ import { StyleSheet, View } from 'react-native';
 import CustomScrollView from '../../../../functions/CustomElements/scrollView';
 import { KeyContainer } from '../../../login';
 import { useEffect, useState } from 'react';
-import { FONT } from '../../../../constants';
+import { FONT, TYPE } from '../../../../constants';
 import { useNavigation } from '@react-navigation/native';
 import { ThemeText } from '../../../../functions/CustomElements';
 import { useTranslation } from 'react-i18next';
@@ -16,6 +16,7 @@ import {
   FADE_TOP,
   FADE_TOP_BUFFER,
 } from '../../../../functions/CustomElements/redesign/TopFade';
+import { useGlobalInsets } from '../../../../../context-store/insetsProvider';
 
 export default function SeedPhrasePage({ extraData, route }) {
   const { accountMnemoinc: contextMnemonic } = useKeysContext();
@@ -28,6 +29,7 @@ export default function SeedPhrasePage({ extraData, route }) {
   const navigate = useNavigation();
   const { tokens } = useGlobalThemeContext();
   const { t } = useTranslation();
+  const { bottomPadding } = useGlobalInsets();
   const [seedContainerHeight, setSeedContainerHeight] = useState();
   const [selectedDisplayOption, setSelectedDisplayOption] = useState('words');
   const canViewQrCode =
@@ -69,7 +71,10 @@ export default function SeedPhrasePage({ extraData, route }) {
     <View style={styles.container}>
       <CustomScrollView
         style={styles.scroll}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: bottomPadding },
+        ]}
       >
         <ThemeText
           styles={[styles.title, { color: tokens.ink }]}
@@ -123,11 +128,10 @@ export default function SeedPhrasePage({ extraData, route }) {
 const styles = StyleSheet.create({
   container: { flex: 1 },
   scroll: { flex: 1 },
-  scrollContent: { paddingTop: FADE_TOP + FADE_TOP_BUFFER, paddingBottom: 24 },
+  scrollContent: { paddingTop: FADE_TOP + FADE_TOP_BUFFER },
   title: {
     fontFamily: FONT.Title_Medium,
-    fontSize: 28,
-    lineHeight: 34,
+    ...TYPE.pageTitle,
     letterSpacing: -0.56,
     includeFontPadding: false,
   },

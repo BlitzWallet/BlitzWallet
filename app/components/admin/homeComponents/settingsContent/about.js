@@ -2,7 +2,7 @@ import { StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import DeviceInfo from 'react-native-device-info';
-import { FONT, MAX_WEB_CONTENT_WIDTH } from '../../../../constants';
+import { FONT, MAX_WEB_CONTENT_WIDTH, TYPE } from '../../../../constants';
 import {
   GlobalThemeView,
   ThemeText,
@@ -18,6 +18,7 @@ import ListCard, {
 } from '../../../../functions/CustomElements/redesign/ListCard';
 import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
 import ThemeIcon from '../../../../functions/CustomElements/themeIcon';
+import { useGlobalInsets } from '../../../../../context-store/insetsProvider';
 
 function Card({ children, style }) {
   const { tokens } = useTheme();
@@ -52,6 +53,7 @@ function LeadIcon({ icon }) {
 export default function AboutPage() {
   const { t } = useTranslation();
   const navigate = useNavigation();
+  const { bottomPadding } = useGlobalInsets();
   const { width } = useWindowDimensions();
   const contentWidth = Math.min(width, MAX_WEB_CONTENT_WIDTH) - 40;
   const deviceVersion = DeviceInfo.getVersion();
@@ -66,12 +68,15 @@ export default function AboutPage() {
   }
 
   return (
-    <GlobalThemeView useStandardWidth={true}>
+    <GlobalThemeView edgeToEdge useStandardWidth={true}>
       <View style={[styles.content, { width: contentWidth }]}>
         <TopBar fade title={t('screens.inAccount.settingsContent.about')} />
         <CustomScrollView
           style={styles.scroll}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: bottomPadding },
+          ]}
         >
           <SectionHeader first title={t('settings.about.licenseHeader')} />
           <ListCard>
@@ -256,7 +261,7 @@ export default function AboutPage() {
 const styles = StyleSheet.create({
   content: { alignSelf: 'center', flex: 1 },
   scroll: { flex: 1 },
-  scrollContent: { paddingTop: FADE_TOP, paddingBottom: 40 },
+  scrollContent: { paddingTop: FADE_TOP },
   card: {
     borderRadius: 20,
     paddingHorizontal: 16,
@@ -264,22 +269,19 @@ const styles = StyleSheet.create({
   },
   bodyBlock: { paddingTop: 14, paddingBottom: 12 },
   bodyText: {
-    fontSize: 14,
-    lineHeight: 22,
+    ...TYPE.label,
     includeFontPadding: false,
   },
   label: {
-    fontSize: 13,
-    lineHeight: 19,
+    ...TYPE.hint,
     includeFontPadding: false,
   },
   labelRow: { paddingTop: 12, paddingBottom: 4 },
-  rowTitle: { fontSize: 15, lineHeight: 21 },
+  rowTitle: { ...TYPE.body },
   versionRow: { minHeight: 48, justifyContent: 'center' },
   versionText: {
     fontFamily: FONT.Title_Regular,
-    fontSize: 15,
-    lineHeight: 21,
+    ...TYPE.body,
     includeFontPadding: false,
   },
 });

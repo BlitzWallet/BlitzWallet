@@ -20,11 +20,12 @@ import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
 import DiscText from '../../../../functions/CustomElements/redesign/DiscText';
 import EmptyState from '../../../../functions/CustomElements/redesign/EmptyState';
 import Note from '../../../../functions/CustomElements/redesign/Note';
-import { CENTER } from '../../../../constants';
+import { CENTER, TYPE } from '../../../../constants';
 import { INSET_WINDOW_WIDTH } from '../../../../constants/theme';
 import { formatDisplayName } from './utils/formatListDisplayName';
 import formatDate from '../../../../functions/formatDate';
 import { FADE_TOP } from '../../../../functions/CustomElements/redesign/TopFade';
+import { useGlobalInsets } from '../../../../../context-store/insetsProvider';
 
 function formatCardDate(timestamp) {
   return formatDate(timestamp, 'day');
@@ -35,6 +36,7 @@ export default function ViewAllGiftCards() {
   const { giftCardsList } = useGlobalContactsMessages();
   const { decodedAddedContacts } = useGlobalContactsInfo();
   const { tokens } = useTheme();
+  const { bottomPadding } = useGlobalInsets();
   const { t } = useTranslation();
   const [allCardsWithInfo, setAllCardsWithInfo] = useState([]);
 
@@ -172,7 +174,7 @@ export default function ViewAllGiftCards() {
   };
 
   return (
-    <GlobalThemeView useStandardWidth={true} styles={styles.page}>
+    <GlobalThemeView edgeToEdge useStandardWidth={true} styles={styles.page}>
       <View style={[styles.inner, { width: INSET_WINDOW_WIDTH }, CENTER]}>
         <TopBar
           fade
@@ -192,7 +194,7 @@ export default function ViewAllGiftCards() {
           <CustomScrollView
             contentContainerStyle={{
               paddingTop: FADE_TOP,
-              paddingBottom: 20,
+              paddingBottom: bottomPadding,
             }}
           >
             <ListCard dividerInset={68}>
@@ -216,10 +218,10 @@ export default function ViewAllGiftCards() {
 const styles = StyleSheet.create({
   page: { width: '100%' },
   inner: { flex: 1 },
-  title: { fontSize: 15, lineHeight: 21 },
+  title: { ...TYPE.body },
   amountColumn: { alignItems: 'flex-end' },
   amount: { fontSize: 15, includeFontPadding: false },
-  used: { fontSize: 12, lineHeight: 18, includeFontPadding: false },
+  used: { ...TYPE.caption, includeFontPadding: false },
   note: { marginTop: 16, paddingHorizontal: 4 },
   empty: { flex: 1, justifyContent: 'center' },
 });

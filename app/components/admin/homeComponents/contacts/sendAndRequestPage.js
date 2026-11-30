@@ -12,6 +12,7 @@ import {
   FONT,
   MAX_WEB_CONTENT_WIDTH,
   QUICK_PAY_STORAGE_KEY,
+  TYPE,
 } from '../../../../constants';
 import { HIDDEN_OPACITY } from '../../../../constants/theme';
 import {
@@ -21,7 +22,9 @@ import {
 import CustomButton from '../../../../functions/CustomElements/button';
 import CustomNumberKeyboard from '../../../../functions/CustomElements/customNumberKeyboard';
 import EmojiQuickBar from '../../../../functions/CustomElements/emojiBar';
-import TopBar from '../../../../functions/CustomElements/redesign/TopBar';
+import TopBar, {
+  TOPBAR_SIDE,
+} from '../../../../functions/CustomElements/redesign/TopBar';
 import IconButton from '../../../../functions/CustomElements/redesign/IconButton';
 import AnimatedStep from '../../../../functions/CustomElements/redesign/AnimatedStep';
 import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
@@ -185,7 +188,7 @@ export default function SendAndRequestPage(props) {
           userBalanceDenomination: payment.primaryDisplay.denomination,
         },
         forceCurrency: payment.primaryDisplay.forceCurrency,
-        name: selectedContact?.name || selectedContact?.uniqueName,
+        selectedContact,
       });
     }
   }, [navigate, payment, paymentType, selectedContact]);
@@ -253,7 +256,10 @@ export default function SendAndRequestPage(props) {
   const normalizedDisplayCurrency = normalizeDisplayCurrency(
     payment.displayCurrency,
   );
-  const isSats = normalizedDisplayCurrency === SATS_DISPLAY_CURRENCY;
+  // No fresh rate → the hook falls back to sats entry; the chip must say so.
+  const isSats =
+    normalizedDisplayCurrency === SATS_DISPLAY_CURRENCY ||
+    payment.primaryDisplay?.denomination === 'sats';
 
   return (
     <CustomKeyboardAvoidingView
@@ -262,6 +268,7 @@ export default function SendAndRequestPage(props) {
     >
       <View style={[styles.container, { width: contentWidth }]}>
         <TopBar
+          sideWidth={TOPBAR_SIDE.pill}
           fade
           title={title}
           onBack={step === 'note' ? goToAmount : undefined}
@@ -495,8 +502,7 @@ const styles = StyleSheet.create({
   },
   contactName: {
     marginTop: 10,
-    fontSize: 15,
-    lineHeight: 22,
+    ...TYPE.body,
     textAlign: 'center',
     includeFontPadding: false,
   },

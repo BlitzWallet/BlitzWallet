@@ -6,8 +6,9 @@ import {
   FONT,
   MIN_BTC_USD_AMOUNT_RECEIVEPAGE,
   SATSPERBITCOIN,
+  TYPE,
 } from '../../constants';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigation } from '@react-navigation/native';
 import { useGlobalContextProvider } from '../../../context-store/context';
 import { GlobalThemeView, ThemeText } from '../../functions/CustomElements';
@@ -33,8 +34,8 @@ import {
   SATS_DISPLAY_CURRENCY,
   normalizeDisplayCurrency,
   resolveFiatStatsForCurrency,
-  resolveUsdFiatStats,
 } from '../../functions/displayCurrency';
+import { resolveDisplayUsdRate } from '../../functions/money';
 import { shareMessage } from '../../functions/handleShare';
 import TopBar from '../../functions/CustomElements/redesign/TopBar';
 import IconButton from '../../functions/CustomElements/redesign/IconButton';
@@ -63,7 +64,7 @@ import { FADE_TOP } from '../../functions/CustomElements/redesign/TopFade';
 export default function ReceivePaymentHome(props) {
   const navigate = useNavigation();
   const guardedNavigate = useGuardedNavigation();
-  const { fiatStats } = useNodeContext();
+  const { fiatStats, usdFiatStats: marketUsdFiatStats } = useNodeContext();
   const { swapLimits, poolInfoRef, swapUSDPriceDollars } = useFlashnet();
   const { sparkInformation } = useSparkWallet();
   const { masterInfoObject } = useGlobalContextProvider();
@@ -303,6 +304,7 @@ export default function ReceivePaymentHome(props) {
     endReceiveType,
     masterInfoObject,
     fiatStats,
+    marketUsdFiatStats,
     swapUSDPriceDollars,
     paymentDisplayCurrency,
     paymentDisplayAmount,
@@ -319,7 +321,10 @@ export default function ReceivePaymentHome(props) {
               ...masterInfoObject,
               userBalanceDenomination: 'fiat',
             },
-            fiatStats: resolveUsdFiatStats(fiatStats, swapUSDPriceDollars),
+            fiatStats: resolveDisplayUsdRate(
+              marketUsdFiatStats,
+              swapUSDPriceDollars,
+            ),
             forceCurrency: 'USD',
           }),
         })
@@ -449,13 +454,17 @@ function useInvoiceAmountLines({
   endReceiveType,
   masterInfoObject,
   fiatStats,
+  marketUsdFiatStats,
   swapUSDPriceDollars,
   paymentDisplayCurrency,
   paymentDisplayAmount,
   paymentDisplayFiatStats,
 }) {
   const inputDenomination = endReceiveType === 'USD' ? 'fiat' : 'sats';
-  const usdFiatStats = resolveUsdFiatStats(fiatStats, swapUSDPriceDollars);
+  const usdFiatStats = useMemo(
+    () => resolveDisplayUsdRate(marketUsdFiatStats, swapUSDPriceDollars),
+    [marketUsdFiatStats, swapUSDPriceDollars],
+  );
   const { primaryDisplay, secondaryDisplay } = usePaymentInputDisplay({
     paymentMode: endReceiveType,
     inputDenomination,
@@ -552,20 +561,17 @@ const styles = StyleSheet.create({
   qr: { alignItems: 'center', marginTop: 22 },
   anyAmount: {
     fontFamily: FONT.Title_Medium,
-    fontSize: 48,
-    lineHeight: 56,
+    ...TYPE.amount,
     letterSpacing: -1,
     includeFontPadding: false,
   },
   bigSecondary: {
     fontFamily: FONT.Title_Medium,
-    fontSize: 28,
-    lineHeight: 36,
+    ...TYPE.pageTitle,
     includeFontPadding: false,
   },
   sub: {
-    fontSize: 15,
-    lineHeight: 22,
+    ...TYPE.body,
     includeFontPadding: false,
   },
   note: { marginBottom: 16 },

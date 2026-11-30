@@ -1,5 +1,5 @@
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
-import { AMOUNT_HERO_SIZE } from '../../../../../../constants';
+import { AMOUNT_HERO_SIZE, TYPE } from '../../../../../../constants';
 import { useNavigation } from '@react-navigation/native';
 import { ThemeText } from '../../../../../../functions/CustomElements';
 import SheetHeader from '../../../../../../functions/CustomElements/redesign/SheetHeader';
@@ -20,18 +20,19 @@ import { InputTypes } from 'bitcoin-address-parser';
 import useHandleBackPressNew from '../../../../../../hooks/useHandleBackPressNew';
 import displayCorrectDenomination from '../../../../../../functions/displayCorrectDenomination';
 import { useNodeContext } from '../../../../../../../context-store/nodeContext';
-import { useFlashnet } from '../../../../../../../context-store/flashnetContext';
+import useDisplayUsdRate from '../../../../../../hooks/useDisplayUsdRate';
 import BudgetCurrencyButton from '../../../../../../functions/CustomElements/redesign/CurrencyButton';
 import useCurrencyDisplay from '../../../../../../hooks/useCurrencyDisplay';
 import useAmountInputConversion from '../../../../../../hooks/useAmountInputConversion';
 import useDisplayCurrencyController from '../../../../../../hooks/useDisplayCurrencyController';
 import {
   normalizeDisplayCurrency,
-  resolveUsdFiatStats,
   SATS_DISPLAY_CURRENCY,
 } from '../../../../../../functions/displayCurrency';
 import ThemeIcon from '../../../../../../functions/CustomElements/themeIcon';
-import TopBar from '../../../../../../functions/CustomElements/redesign/TopBar';
+import TopBar, {
+  TOPBAR_SIDE,
+} from '../../../../../../functions/CustomElements/redesign/TopBar';
 import AmountHero from '../../../../../../functions/CustomElements/redesign/AmountHero';
 import Note from '../../../../../../functions/CustomElements/redesign/Note';
 import StepProgress from '../../../../../../functions/CustomElements/redesign/StepProgress';
@@ -74,7 +75,7 @@ export default function ConfirmChatGPTPage({
   const { currentWalletMnemoinc } = useActiveCustodyAccount();
   const { masterInfoObject } = useGlobalContextProvider();
   const { fiatStats } = useNodeContext();
-  const { swapUSDPriceDollars } = useFlashnet();
+  const usdFiatStats = useDisplayUsdRate();
   const { sparkInformation } = useSparkWallet();
   const {
     decodedChatGPT,
@@ -93,10 +94,6 @@ export default function ConfirmChatGPTPage({
   const [error, setError] = useState('');
 
   const currentPage = step[step.length - 1];
-  const usdFiatStats = useMemo(
-    () => resolveUsdFiatStats(fiatStats, swapUSDPriceDollars),
-    [fiatStats, swapUSDPriceDollars],
-  );
   const { displayCurrency, currencyRates, isLoadingRate, selectCurrency } =
     useDisplayCurrencyController({
       initialCurrency: SATS_DISPLAY_CURRENCY,
@@ -106,14 +103,18 @@ export default function ConfirmChatGPTPage({
     });
   const normalizedDisplayCurrency = normalizeDisplayCurrency(displayCurrency);
   const isSats = normalizedDisplayCurrency === SATS_DISPLAY_CURRENCY;
-  const { primaryDisplay, conversionFiatStats, convertDisplayToSats } =
-    useCurrencyDisplay({
-      displayCurrency,
-      fiatStats,
-      usdFiatStats,
-      currencyRates,
-      masterInfoObject,
-    });
+  const {
+    primaryDisplay,
+    conversionFiatStats,
+    convertDisplayToSats,
+    rateUnavailable,
+  } = useCurrencyDisplay({
+    displayCurrency,
+    fiatStats,
+    usdFiatStats,
+    currencyRates,
+    masterInfoObject,
+  });
   const { exactSats } = useAmountInputConversion({
     amount: amountValue,
     setAmount: setAmountValue,
@@ -405,10 +406,13 @@ export default function ConfirmChatGPTPage({
         exitsBack={direction === -1}
       >
         <TopBar
+          sideWidth={TOPBAR_SIDE.pill}
           onBack={goBack}
           right={
             <BudgetCurrencyButton
-              label={isSats ? 'SAT' : normalizedDisplayCurrency}
+              label={
+                isSats || rateUnavailable ? 'SAT' : normalizedDisplayCurrency
+              }
               onPress={openPicker}
               disabled={isLoadingRate}
               accessibilityLabel={t(
@@ -589,8 +593,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   customError: {
-    fontSize: 14,
-    lineHeight: 21,
+    ...TYPE.label,
     marginTop: 4,
     textAlign: 'center',
     includeFontPadding: false,

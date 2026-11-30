@@ -12,6 +12,7 @@ import {
   CENTER,
   FONT,
   MAX_WEB_CONTENT_WIDTH,
+  TYPE,
 } from '../../../../../../constants';
 import { useKeysContext } from '../../../../../../../context-store/keys';
 import { useGlobalContextProvider } from '../../../../../../../context-store/context';
@@ -184,8 +185,6 @@ export default function UnilateralExitHome(props) {
                 <ListRow
                   title={t('settings.unilateralExit.recoverableFundsTitle')}
                   sub={t('settings.unilateralExit.recoverableFundsSub')}
-                  trailing="value"
-                  value={format(available)}
                   minHeight={64}
                   lead={<Disc icon="Wallet" size={36} />}
                   onPress={() =>
@@ -198,8 +197,6 @@ export default function UnilateralExitHome(props) {
               {recovering && (
                 <ListRow
                   title={t('settings.unilateralExit.recoveryInProgress')}
-                  trailing="value"
-                  value={format(recovering.quote?.receiveSats ?? 0)}
                   minHeight={64}
                   lead={<Disc icon="Clock" size={36} />}
                   onPress={() =>
@@ -216,8 +213,6 @@ export default function UnilateralExitHome(props) {
                 <ListRow
                   key={r.id}
                   title={t('settings.unilateralExit.recoveryInProgress')}
-                  trailing="value"
-                  value={format(r.quote?.receiveSats ?? 0)}
                   minHeight={64}
                   lead={<Disc icon="Clock" size={36} />}
                 />
@@ -274,8 +269,7 @@ const styles = StyleSheet.create({
   scrollContent: { paddingTop: FADE_TOP, paddingBottom: FADE },
   title: {
     fontFamily: FONT.Title_Medium,
-    fontSize: 28,
-    lineHeight: 34,
+    ...TYPE.pageTitle,
     letterSpacing: -0.56,
     includeFontPadding: false,
   },
@@ -284,8 +278,7 @@ const styles = StyleSheet.create({
   details: { gap: 12 },
   rowTitle: {
     fontFamily: FONT.Title_Regular,
-    fontSize: 15,
-    lineHeight: 22,
+    ...TYPE.body,
   },
   footer: {
     gap: 12,

@@ -33,6 +33,7 @@ const mockLoginSecuritySwitch = jest.fn();
 const mockSetAccountMnemonic = jest.fn();
 
 jest.mock('../app/constants', () => ({
+  TYPE: jest.requireActual('../app/constants/theme').TYPE,
   CENTER: {},
   COLORS: { primary: '#000', darkModeText: '#fff', lightModeText: '#000' },
   FONT: {},
@@ -175,6 +176,12 @@ jest.mock('../app/functions/customNavigation', () => ({
 
 jest.mock('expo-image', () => ({
   Image: () => null,
+}));
+
+// Redesign chrome pulls in native-only modules (expo-linear-gradient).
+jest.mock('../app/functions/CustomElements/redesign/TopBar', () => ({
+  __esModule: true,
+  default: () => null,
 }));
 
 jest.mock('expo-secure-store', () => ({

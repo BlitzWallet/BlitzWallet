@@ -1,4 +1,5 @@
 import { StyleSheet, TouchableOpacity } from 'react-native';
+import { TYPE } from '../../../constants';
 import ThemeText from '../textTheme';
 import ThemeIcon from '../themeIcon';
 import { useTheme } from '../../../../context-store/theme';
@@ -25,7 +26,12 @@ export default function BudgetCurrencyButton({
         { backgroundColor: inSheet ? tokens.disc : tokens.surface },
       ]}
     >
-      <ThemeText content={label} styles={styles.currencyLabel} />
+      {/* No font scaling: the pill must fit TopBar's fixed TOPBAR_SIDE.pill. */}
+      <ThemeText
+        content={label}
+        styles={styles.currencyLabel}
+        allowFontScaling={false}
+      />
       {disabled ? (
         <Spinner size="small" color={tokens.ink} />
       ) : (
@@ -52,8 +58,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   currencyLabel: {
-    fontSize: 14,
-    lineHeight: 20,
+    ...TYPE.label,
     includeFontPadding: false,
   },
 });

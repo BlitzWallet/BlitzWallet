@@ -1440,6 +1440,7 @@
         "backupSub": "Håll din återställningsfras säker",
         "connectionTitle": "Kan inte ansluta just nu",
         "connectionSub": "Visar ditt saldo från {{time}}",
+        "sparkOutageTitle": "Spark har en driftstörning",
         "tokensOne": "{{first}}",
         "tokensTwo": "{{first}} och {{second}}",
         "tokensMore": "{{first}}, {{second}} och {{count}} till"
@@ -2685,6 +2686,8 @@
       "daysLeft_other": "Cirka {{count}} dagar kvar",
       "hoursLeft_one": "Cirka {{count}} timme kvar",
       "hoursLeft_other": "Cirka {{count}} timmar kvar",
+      "saveFirstTitle": "Spara dina exitdata",
+      "saveFirstSub": "Du behöver den här filen om du tappar bort enheten mitt i exiten. Den visar ditt saldo och din historik, så håll den privat och utanför enheten.",
       "sendAtLeast": "Skicka minst {{amount}} från en annan plånbok till den här adressen.",
       "cancelButton": "Avbryt återställning",
       "feeAddress": "Avgiftsadress",
@@ -2967,7 +2970,11 @@
         "moreDetails": "Mer information",
         "showLess": "Visa mindre",
         "waitingForConfirmations": "Väntar på {{count}} bekräftelser",
-        "claimError": "Fel vid hämtning av betalning."
+        "claimError": "Fel vid hämtning av betalning.",
+        "valueWhenSent": "Värde vid sändning",
+        "valueWhenReceived": "Värde vid mottagande",
+        "rateAtTime": "Kurs vid tillfället",
+        "valueToday": "Värde idag"
       },
       "explorePage": {
         "timeLeft": "({{time}} kvar)",
@@ -3747,6 +3754,7 @@
       "lookup_invoice": "Faktura kontrollerad",
       "pay_invoice": "Betalning skickad",
       "openApp": "Öppna Blitz för att slutföra begäran",
+      "readBurst": "{{count}} förfrågningar",
       "title": "Wallet Connect"
     }
   },

@@ -51,7 +51,14 @@ import {
   getWalletTokens,
 } from '../../../functions/lrc20/utils';
 import { useFlashnet } from '../../../../context-store/flashnetContext';
+import {
+  homeTotalFiat,
+  isUsableRate,
+  resolveDisplayUsdRate,
+} from '../../../functions/money';
+import formatBalanceAmount from '../../../functions/formatNumber';
 import handleDBStateChange from '../../../functions/handleDBStateChange';
+import TopFade from '../../../functions/CustomElements/redesign/TopFade';
 
 const PRICE_WAIT_MS = 10000;
 
@@ -59,8 +66,10 @@ const MemoizedStickyNavbarContainer = memo(
   function MemoizedStickyNavbarContainer({
     backgroundColor,
     onLayout,
-    masterInfoObject,
-    totalSatValue,
+    navbarHeight,
+    balanceDenomination,
+    totalBalance,
+    isTotalPreformatted,
     balanceOpacityStyle,
   }) {
     return (
@@ -73,20 +82,22 @@ const MemoizedStickyNavbarContainer = memo(
           },
         ]}
       >
-        <HomeNav />
-
-        <Animated.View
-          style={[styles.navbarBalance, balanceOpacityStyle]}
-          pointerEvents="none"
-        >
-          <FormattedSatText
-            styles={styles.navbarBalanceText}
-            globalBalanceDenomination={masterInfoObject.userBalanceDenomination}
-            balance={totalSatValue}
-            useBalance={false}
-            useSizing={true}
-          />
-        </Animated.View>
+        <TopFade height={navbarHeight} solid={0} />
+        <View style={styles.navbarContent}>
+          <HomeNav />
+          <Animated.View
+            style={[styles.navbarBalance, balanceOpacityStyle]}
+            pointerEvents="none"
+          >
+            <FormattedSatText
+              styles={styles.navbarBalanceText}
+              globalBalanceDenomination={balanceDenomination}
+              balance={totalBalance}
+              useBalance={isTotalPreformatted}
+              useSizing={true}
+            />
+          </Animated.View>
+        </View>
       </View>
     );
   },
@@ -94,14 +105,14 @@ const MemoizedStickyNavbarContainer = memo(
 
 export default function HomeLightning() {
   const reduced = useReducedMotion();
-  const { fiatStats } = useNodeContext();
+  const { fiatStats, usdFiatStats } = useNodeContext();
   const {
     sparkInformation,
     showTokensInformation,
     tokensImageCache,
     sparkConnectionError,
   } = useSparkWallet();
-  const { poolInfo } = useFlashnet();
+  const { poolInfo, swapUSDPriceDollars } = useFlashnet();
 
   const { bitcoinBalance, totalSatValue, dollarBalanceToken } =
     useUserBalanceContext();
@@ -123,10 +134,14 @@ export default function HomeLightning() {
   const showWalletConnectionError =
     !isConnectedToTheInternet ||
     (sparkInformation.didConnect === false && !!sparkConnectionError);
-  // A failed connect never sets the key, so fall back to the cached snapshot.
+  // Connected, but the first Breez sync could not reach Spark.
+  const showSyncError =
+    !!sparkInformation.syncFailed && !sparkInformation.didSync;
+  // Without a synced balance, fall back to the cached snapshot.
   const isWalletLoaded =
-    !!sparkInformation.identityPubKey ||
-    (showWalletConnectionError && !!sparkInformation.balanceUpdatedAt);
+    !!sparkInformation.didSync ||
+    ((showWalletConnectionError || showSyncError) &&
+      !!sparkInformation.balanceUpdatedAt);
   // Total includes dollars, which need the pool price to convert (R2). Flashnet
   // retries forever, so stop waiting after a while: until the price arrives the
   // total counts Bitcoin only, and the Dollars tile still reads right.
@@ -140,8 +155,42 @@ export default function HomeLightning() {
   }, [isWaitingForPrice]);
   const isTotalLoaded =
     isWalletLoaded &&
-    (!isWaitingForPrice || didPriceTimeOut || showWalletConnectionError);
+    (!isWaitingForPrice ||
+      didPriceTimeOut ||
+      showWalletConnectionError ||
+      showSyncError);
   const isHidden = masterInfoObject.userBalanceDenomination === 'hidden';
+  // Fiat mode shows the total at market rates (display only; totalSatValue and
+  // dollarBalanceSat stay pool-valued). Null -> render the sats total instead.
+  const isFiatMode = masterInfoObject.userBalanceDenomination === 'fiat';
+  const totalFiat = isFiatMode
+    ? homeTotalFiat({
+        btcSats: bitcoinBalance,
+        usdbDollars: dollarBalanceToken,
+        rate: isUsableRate(fiatStats, masterInfoObject.fiatCurrency)
+          ? fiatStats
+          : null,
+        usdRate: resolveDisplayUsdRate(usdFiatStats, swapUSDPriceDollars),
+      })
+    : null;
+  const heroTotalProps =
+    totalFiat == null
+      ? {
+          amount: totalSatValue,
+          masterInfoObject: isFiatMode
+            ? { ...masterInfoObject, userBalanceDenomination: 'sats' }
+            : masterInfoObject,
+        }
+      : {
+          amount: formatBalanceAmount(
+            totalFiat > 0 && totalFiat < 0.01 ? '0.01' : totalFiat.toFixed(2),
+            false,
+            masterInfoObject,
+          ),
+          convertAmount: false,
+          isDust: totalFiat > 0 && totalFiat < 0.01,
+          masterInfoObject,
+        };
   const lastVisibleDenomination = useRef('sats');
   if (!isHidden) {
     lastVisibleDenomination.current = masterInfoObject.userBalanceDenomination;
@@ -228,7 +277,7 @@ export default function HomeLightning() {
   }, [bottomPadding]);
 
   return (
-    <GlobalThemeView styles={styles.themeViewStyle} useStandardWidth={true}>
+    <GlobalThemeView edgeToEdge useStandardWidth={true}>
       <View style={[styles.container, { width: contentWidth }]}>
         <Animated.ScrollView
           alwaysBounceVertical={false}
@@ -243,8 +292,12 @@ export default function HomeLightning() {
           <MemoizedStickyNavbarContainer
             backgroundColor={backgroundColor}
             onLayout={handleNavbarLayout}
-            masterInfoObject={masterInfoObject}
-            totalSatValue={totalSatValue}
+            navbarHeight={navbarHeight}
+            balanceDenomination={
+              heroTotalProps.masterInfoObject.userBalanceDenomination
+            }
+            totalBalance={heroTotalProps.amount}
+            isTotalPreformatted={heroTotalProps.convertAmount === false}
             balanceOpacityStyle={balanceOpacityStyle}
           />
           <ThemeText
@@ -268,9 +321,8 @@ export default function HomeLightning() {
                   >
                     <AmountHero
                       amountSize={AMOUNT_HERO_SIZE.primary}
-                      amount={totalSatValue}
+                      {...heroTotalProps}
                       fiatStats={fiatStats}
-                      masterInfoObject={masterInfoObject}
                       isHidden={isHidden}
                     />
                   </TouchableOpacity>
@@ -283,7 +335,10 @@ export default function HomeLightning() {
           <BalanceActions />
 
           <View style={styles.footer}>
-            <ConnectionErrorCard visible={showWalletConnectionError} />
+            <ConnectionErrorCard
+              visible={showWalletConnectionError || showSyncError}
+              isSyncError={!showWalletConnectionError && showSyncError}
+            />
             {showBackupWalletWarning && (
               <HomeCard
                 onPress={handleBackupRecovery}
@@ -350,13 +405,10 @@ export default function HomeLightning() {
 }
 
 const styles = StyleSheet.create({
-  themeViewStyle: {
-    paddingBottom: 0,
-  },
   container: { flex: 1, ...CENTER },
   amountLabel: {
     fontFamily: FONT.Title_Medium,
-    marginTop: 26,
+    marginTop: 46,
     fontSize: 14,
     includeFontPadding: false,
   },
@@ -380,12 +432,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingBottom: 10,
   },
+  navbarContent: { width: '100%', zIndex: 11 },
   navbarBalance: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
-    bottom: 0,
+    height: 44,
     justifyContent: 'center',
     alignItems: 'center',
     zIndex: 1,

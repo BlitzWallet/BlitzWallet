@@ -5,6 +5,7 @@ import { formatCountdown } from '../../../../../../functions/timeFormatter';
 import { useAccountsExpiryTimeTick } from '../../../../../../functions/accounts/expiryTimeTick';
 import ThemeIcon from '../../../../../../functions/CustomElements/themeIcon';
 import { useTheme } from '../../../../../../../context-store/theme';
+import { TYPE } from '../../../../../../constants';
 
 const PAIRING_STATE_TTL_MS = 180000; // 3 min per state, the rules' server deadline.
 
@@ -32,6 +33,8 @@ export default function PairingExpiryClock() {
       <ThemeIcon redesign iconName="Clock" size={14} />
       <ThemeText
         styles={styles.countdownText}
+        // No font scaling: the pill must fit TopBar's fixed TOPBAR_SIDE.pill.
+        allowFontScaling={false}
         content={formatCountdown(timeLeft)}
       />
     </View>
@@ -48,8 +51,7 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   countdownText: {
-    fontSize: 14,
-    lineHeight: 18,
+    ...TYPE.label,
     includeFontPadding: false,
     fontVariant: ['tabular-nums'],
   },

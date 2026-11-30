@@ -1440,6 +1440,7 @@
         "backupSub": "Bewahren Sie Ihre Wiederherstellungsphrase sicher auf",
         "connectionTitle": "Verbindung derzeit nicht möglich",
         "connectionSub": "Zeigt Ihr Guthaben von {{time}}",
+        "sparkOutageTitle": "Spark hat eine Störung",
         "tokensOne": "{{first}}",
         "tokensTwo": "{{first}} und {{second}}",
         "tokensMore": "{{first}}, {{second}} und {{count}} weitere"
@@ -2685,6 +2686,8 @@
       "daysLeft_other": "Noch etwa {{count}} Tage",
       "hoursLeft_one": "Noch etwa {{count}} Stunde",
       "hoursLeft_other": "Noch etwa {{count}} Stunden",
+      "saveFirstTitle": "Speichern Sie Ihre Exit-Daten",
+      "saveFirstSub": "Sie brauchen diese Datei, wenn Sie dieses Gerät während des Exits verlieren. Sie zeigt Ihr Guthaben und Ihren Verlauf, also bewahren Sie sie privat und außerhalb dieses Geräts auf.",
       "sendAtLeast": "Senden Sie mindestens {{amount}} aus einer anderen Wallet an diese Adresse.",
       "cancelButton": "Wiederherstellung abbrechen",
       "feeAddress": "Gebührenadresse",
@@ -2967,7 +2970,11 @@
         "moreDetails": "Weitere Details",
         "showLess": "Weniger anzeigen",
         "waitingForConfirmations": "Warten auf {{count}} Bestätigungen",
-        "claimError": "Fehler beim Einfordern der Zahlung."
+        "claimError": "Fehler beim Einfordern der Zahlung.",
+        "valueWhenSent": "Wert beim Senden",
+        "valueWhenReceived": "Wert beim Empfang",
+        "rateAtTime": "Kurs zum Zeitpunkt",
+        "valueToday": "Heutiger Wert"
       },
       "explorePage": {
         "timeLeft": "({{time}} verbleibend)",
@@ -3747,6 +3754,7 @@
       "lookup_invoice": "Rechnung geprüft",
       "pay_invoice": "Zahlung gesendet",
       "openApp": "Blitz öffnen, um Anfrage abzuschließen",
+      "readBurst": "{{count}} Anfragen",
       "title": "Wallet Connect"
     }
   },

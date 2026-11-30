@@ -13,7 +13,7 @@ import ProfileCard from './components/ProfileCard';
 import AccountsPreview from './components/AccountsPreview';
 import { useGlobalThemeContext } from '../../../../context-store/theme';
 import openWebBrowser from '../../../functions/openWebBrowser';
-import { MAX_WEB_CONTENT_WIDTH } from '../../../constants';
+import { MAX_WEB_CONTENT_WIDTH, TYPE } from '../../../constants';
 import TopBar from '../../../functions/CustomElements/redesign/TopBar';
 import ListCard from '../../../functions/CustomElements/redesign/ListCard';
 import ListRow from '../../../functions/CustomElements/redesign/ListRow';
@@ -110,7 +110,7 @@ export default function SettingsHub(props) {
 
   if (isDoomsday) {
     return (
-      <GlobalThemeView useStandardWidth={true} styles={styles.globalContainer}>
+      <GlobalThemeView edgeToEdge useStandardWidth={true}>
         <View style={[styles.doomedayContianer, { width: contentWidth }]}>
           <TopBar title={t('settings.index.settingsHead')} />
           <View style={styles.doomedayCard}>
@@ -206,7 +206,7 @@ export default function SettingsHub(props) {
   ].filter(Boolean);
 
   return (
-    <GlobalThemeView useStandardWidth={true} styles={styles.globalContainer}>
+    <GlobalThemeView edgeToEdge useStandardWidth={true}>
       <View style={[styles.container, { width: contentWidth }]}>
         <TopBar
           fade
@@ -220,8 +220,10 @@ export default function SettingsHub(props) {
           }
         />
         <CustomScrollView
-          styles={{ paddingBottom: bottomPadding }}
-          contentContainerStyle={{ paddingTop: FADE_TOP }}
+          contentContainerStyle={{
+            paddingTop: FADE_TOP,
+            paddingBottom: bottomPadding,
+          }}
         >
           <ProfileCard
             profileImage={myProfileImage}
@@ -254,16 +256,13 @@ export default function SettingsHub(props) {
 }
 
 const styles = StyleSheet.create({
-  globalContainer: {
-    paddingBottom: 0,
-  },
   container: { flex: 1, ...CENTER },
-  rowsCard: { marginTop: 12, marginBottom: 20 },
-  rowTitle: { fontSize: 15, lineHeight: 22 },
+  rowsCard: { marginTop: 12 },
+  rowTitle: { ...TYPE.body },
   doomedayContianer: {
     flex: 1,
     alignSelf: 'center',
   },
   doomedayCard: { marginTop: 16 },
-  doomedayRowTitle: { fontSize: 15, lineHeight: 21 },
+  doomedayRowTitle: { ...TYPE.body },
 });

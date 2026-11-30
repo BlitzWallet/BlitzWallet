@@ -1436,6 +1436,7 @@
         "backupSub": "Dencal sa baati jotaat yi ci bérab bu wóor",
         "connectionTitle": "Mënuloo lëkkaloo léegi",
         "connectionSub": "Mingi wone sa xaalis ci {{time}}",
+        "sparkOutageTitle": "Spark jàppandiwul léegi",
         "tokensOne": "{{first}}",
         "tokensTwo": "{{first}} ak {{second}}",
         "tokensMore": "{{first}}, {{second}} ak {{count}} yeneen"
@@ -2843,6 +2844,8 @@
       "daysLeft_other": "Des na ba ci {{count}} bés",
       "hoursLeft_one": "Des na ba ci {{count}} waxtu",
       "hoursLeft_other": "Des na ba ci {{count}} waxtu",
+      "saveFirstTitle": "Denc sa xibaari génn gi",
+      "saveFirstSub": "Su ñàkkee appareil bii ci diggante exit bi, fichier bii mooy yoon wi rekk ngir mottali ko ci beneen. Denc ko fu dul appareil bii (cloud, ordinateur walla email). Dafay wone sa balance ak sa histoire.",
       "sendAtLeast": "Yónnee lu néew néew {{amount}} bawoo ci beneen kalpe jëm ci adrees bii.",
       "cancelButton": "Neenal jotaat gi",
       "feeAddress": "Adreesu njëg",
@@ -3742,6 +3745,7 @@
       "lookup_invoice": "Ñu seet faktiir",
       "pay_invoice": "Fey bi dem na",
       "openApp": "Ubbil Blitz ngir matal laaj bi",
+      "readBurst": "{{count}} laaj",
       "title": "Wallet Connect"
     }
   },

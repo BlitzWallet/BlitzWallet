@@ -5,6 +5,7 @@ import {
   LOGIN_SECUITY_MODE_KEY,
   RANDOM_LOGIN_KEYBOARD_LAYOUT_KEY,
   RANDOM_LOGIN_KEYBOARD_INFO_SEEN_KEY,
+  TYPE,
 } from '../../../../constants';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigation } from '@react-navigation/native';
@@ -35,6 +36,7 @@ import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
 import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
 import PickRow from '../../../../functions/CustomElements/redesign/PickRow';
 import Disc from '../../../../functions/CustomElements/redesign/Disc';
+import { useGlobalInsets } from '../../../../../context-store/insetsProvider';
 
 import {
   createPasskey,
@@ -181,6 +183,7 @@ function WebChangePassword({ canUsePasskey, onChanged }) {
   const { accountMnemoinc } = useKeysContext();
   const { t } = useTranslation();
   const { tokens } = GetThemeColors();
+  const { bottomPadding } = useGlobalInsets();
   const { showToast } = useToast();
   const [currentPassword, setCurrentPassword] = useState('');
   const [step, setStep] = useState(1);
@@ -358,7 +361,10 @@ function WebChangePassword({ canUsePasskey, onChanged }) {
   return (
     <CustomScrollView
       style={styles.innerContainer}
-      contentContainerStyle={styles.scrollContent}
+      contentContainerStyle={[
+        styles.scrollContent,
+        { paddingBottom: bottomPadding },
+      ]}
     >
       <WebUnlockMethodRows
         canUsePasskey={canUsePasskey}
@@ -468,6 +474,7 @@ function WebPasskeySettings({ passkeyInfo, onChanged }) {
   const { accountMnemoinc } = useKeysContext();
   const { t } = useTranslation();
   const { tokens } = GetThemeColors();
+  const { bottomPadding } = useGlobalInsets();
   const { showToast } = useToast();
   const [step, setStep] = useState(1);
   const [error, setError] = useState('');
@@ -567,7 +574,10 @@ function WebPasskeySettings({ passkeyInfo, onChanged }) {
   return (
     <CustomScrollView
       style={styles.innerContainer}
-      contentContainerStyle={styles.scrollContent}
+      contentContainerStyle={[
+        styles.scrollContent,
+        { paddingBottom: bottomPadding },
+      ]}
     >
       <WebUnlockMethodRows
         isPasskey
@@ -600,6 +610,7 @@ function LoginSecurityNative({ extraData }) {
   const navigate = useNavigation();
   const { t } = useTranslation();
   const { tokens } = GetThemeColors();
+  const { bottomPadding } = useGlobalInsets();
 
   const updateSecuritySettings = async newSettings => {
     setSecurityLoginSettings(newSettings);
@@ -810,7 +821,10 @@ function LoginSecurityNative({ extraData }) {
   return (
     <CustomScrollView
       style={styles.innerContainer}
-      contentContainerStyle={styles.scrollContent}
+      contentContainerStyle={[
+        styles.scrollContent,
+        { paddingBottom: bottomPadding },
+      ]}
     >
       {securityLoginSettings.isSecurityEnabled === false && (
         <ListCard style={styles.firstCard}>
@@ -918,21 +932,18 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingTop: FADE_TOP,
-    paddingBottom: 40,
   },
   firstCard: {
     marginTop: 16,
   },
   rowTitle: {
     fontFamily: FONT.Title_Regular,
-    fontSize: 15,
-    lineHeight: 21,
+    ...TYPE.body,
     includeFontPadding: false,
   },
   rowSub: {
     fontFamily: FONT.Title_Regular,
-    fontSize: 13,
-    lineHeight: 19,
+    ...TYPE.hint,
   },
   noteCard: {
     marginTop: 16,
@@ -941,15 +952,13 @@ const styles = StyleSheet.create({
   },
   noteTitle: {
     fontFamily: FONT.Title_Regular,
-    fontSize: 15,
-    lineHeight: 22,
+    ...TYPE.body,
     includeFontPadding: false,
   },
   noteBody: {
     marginTop: 6,
     fontFamily: FONT.Title_Regular,
-    fontSize: 14,
-    lineHeight: 21,
+    ...TYPE.label,
     includeFontPadding: false,
   },
   cardSpacing: {
@@ -966,8 +975,7 @@ const styles = StyleSheet.create({
     marginTop: 16,
   },
   backText: {
-    fontSize: 15,
-    lineHeight: 22,
+    ...TYPE.body,
   },
   webErrorText: {
     marginTop: 8,

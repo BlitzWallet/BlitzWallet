@@ -23,7 +23,6 @@ const WEB_STUBS = {
   'react-native-device-info': shim('react-native-device-info.js'),
   'react-native-restart-newarch': shim('react-native-restart-newarch.js'),
   'react-native-webview': shim('react-native-webview.js'),
-  'react-native-pager-view': shim('pager-view.js'),
   'react-native-vision-camera': shim('react-native-vision-camera.js'),
   'react-native-vision-camera-barcode-scanner': shim(
     'react-native-vision-camera-barcode-scanner.js',
@@ -37,7 +36,6 @@ const WEB_STUBS = {
   'expo-task-manager': EMPTY_NATIVE,
   'react-native-view-shot': EMPTY_NATIVE,
   'react-native-pdf-from-image': EMPTY_NATIVE,
-  'react-native-context-menu-view': EMPTY_NATIVE,
   'rn-qr-generator': EMPTY_NATIVE,
   'react-native-email-link': EMPTY_NATIVE,
   'react-native-country-picker-modal': shim(

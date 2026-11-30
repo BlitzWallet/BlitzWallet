@@ -7,7 +7,7 @@ import {
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
-import { AMOUNT_HERO_SIZE, CENTER } from '../../../../../constants';
+import { AMOUNT_HERO_SIZE, CENTER, TYPE } from '../../../../../constants';
 import { INSET_WINDOW_WIDTH } from '../../../../../constants/theme';
 import {
   GlobalThemeView,
@@ -18,19 +18,19 @@ import FullLoadingScreen from '../../../../../functions/CustomElements/loadingSc
 import CustomNumberKeyboard from '../../../../../functions/CustomElements/customNumberKeyboard';
 import ThemeIcon from '../../../../../functions/CustomElements/themeIcon';
 import AmountHero from '../../../../../functions/CustomElements/redesign/AmountHero';
-import TopBar from '../../../../../functions/CustomElements/redesign/TopBar';
+import TopBar, {
+  TOPBAR_SIDE,
+} from '../../../../../functions/CustomElements/redesign/TopBar';
 import BudgetCurrencyButton from '../../../../../functions/CustomElements/redesign/CurrencyButton';
 import { useGlobalContextProvider } from '../../../../../../context-store/context';
 import { useNodeContext } from '../../../../../../context-store/nodeContext';
 import { useTheme } from '../../../../../../context-store/theme';
-import { useFlashnet } from '../../../../../../context-store/flashnetContext';
 import useCurrencyDisplay from '../../../../../hooks/useCurrencyDisplay';
 import useAmountInputConversion from '../../../../../hooks/useAmountInputConversion';
 import useDisplayCurrencyController from '../../../../../hooks/useDisplayCurrencyController';
 import {
   getDefaultDisplayCurrency,
   normalizeDisplayCurrency,
-  resolveUsdFiatStats,
   SATS_DISPLAY_CURRENCY,
 } from '../../../../../functions/displayCurrency';
 import { saveNWCAccount } from '../../../../../functions/nwc';
@@ -38,14 +38,15 @@ import createNWCConnectionString, {
   getNWCLud16,
 } from '../../../../../functions/nwc/createConnectionString';
 import { useGlobalContactsInfo } from '../../../../../../context-store/globalContacts';
+import useDisplayUsdRate from '../../../../../hooks/useDisplayUsdRate';
 
 export default function CreateNWCAmount(props) {
   const navigate = useNavigation();
-  const { swapUSDPriceDollars } = useFlashnet();
   const { tokens } = useTheme();
   const { masterInfoObject, toggleNWCInformation } = useGlobalContextProvider();
   const { globalContactsInformation } = useGlobalContactsInfo();
   const { fiatStats } = useNodeContext();
+  const usdFiatStats = useDisplayUsdRate();
   const { t } = useTranslation();
   const { height: windowHeight } = useWindowDimensions();
 
@@ -80,10 +81,6 @@ export default function CreateNWCAmount(props) {
     setAmountValue(value);
   }, []);
 
-  const usdFiatStats = useMemo(
-    () => resolveUsdFiatStats(fiatStats, swapUSDPriceDollars),
-    [fiatStats, swapUSDPriceDollars],
-  );
   const initialDisplayCurrency = useMemo(
     () =>
       getDefaultDisplayCurrency({
@@ -106,6 +103,7 @@ export default function CreateNWCAmount(props) {
     conversionFiatStats,
     convertDisplayToSats,
     convertSatsToDisplay,
+    rateUnavailable,
   } = useCurrencyDisplay({
     displayCurrency,
     fiatStats,
@@ -272,11 +270,14 @@ export default function CreateNWCAmount(props) {
     <GlobalThemeView useStandardWidth={true} styles={{ width: '100%' }}>
       <View style={[styles.inner, { width: INSET_WINDOW_WIDTH }, CENTER]}>
         <TopBar
+          sideWidth={TOPBAR_SIDE.pill}
           title={t('settings.nwc.createNWCAmount.title')}
           shouldDismissKeyboard={true}
           right={
             <BudgetCurrencyButton
-              label={isSats ? 'SAT' : normalizedDisplayCurrency}
+              label={
+                isSats || rateUnavailable ? 'SAT' : normalizedDisplayCurrency
+              }
               onPress={openPicker}
               disabled={isLoadingRate}
               accessibilityLabel={t(
@@ -374,8 +375,7 @@ const styles = StyleSheet.create({
     paddingRight: 12,
   },
   resetLabel: {
-    fontSize: 14,
-    lineHeight: 20,
+    ...TYPE.label,
     includeFontPadding: false,
   },
   spacer: {

@@ -13,6 +13,7 @@ import {
   EMAIL_REGEX,
   MAX_WEB_CONTENT_WIDTH,
   VALID_NAME_BIO_REGEX,
+  TYPE,
 } from '../../../../constants';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { useState, useRef, useCallback } from 'react';
@@ -423,6 +424,7 @@ function InnerContent({
         >
           {/* Profile image */}
           <TouchableOpacity
+            style={styles.profileImageButton}
             activeOpacity={!isAddingImage ? 0.2 : 1}
             onPress={async () => {
               if (isAddingImage) return;
@@ -765,6 +767,9 @@ const styles = StyleSheet.create({
     bottom: -9,
     zIndex: 2,
   },
+  // Margin lives here, not on the image, so the badge's -9 offsets are
+  // measured from the avatar edge (matches ContactRingAvatar on Profile).
+  profileImageButton: { marginBottom: 10 },
   profileImage: {
     width: 96,
     height: 96,
@@ -772,12 +777,11 @@ const styles = StyleSheet.create({
     ...CENTER,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 10,
     overflow: 'hidden',
   },
-  rowTitle: { fontSize: 15, lineHeight: 22 },
-  shareTitle: { fontSize: 13, lineHeight: 19 },
-  shareSub: { fontSize: 15, lineHeight: 22 },
+  rowTitle: { ...TYPE.body },
+  shareTitle: { ...TYPE.hint },
+  shareSub: { ...TYPE.body },
   copyDisc: {
     width: 44,
     height: 44,

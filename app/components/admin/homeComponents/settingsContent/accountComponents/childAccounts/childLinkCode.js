@@ -17,7 +17,11 @@ import CustomButton from '../../../../../../functions/CustomElements/button';
 import QrCard from '../../../../../../functions/CustomElements/redesign/QrCard';
 import ThemeIcon from '../../../../../../functions/CustomElements/themeIcon';
 import FullLoadingScreen from '../../../../../../functions/CustomElements/loadingScreen';
-import { CENTER, MAX_WEB_CONTENT_WIDTH } from '../../../../../../constants';
+import {
+  CENTER,
+  MAX_WEB_CONTENT_WIDTH,
+  TYPE,
+} from '../../../../../../constants';
 import { useTheme } from '../../../../../../../context-store/theme';
 import { useChildPairing } from '../../../../../../../context-store/childPairingContext';
 import ChildLinkError from './childLinkError';
@@ -26,19 +30,21 @@ import useHandleBackPressNew from '../../../../../../hooks/useHandleBackPressNew
 import { copyToClipboard } from '../../../../../../functions';
 import { share } from '../../../../../../functions/handleShare';
 import { useToast } from '../../../../../../../context-store/toastManager';
-import TopBar from '../../../../../../functions/CustomElements/redesign/TopBar';
+import TopBar, { TOPBAR_SIDE } from '../../../../../../functions/CustomElements/redesign/TopBar';
 import Segmented from '../../../../../../functions/CustomElements/redesign/Segmented';
 import PageHeader from '../../../../../../functions/CustomElements/redesign/PageHeader';
 import useQrSize from '../../../../../../hooks/useQrSize';
 import CustomScrollView from '../../../../../../functions/CustomElements/scrollView';
 import TopHeader from '../../../../../../functions/CustomElements/redesign/TopHeader';
 import { FADE_TOP } from '../../../../../../functions/CustomElements/redesign/TopFade';
+import { useGlobalInsets } from '../../../../../../../context-store/insetsProvider';
 
 export default function ChildLinkCode(props) {
   const reduced = useReducedMotion();
   const navigate = useNavigation();
   const { t } = useTranslation();
   const { tokens } = useTheme();
+  const { bottomPadding } = useGlobalInsets();
   const {
     parentUniqueName,
     startPairing,
@@ -114,6 +120,7 @@ export default function ChildLinkCode(props) {
       <GlobalThemeView useStandardWidth={true}>
         <View style={[styles.container, { width: contentWidth }]}>
           <TopBar
+            sideWidth={TOPBAR_SIDE.pill}
             title={t('settings.childAccounts.pairing.title')}
             onBack={handleQRDecline}
             right={<PairingExpiryClock />}
@@ -180,7 +187,12 @@ export default function ChildLinkCode(props) {
       </View>
     ) : (
       <View style={styles.tabContent}>
-        <CustomScrollView contentContainerStyle={{ paddingTop: FADE_TOP }}>
+        <CustomScrollView
+          contentContainerStyle={{
+            paddingTop: FADE_TOP,
+            paddingBottom: bottomPadding,
+          }}
+        >
           <PageHeader
             title={t('settings.childAccounts.pairing.qrTitle')}
             sub={t('settings.childAccounts.pairing.qrSubtitle')}
@@ -221,10 +233,11 @@ export default function ChildLinkCode(props) {
   );
 
   return (
-    <GlobalThemeView useStandardWidth={true}>
+    <GlobalThemeView edgeToEdge={isQrTab} useStandardWidth={true}>
       <View style={[styles.container, { width: contentWidth }]}>
         <TopHeader>
           <TopBar
+            sideWidth={TOPBAR_SIDE.pill}
             title={t('settings.childAccounts.pairing.title')}
             right={<PairingExpiryClock />}
           />
@@ -314,8 +327,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   downloadHint: {
-    fontSize: 14,
-    lineHeight: 20,
+    ...TYPE.label,
     includeFontPadding: false,
     textAlign: 'center',
     marginBottom: 8,
@@ -329,13 +341,11 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   downloadLinkText: {
-    fontSize: 14,
-    lineHeight: 18,
+    ...TYPE.label,
     includeFontPadding: false,
   },
   usernameValue: {
-    fontSize: 20,
-    lineHeight: 26,
+    ...TYPE.section,
     includeFontPadding: false,
     flexShrink: 1,
   },

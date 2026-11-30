@@ -10,6 +10,7 @@ import {
   CONTENT_KEYBOARD_OFFSET,
   FONT,
   MAX_WEB_CONTENT_WIDTH,
+  TYPE,
 } from '../../../../constants';
 import { useNavigation } from '@react-navigation/native';
 import { useEffect, useMemo } from 'react';
@@ -30,7 +31,9 @@ import { useServerTimeOnly } from '../../../../../context-store/serverTime';
 import { useTranslation } from 'react-i18next';
 import { useExpandedNavbar } from './hooks/useExpandedNavbar';
 import { shareMessage } from '../../../../functions/handleShare';
-import TopBar from '../../../../functions/CustomElements/redesign/TopBar';
+import TopBar, {
+  TOPBAR_SIDE,
+} from '../../../../functions/CustomElements/redesign/TopBar';
 import IconButton from '../../../../functions/CustomElements/redesign/IconButton';
 import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
 import SectionHeader from '../../../../functions/CustomElements/redesign/SectionHeader';
@@ -262,66 +265,6 @@ export default function ExpandedContactsPage(props) {
             </>
           )}
         </View>
-        {selectedContact && (
-          <AdaptiveButtonRow
-            pill
-            labels={[requestText, payText]}
-            containerStyle={styles.buttonContainer}
-          >
-            {({ buttonStyle }) => (
-              <>
-                <CustomButton
-                  buttonStyles={buttonStyle}
-                  enableElipsis={false}
-                  textContent={requestText}
-                  actionFunction={() => {
-                    if (selectedContact.isLNURL) {
-                      navigate.navigate('ErrorScreen', {
-                        errorMessage: t(
-                          'contacts.expandedContactPage.requestLNURLError',
-                        ),
-                      });
-                      return;
-                    }
-                    if (!isConnectedToTheInternet) {
-                      navigate.navigate('ErrorScreen', {
-                        errorMessage: t('errormessages.nointernet'),
-                      });
-                      return;
-                    }
-                    navigate.navigate('SendAndRequestPage', {
-                      selectedContact: selectedContact,
-                      paymentType: 'request',
-                      imageData,
-                    });
-                  }}
-                  size={'regular'}
-                  tone={'secondary'}
-                />
-                <CustomButton
-                  buttonStyles={buttonStyle}
-                  enableElipsis={false}
-                  textContent={payText}
-                  actionFunction={() => {
-                    if (!isConnectedToTheInternet) {
-                      navigate.navigate('ErrorScreen', {
-                        errorMessage: t('errormessages.nointernet'),
-                      });
-                      return;
-                    }
-                    navigate.navigate('SendAndRequestPage', {
-                      selectedContact: selectedContact,
-                      paymentType: 'send',
-                      imageData,
-                      endReceiveType: 'BTC',
-                    });
-                  }}
-                  size={'regular'}
-                />
-              </>
-            )}
-          </AdaptiveButtonRow>
-        )}
       </View>
     );
   }
@@ -330,6 +273,7 @@ export default function ExpandedContactsPage(props) {
     <GlobalThemeView useStandardWidth={true}>
       <View style={[styles.container, { width: contentWidth }]}>
         <TopBar
+          sideWidth={TOPBAR_SIDE.twoIcons}
           fade
           right={
             selectedContact && (
@@ -439,7 +383,7 @@ const styles = StyleSheet.create({
   },
   topBar: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 8,
   },
   buttonContainer: {
     width: '100%',
@@ -452,15 +396,13 @@ const styles = StyleSheet.create({
   avatar: { ...CENTER },
   nameText: {
     fontFamily: FONT.Title_Medium,
-    fontSize: 22,
-    lineHeight: 30,
+    ...TYPE.title,
     textAlign: 'center',
     includeFontPadding: false,
   },
   nameGap: { marginTop: 14 },
   usernameText: {
-    fontSize: 15,
-    lineHeight: 22,
+    ...TYPE.body,
     textAlign: 'center',
     includeFontPadding: false,
   },

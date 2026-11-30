@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { useFlashnet } from '../../../../../../context-store/flashnetContext';
 import { useGlobalContextProvider } from '../../../../../../context-store/context';
 import { useNodeContext } from '../../../../../../context-store/nodeContext';
+import useDisplayUsdRate from '../../../../../hooks/useDisplayUsdRate';
 import { useTheme } from '../../../../../../context-store/theme';
 import { useActiveCustodyAccount } from '../../../../../../context-store/activeAccount';
 import { useUserBalanceContext } from '../../../../../../context-store/userBalanceContext';
@@ -16,7 +17,6 @@ import { useToast } from '../../../../../../context-store/toastManager';
 import {
   getDefaultDisplayCurrency,
   normalizeDisplayCurrency,
-  resolveUsdFiatStats,
   SATS_DISPLAY_CURRENCY,
 } from '../../../../../functions/displayCurrency';
 import useDisplayCurrencyController from '../../../../../hooks/useDisplayCurrencyController';
@@ -32,7 +32,9 @@ import CustomNumberKeyboard from '../../../../../functions/CustomElements/custom
 import CustomButton from '../../../../../functions/CustomElements/button';
 import AccountCard, { getAccountName } from '../../accounts/accountCard';
 import PaymentMethod from '../../../../../functions/CustomElements/redesign/PaymentMethod';
-import TopBar from '../../../../../functions/CustomElements/redesign/TopBar';
+import TopBar, {
+  TOPBAR_SIDE,
+} from '../../../../../functions/CustomElements/redesign/TopBar';
 import ListCard from '../../../../../functions/CustomElements/redesign/ListCard';
 import EmptyState from '../../../../../functions/CustomElements/redesign/EmptyState';
 import StepProgress from '../../../../../functions/CustomElements/redesign/StepProgress';
@@ -61,6 +63,7 @@ import {
   AMOUNT_HERO_SIZE,
   FONT,
   SATSPERBITCOIN,
+  TYPE,
 } from '../../../../../constants';
 import { HIDDEN_OPACITY } from '../../../../../constants/theme';
 import { useKeysContext } from '../../../../../../context-store/keys';
@@ -91,6 +94,7 @@ export default function AccountTransferHalfModal({
   const { swapUSDPriceDollars } = useFlashnet();
   const { masterInfoObject } = useGlobalContextProvider();
   const { fiatStats } = useNodeContext();
+  const usdFiatStats = useDisplayUsdRate();
   const { tokens } = useTheme();
   const { accountMnemoinc, contactsPrivateKey } = useKeysContext();
   const { globalContactsInformation } = useGlobalContactsInfo();
@@ -358,11 +362,6 @@ export default function AccountTransferHalfModal({
 
   useHandleBackPressNew(handleBackPress);
 
-  const usdFiatStats = useMemo(
-    () => resolveUsdFiatStats(fiatStats, swapUSDPriceDollars),
-    [fiatStats, swapUSDPriceDollars],
-  );
-
   const initialDisplayCurrency = useMemo(
     () =>
       getDefaultDisplayCurrency({
@@ -384,14 +383,18 @@ export default function AccountTransferHalfModal({
   const normalizedDisplayCurrency = normalizeDisplayCurrency(displayCurrency);
   const isSats = normalizedDisplayCurrency === SATS_DISPLAY_CURRENCY;
 
-  const { primaryDisplay, conversionFiatStats, convertDisplayToSats } =
-    useCurrencyDisplay({
-      displayCurrency,
-      fiatStats,
-      usdFiatStats,
-      currencyRates,
-      masterInfoObject,
-    });
+  const {
+    primaryDisplay,
+    conversionFiatStats,
+    convertDisplayToSats,
+    rateUnavailable,
+  } = useCurrencyDisplay({
+    displayCurrency,
+    fiatStats,
+    usdFiatStats,
+    currencyRates,
+    masterInfoObject,
+  });
 
   // USD moves dollars, so the entry is locked to USD fiat; the currency
   // switcher is hidden. BTC keeps the user's display currency (and switcher).
@@ -739,11 +742,14 @@ export default function AccountTransferHalfModal({
         exitsBack={direction === -1}
       >
         <TopBar
+          sideWidth={TOPBAR_SIDE.pill}
           title={sheetTitle}
           onBack={handleBackPress}
           right={
             <BudgetCurrencyButton
-              label={isSats ? 'SAT' : normalizedDisplayCurrency}
+              label={
+                isSats || rateUnavailable ? 'SAT' : normalizedDisplayCurrency
+              }
               onPress={openCurrencyPicker}
               disabled={isLoadingRate}
               accessibilityLabel={t(
@@ -932,8 +938,7 @@ const styles = StyleSheet.create({
   failedTitle: {
     marginTop: 20,
     fontFamily: FONT.Title_Regular,
-    fontSize: 20,
-    lineHeight: 26,
+    ...TYPE.section,
     textAlign: 'center',
     includeFontPadding: false,
   },

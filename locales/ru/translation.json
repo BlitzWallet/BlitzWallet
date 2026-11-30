@@ -1450,6 +1450,7 @@
         "backupSub": "Храните фразу восстановления в безопасности",
         "connectionTitle": "Сейчас нет подключения",
         "connectionSub": "Показан баланс на {{time}}",
+        "sparkOutageTitle": "В Spark произошёл сбой",
         "tokensOne": "{{first}}",
         "tokensTwo": "{{first}} и {{second}}",
         "tokensMore": "{{first}}, {{second}} и ещё {{count}}"
@@ -2707,6 +2708,8 @@
       "hoursLeft_few": "Осталось около {{count}} ч.",
       "hoursLeft_many": "Осталось около {{count}} ч.",
       "hoursLeft_other": "Осталось около {{count}} ч.",
+      "saveFirstTitle": "Сохраните данные выхода",
+      "saveFirstSub": "Этот файл понадобится, если вы потеряете устройство во время выхода. Он показывает ваш баланс и историю, поэтому храните его в тайне и вне этого устройства.",
       "sendAtLeast": "Отправьте на этот адрес не менее {{amount}} из другого кошелька.",
       "cancelButton": "Отменить восстановление",
       "feeAddress": "Адрес для комиссий",
@@ -2993,7 +2996,11 @@
         "moreDetails": "Подробнее",
         "showLess": "Показать меньше",
         "waitingForConfirmations": "Ожидание подтверждений: {{count}}",
-        "claimError": "Ошибка при получении платежа."
+        "claimError": "Ошибка при получении платежа.",
+        "valueWhenSent": "Стоимость на момент отправки",
+        "valueWhenReceived": "Стоимость на момент получения",
+        "rateAtTime": "Курс на тот момент",
+        "valueToday": "Стоимость сегодня"
       },
       "explorePage": {
         "timeLeft": "(осталось {{time}})",
@@ -3794,6 +3801,7 @@
       "lookup_invoice": "Счёт проверен",
       "pay_invoice": "Платёж отправлен",
       "openApp": "Откройте Blitz, чтобы завершить запрос",
+      "readBurst": "Запросов: {{count}}",
       "title": "Wallet Connect"
     }
   },

@@ -12,13 +12,19 @@ import {
   ThemeText,
 } from '../../../../../../functions/CustomElements';
 import FullLoadingScreen from '../../../../../../functions/CustomElements/loadingScreen';
-import { CENTER, MAX_WEB_CONTENT_WIDTH } from '../../../../../../constants';
+import {
+  CENTER,
+  MAX_WEB_CONTENT_WIDTH,
+  TYPE,
+} from '../../../../../../constants';
 import { useTheme } from '../../../../../../../context-store/theme';
 import { useChildPairing } from '../../../../../../../context-store/childPairingContext';
 import ChildLinkError from './childLinkError';
 import PairingExpiryClock from './pairingExpiryClock';
 import useHandleBackPressNew from '../../../../../../hooks/useHandleBackPressNew';
-import TopBar from '../../../../../../functions/CustomElements/redesign/TopBar';
+import TopBar, {
+  TOPBAR_SIDE,
+} from '../../../../../../functions/CustomElements/redesign/TopBar';
 import PageHeader from '../../../../../../functions/CustomElements/redesign/PageHeader';
 import ThemeIcon from '../../../../../../functions/CustomElements/themeIcon';
 import { copyToClipboard } from '../../../../../../functions';
@@ -59,6 +65,7 @@ export default function ChildShareCode() {
     <GlobalThemeView useStandardWidth={true}>
       <View style={[styles.container, { width: contentWidth }]}>
         <TopBar
+          sideWidth={TOPBAR_SIDE.pill}
           title={t('settings.childAccounts.pairing.codeNavTitle')}
           onBack={handleGoBack}
           right={status === 'preparing' ? null : <PairingExpiryClock />}
@@ -133,8 +140,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   hint: {
-    fontSize: 13,
-    lineHeight: 18,
+    ...TYPE.hint,
     includeFontPadding: false,
   },
 });
