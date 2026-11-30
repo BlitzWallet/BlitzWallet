@@ -45,6 +45,7 @@ jest.mock('react-native-reanimated', () => {
 jest.mock('../app/screens/inAccount/confirmTx/AmountDust', () => ({
   __esModule: true,
   default: () => null,
+  useSwipeDust: () => {},
 }));
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => mockNavigate,
@@ -131,7 +132,9 @@ jest.mock('../app/functions/CustomElements/textTheme', () => {
   };
 });
 jest.mock('../app/functions/CustomElements/themeIcon', () => mockStub('icon'));
-jest.mock('../app/functions/CustomElements/scrollView', () => mockStub('scroll'));
+jest.mock('../app/functions/CustomElements/scrollView', () =>
+  mockStub('scroll'),
+);
 jest.mock('../app/functions/CustomElements/button', () => mockStub('button'));
 jest.mock('../app/functions/CustomElements/sliderButton', () =>
   mockStub('slider'),
@@ -455,7 +458,11 @@ describe('SendReview rate reset', () => {
     ['Spark', { isSparkPayment: true }],
     ['LNURL', { isLNURLPayment: true }],
   ])('a fixed %s payment decodes again in place', async (_name, flags) => {
-    const params = { btcAdress: 'addr', paymentInfo: invoice, lockedAmount: true };
+    const params = {
+      btcAdress: 'addr',
+      paymentInfo: invoice,
+      lockedAmount: true,
+    };
     await pressReenter(params, flags);
     expect(mockNavigate.replace).toHaveBeenCalledWith(
       'ConfirmPaymentScreen',

@@ -83,6 +83,7 @@ import AmountDust, {
 import {
   clearDustHandoff,
   setDustHandoff,
+  waitForDustSpread,
 } from '../../../../screens/inAccount/confirmTx/dustModel';
 
 export default function ConfirmSplitPayment(props) {
@@ -664,6 +665,10 @@ export default function ConfirmSplitPayment(props) {
 
       isSendingPayingEventEmiiter.emit(SENDING_PAYMENT_EVENT_NAME, false);
 
+      // Full success: the dust finishes spreading before the Sent screen
+      // condenses it back into the amount.
+      if (!result?.error && !result?.failed?.length)
+        await waitForDustSpread(reduced);
       if (progressAnimationRef.current) {
         progressAnimationRef.current.completeProgress();
         await new Promise(res => setTimeout(res, 600));
@@ -771,10 +776,8 @@ export default function ConfirmSplitPayment(props) {
   const handleDustReady = useCallback(() => {
     heroOpacity.value = 0;
   }, []);
-  const handleDustDone = useCallback(() => {
-    heroOpacity.value = 1;
-    setDustMode(null);
-  }, []);
+  // The dust stays mounted (idle) and keeps drawing the amount.
+  const handleDustDone = useCallback(() => setDustMode(null), []);
 
   const rowsStyle = useAnimatedStyle(() => ({
     opacity: 1 - rowsOut.value,
@@ -904,7 +907,7 @@ export default function ConfirmSplitPayment(props) {
                   amountSize={AMOUNT_HERO_SIZE.primary}
                 />
               </Animated.View>
-              {isConfirm && dustMode && (
+              {isConfirm && !reduced && (
                 <AmountDust
                   mode={dustMode}
                   progress={swipeProgress}

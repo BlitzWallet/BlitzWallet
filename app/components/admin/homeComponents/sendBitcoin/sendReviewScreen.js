@@ -59,6 +59,7 @@ import AmountDust, {
 import {
   clearDustHandoff,
   setDustHandoff,
+  waitForDustSpread,
 } from '../../../../screens/inAccount/confirmTx/dustModel';
 import RecipientRow, { recipientView } from './components/recipientRow';
 import SwapRatesChangedState from './components/swapRatesChangedState';
@@ -540,6 +541,9 @@ export default function SendReviewScreen(props) {
         isSendingPayingEventEmiiter.emit(SENDING_PAYMENT_EVENT_NAME, false);
       }
 
+      // Success: the dust finishes spreading before the Sent screen
+      // condenses it back into the amount.
+      if (paymentResponse.didWork) await waitForDustSpread(reduced);
       if (progressAnimationRef.current) {
         progressAnimationRef.current.completeProgress();
         await new Promise(res => setTimeout(res, 600));
@@ -793,10 +797,8 @@ export default function SendReviewScreen(props) {
   const handleDustReady = useCallback(() => {
     heroOpacity.value = 0;
   }, []);
-  const handleDustDone = useCallback(() => {
-    heroOpacity.value = 1;
-    setDustMode(null);
-  }, []);
+  // The dust stays mounted (idle) and keeps drawing the amount.
+  const handleDustDone = useCallback(() => setDustMode(null), []);
 
   const rowsStyle = useAnimatedStyle(() => ({
     opacity: 1 - rowsOut.value,
@@ -840,7 +842,7 @@ export default function SendReviewScreen(props) {
                   amountSize={AMOUNT_HERO_SIZE.primary}
                 />
               </Animated.View>
-              {dustMode && (
+              {!reduced && (
                 <AmountDust
                   mode={dustMode}
                   progress={swipeProgress}

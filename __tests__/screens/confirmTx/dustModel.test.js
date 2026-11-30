@@ -2,7 +2,7 @@
  * Failure list (written before the implementation):
  *  - Not deterministic across calls.
  *  - A particle is off home at t = 0.
- *  - The cloud never reaches alpha 0.35.
+ *  - The cloud never reaches alpha 0.5.
  *  - Condense never lands exactly home.
  *  - Right-hand particles move before left-hand ones.
  *  - NaN when every point shares one x.
@@ -30,12 +30,12 @@ test('same seed → identical particles', () =>
 
 test('scatter t=0 is home, opaque', () => {
   const p = makeParticles(pts)[0];
-  expect(scatterAt(p, 0)).toEqual({ x: p.hx, y: p.hy, a: 1 });
+  expect(scatterAt(p, 0, 0, 0)).toEqual({ x: p.hx, y: p.hy, a: 1 });
 });
 
 test('scatter ends at cloud alpha', () => {
   const p = makeParticles(pts)[2];
-  expect(scatterAt(p, p.d + 750).a).toBeCloseTo(0.35, 5);
+  expect(scatterAt(p, 0, 5000, 0).a).toBeCloseTo(0.5, 5);
 });
 
 test('condense ends home, opaque', () => {

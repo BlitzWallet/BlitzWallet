@@ -50,13 +50,14 @@ const PILL_TOP = 6;
 
 // One revealed block: [delay ms, duration ms, translateY from]. Reveal timings
 // by case, measured from mount. 'condense' = the sent amount re-forms from dust
-// (amount 760, dust out 800-1000); 'fade' = a hand-off with no matching amount
+// (the dust draws it while condensing; the text takes over when the dust is
+// done, see dustDone); 'fade' = a hand-off with no matching amount
 // (S9, split, token results): dust fades out over 300 ms and the page follows;
 // 'plain' = no hand-off or reduced motion: everything fades in together.
 const PLAIN = [0, fadeMs, 0];
 const REVEAL = {
   condense: {
-    amount: [760, 200, 0],
+    amount: [0, 0, 0],
     status: [820, 260, 4],
     pill: [920, 300, 6],
     paragraph: [1020, 260, 0],
@@ -99,20 +100,25 @@ function Reveal({ children, style, at = PLAIN }) {
   );
 }
 
-// The dust canvas, faded out (then unmounted, so no frames at rest) over the
-// amount. Fills its parent; AmountDust centres itself on `box` inside.
-function DustLayer({ condense, text, box, color, wanderBase }) {
+// The dust canvas over the amount. Condense: it draws the amount re-forming
+// and calls onDone when the grains have landed (the caller then shows its text
+// and unmounts this). Otherwise it fades out over 300 ms, then unmounts.
+// Fills its parent; AmountDust centres itself on `box` inside.
+function DustLayer({ condense, text, box, color, wanderBase, onDone }) {
   const opacity = useSharedValue(1);
   const [gone, setGone] = useState(false);
   useEffect(() => {
+    // Fallback: show the text even if the dust never draws (font failed).
+    if (condense) {
+      const id = setTimeout(onDone, 2500);
+      return () => clearTimeout(id);
+    }
     const unmount = () => setGone(true);
     const done = finished => {
       'worklet';
       if (finished) scheduleOnRN(unmount);
     };
-    opacity.value = condense
-      ? withDelay(800, withTiming(0, { duration: 200 }, done))
-      : withTiming(0, { duration: 300 }, done);
+    opacity.value = withTiming(0, { duration: 300 }, done);
   }, []);
   const animatedStyle = useAnimatedStyle(() => ({ opacity: opacity.value }));
   if (gone) return null;
@@ -127,6 +133,7 @@ function DustLayer({ condense, text, box, color, wanderBase }) {
         box={box}
         color={color}
         wanderBase={wanderBase}
+        onDone={condense ? onDone : undefined}
       />
     </Animated.View>
   );
@@ -148,6 +155,8 @@ export default function ConfirmTxPage(props) {
     return h && { text: h.text, wanderBase: Date.now() - h.startedAt };
   });
   const [amountBox, setAmountBox] = useState(null);
+  // Condense: the amount text stays hidden until the dust has re-formed it.
+  const [dustDone, setDustDone] = useState(false);
   const [isAddingContact, setIsAddingContact] = useState(false);
   // Set by a send whose outcome could not be confirmed. Non-final: the payment
   // may still have gone through, so there is no resend until it is checked.
@@ -441,6 +450,7 @@ export default function ConfirmTxPage(props) {
     : condense
     ? REVEAL.condense
     : REVEAL.fade;
+  const amountHidden = condense && !dustDone;
   const statusRow = (
     <>
       <StatusMark kind={statusKind} />
@@ -473,49 +483,52 @@ export default function ConfirmTxPage(props) {
               }}
             >
               <Reveal at={at.amount}>
-                {heroText != null ? (
-                  <AmountHero
-                    amount={heroText}
-                    formatAmount={false}
-                    amountSize={AMOUNT_HERO_SIZE.primary}
-                    mutedValue={!didSucceed}
-                  />
-                ) : (
-                  <FormattedSatText
-                    styles={[
-                      styles.amountText,
-                      !didSucceed && { color: tokens.muted },
-                    ]}
-                    neverHideBalance={true}
-                    balance={isLRC20Payment ? formattedTokensBalance : amount}
-                    useCustomLabel={isLRC20Payment}
-                    customLabel={token?.tokenMetadata?.tokenTicker}
-                    useMillionDenomination={true}
-                    globalBalanceDenomination={
-                      paymentDisplay && !isLRC20Payment
-                        ? paymentDisplay.denomination
-                        : undefined
-                    }
-                    forceCurrency={
-                      paymentDisplay && !isLRC20Payment
-                        ? paymentDisplay.forceCurrency
-                        : null
-                    }
-                    forceFiatStats={
-                      paymentDisplay && !isLRC20Payment
-                        ? paymentDisplay.forceFiatStats
-                        : null
-                    }
-                  />
-                )}
+                <View style={amountHidden && styles.hiddenAmount}>
+                  {heroText != null ? (
+                    <AmountHero
+                      amount={heroText}
+                      formatAmount={false}
+                      amountSize={AMOUNT_HERO_SIZE.primary}
+                      mutedValue={!didSucceed}
+                    />
+                  ) : (
+                    <FormattedSatText
+                      styles={[
+                        styles.amountText,
+                        !didSucceed && { color: tokens.muted },
+                      ]}
+                      neverHideBalance={true}
+                      balance={isLRC20Payment ? formattedTokensBalance : amount}
+                      useCustomLabel={isLRC20Payment}
+                      customLabel={token?.tokenMetadata?.tokenTicker}
+                      useMillionDenomination={true}
+                      globalBalanceDenomination={
+                        paymentDisplay && !isLRC20Payment
+                          ? paymentDisplay.denomination
+                          : undefined
+                      }
+                      forceCurrency={
+                        paymentDisplay && !isLRC20Payment
+                          ? paymentDisplay.forceCurrency
+                          : null
+                      }
+                      forceFiatStats={
+                        paymentDisplay && !isLRC20Payment
+                          ? paymentDisplay.forceFiatStats
+                          : null
+                      }
+                    />
+                  )}
+                </View>
               </Reveal>
-              {showDust && amountBox && (
+              {showDust && amountBox && !(condense && dustDone) && (
                 <DustLayer
                   condense={condense}
                   text={dust.text}
                   box={amountBox}
                   color={didSucceed ? tokens.ink : tokens.muted}
                   wanderBase={dust.wanderBase}
+                  onDone={() => setDustDone(true)}
                 />
               )}
             </View>
@@ -741,6 +754,7 @@ const styles = StyleSheet.create({
   hero: { alignItems: 'center', position: 'relative', alignSelf: 'stretch' },
   amountBox: { alignItems: 'center', alignSelf: 'stretch' },
   dustLayer: { alignItems: 'center' },
+  hiddenAmount: { opacity: 0 },
   unknownDust: { position: 'absolute', left: 0, right: 0, height: 64 },
   statusRow: {
     position: 'absolute',
