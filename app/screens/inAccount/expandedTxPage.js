@@ -126,9 +126,13 @@ function DetailRow({
       style={[styles.row, { marginLeft: useList ? 8 : 0 }]}
     >
       <ThemeText
-        CustomNumberOfLines={1}
+        CustomNumberOfLines={2}
         content={label}
-        styles={[styles.rowLabel, { color: tokens.muted }]}
+        styles={[
+          styles.rowLabel,
+          mono && styles.rowLabelMono,
+          { color: tokens.muted },
+        ]}
       />
       <ThemeText
         CustomNumberOfLines={lines}
@@ -980,18 +984,25 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   rowLabel: {
-    flexShrink: 1,
+    flex: 1,
     ...TYPE.body,
     includeFontPadding: false,
   },
   rowValue: {
-    flex: 1,
-    minWidth: 0,
+    maxWidth: '65%',
     textAlign: 'right',
     ...TYPE.body,
     includeFontPadding: false,
   },
+  rowLabelMono: {
+    flex: 0,
+    flexShrink: 1,
+    maxWidth: '45%',
+  },
   rowValueMono: {
+    flex: 1,
+    minWidth: 0,
+    maxWidth: '100%',
     fontFamily: FONT.mono,
     ...TYPE.hint,
   },
@@ -1002,7 +1013,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  successActionText: { textAlign: 'left' },
+  successActionText: { flex: 1, maxWidth: '100%', textAlign: 'left' },
   sectionLabel: {
     marginTop: 12,
     marginBottom: 4,
