@@ -99,7 +99,6 @@ import ConfirmDialog from '../app/functions/CustomElements/redesign/ConfirmDialo
 import ReceiveHomeRedesign from '../app/screens/inAccount/ReceiveHomeRedesign';
 import ReceiveAddressPage from '../app/screens/inAccount/receiveAddressPage';
 import ReceiveStablecoinNetworks from '../app/screens/inAccount/receiveStablecoinNetworks';
-import ConfirmPaymentRequest from '../app/components/admin/homeComponents/contacts/confirmRequestPage';
 import SendList from '../app/screens/inAccount/sendList';
 import MobileMoneyCountryScreen from '../app/components/admin/homeComponents/homeLightning/mobileMoneyCountryScreen';
 import MobileMoneyPhoneScreen from '../app/components/admin/homeComponents/homeLightning/mobileMoneyPhoneScreen';
@@ -246,7 +245,6 @@ const SLIDE_FROM_RIGHT_SCREENS = [
   { name: 'ReceiveHomeRedesign', component: ReceiveHomeRedesign },
   { name: 'ReceiveAddressPage', component: ReceiveAddressPage },
   { name: 'ReceiveStablecoinNetworks', component: ReceiveStablecoinNetworks },
-  { name: 'ConfirmPaymentRequest', component: ConfirmPaymentRequest },
   { name: 'SendList', component: SendList },
   { name: 'MobileMoneyCountryScreen', component: MobileMoneyCountryScreen },
   { name: 'MobileMoneyPhoneScreen', component: MobileMoneyPhoneScreen },

@@ -1387,6 +1387,7 @@
         "splitNamesMore": "{{first}}, {{second}}, {{third}} and {{count}} more",
         "splitEach": "{{amount}} each",
         "splitDifferent": "Different amounts",
+        "splitEven": "Same amount",
         "sending": "Sending",
         "to": "to",
         "fiatAmount": "{{currency}} amount",
@@ -1396,7 +1397,8 @@
         "verifiedBody": "Branta checked that this payment request really comes from {{merchantName}}, so you know who you're paying.",
         "verifiedBodyNoName": "Branta checked that this payment request is genuine, so you know who you're paying.",
         "checkAddress": "Check it matches the one you were given.",
-        "checkAddress_receive": "Check it matches the one you shared."
+        "checkAddress_receive": "Check it matches the one you shared.",
+        "splitType": "Split type"
       },
       "selectLRC20Token": {
         "title": "Select Token",
@@ -1624,10 +1626,6 @@
       "header": "What do you want to request?",
       "paidInSats": "Paid in sats",
       "paidInUsd": "Paid in USD"
-    },
-    "confirmRequestPage": {
-      "requestSent": "Request sent",
-      "toName": "To {{name}}"
     },
     "sendAndRequestPage": {
       "sendBitcoin": "Send Bitcoin",
@@ -2937,6 +2935,7 @@
         "copyReport": "Copy to Clipboard",
         "confirmMessage_sent": "Sent successfully",
         "confirmMessage_received": "Received successfully",
+        "confirmMessage_requested": "Requested successfully",
         "sendingInProgress": "Your payment has been sent. Please wait while it's confirmed.",
         "statusUnknown": "Payment status unknown",
         "statusUnknownMessage": "We couldn't confirm whether this payment went through. Don't send it again yet. Check its status first.",
@@ -2944,8 +2943,6 @@
         "statusPending": "Your payment is still being processed.",
         "statusCompleted": "Your payment went through.",
         "statusFailed": "This payment did not go through. You can safely send it again.",
-        "bulkSuccess": "Requests sent successfully",
-        "bulkPartialSuccess": "No requests sent",
         "splitPartialFailure": "Not everyone in this split was paid. Some payments failed or couldn't be confirmed. Check your activity before sending them again.",
         "stablecoinDesc": "{{asset}} on {{chain}}",
         "walletConnected": "Wallet connected",

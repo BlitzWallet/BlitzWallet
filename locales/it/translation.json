@@ -1410,6 +1410,7 @@
         "splitNamesMore": "{{first}}, {{second}}, {{third}} e altri {{count}}",
         "splitEach": "{{amount}} a testa",
         "splitDifferent": "Importi diversi",
+        "splitEven": "Stesso importo",
         "sending": "Invio",
         "to": "to",
         "fiatAmount": "{{currency}} amount",
@@ -1419,7 +1420,8 @@
         "verifiedBody": "Branta ha verificato che questa richiesta di pagamento proviene davvero da {{merchantName}}, così sai a chi stai pagando.",
         "verifiedBodyNoName": "Branta ha verificato che questa richiesta di pagamento è autentica, così sai a chi stai pagando.",
         "checkAddress": "Controlla che corrisponda a quella che ti è stata fornita.",
-        "checkAddress_receive": "Controlla che corrisponda a quella che hai condiviso."
+        "checkAddress_receive": "Controlla che corrisponda a quella che hai condiviso.",
+        "splitType": "Tipo di divisione"
       }
     },
     "switchOption": {
@@ -1752,10 +1754,6 @@
       "nameDescription": "Il tuo nome visualizzato è il modo in cui gli altri ti vedono. Può essere modificato in qualsiasi momento.",
       "uniquenameDescription": "Modificare il tuo username cambia anche il tuo indirizzo Lightning. I pagamenti al tuo vecchio username andranno persi.",
       "bioDescription": "La tua bio è una breve descrizione per aiutare gli altri a conoscerti."
-    },
-    "confirmRequestPage": {
-      "requestSent": "Richiesta inviata",
-      "toName": "A {{name}}"
     }
   },
   "settings": {
@@ -2937,9 +2935,8 @@
         "copyReport": "Copia negli appunti",
         "confirmMessage_sent": "Inviato con successo",
         "confirmMessage_received": "Ricevuto con successo",
+        "confirmMessage_requested": "Richiesto con successo",
         "confirmMessage": "{{direction}} con successo",
-        "bulkSuccess": "Richieste inviate con successo",
-        "bulkPartialSuccess": "Nessuna richiesta inviata",
         "splitPartialFailure": "Non tutti in questa divisione sono stati pagati. Alcuni pagamenti non sono riusciti o non è stato possibile confermarli. Controlla la tua attività prima di inviarli di nuovo.",
         "sendingInProgress": "Il tuo pagamento è stato inviato. Attendi mentre viene confermato.",
         "statusUnknown": "Stato del pagamento sconosciuto",

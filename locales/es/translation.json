@@ -1410,6 +1410,7 @@
         "splitNamesMore": "{{first}}, {{second}}, {{third}} y {{count}} más",
         "splitEach": "{{amount}} cada uno",
         "splitDifferent": "Importes diferentes",
+        "splitEven": "Mismo importe",
         "sending": "Enviando",
         "to": "to",
         "fiatAmount": "{{currency}} amount",
@@ -1419,7 +1420,8 @@
         "verifiedBody": "Branta ha verificado que esta solicitud de pago proviene realmente de {{merchantName}}, para que sepas a quién estás pagando.",
         "verifiedBodyNoName": "Branta ha verificado que esta solicitud de pago es auténtica, para que sepas a quién estás pagando.",
         "checkAddress": "Comprueba que coincida con la que te dieron.",
-        "checkAddress_receive": "Comprueba que coincida con la que compartiste."
+        "checkAddress_receive": "Comprueba que coincida con la que compartiste.",
+        "splitType": "Tipo de división"
       }
     },
     "switchOption": {
@@ -1752,10 +1754,6 @@
       "nameDescription": "Tu nombre para mostrar es como te ven los demás. Puedes cambiarlo en cualquier momento.",
       "uniquenameDescription": "Cambiar tu nombre de usuario también cambia tu dirección Lightning. Los pagos a tu nombre de usuario anterior se perderán.",
       "bioDescription": "Tu biografía es una breve descripción para ayudar a otros a conocerte."
-    },
-    "confirmRequestPage": {
-      "requestSent": "Solicitud enviada",
-      "toName": "Para {{name}}"
     }
   },
   "settings": {
@@ -2937,9 +2935,8 @@
         "copyReport": "Copiar al portapapeles",
         "confirmMessage_sent": "Enviado correctamente",
         "confirmMessage_received": "Recibido correctamente",
+        "confirmMessage_requested": "Solicitado correctamente",
         "confirmMessage": "{{direction}} exitosamente",
-        "bulkSuccess": "Solicitudes enviadas correctamente",
-        "bulkPartialSuccess": "No se enviaron solicitudes",
         "splitPartialFailure": "No se pagó a todos en esta división. Algunos pagos fallaron o no se pudieron confirmar. Revisa tu actividad antes de volver a enviarlos.",
         "sendingInProgress": "Tu pago ha sido enviado. Espera mientras se confirma.",
         "statusUnknown": "Estado del pago desconocido",

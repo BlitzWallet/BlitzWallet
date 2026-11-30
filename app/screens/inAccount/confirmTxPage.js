@@ -33,6 +33,10 @@ import {
   RecipientAvatar,
   resolveRecipientDisplay,
 } from '../../components/admin/homeComponents/sendBitcoin/components/recipientCard';
+import {
+  SplitAvatars,
+  formatSplitNames,
+} from '../../components/admin/homeComponents/sendBitcoin/components/splitRecipients';
 import openWebBrowser from '../../functions/openWebBrowser';
 import { getNormalizedWebsiteUrl } from '../../functions/getNormalizedWebsiteUrl';
 import TextButton from '../../functions/CustomElements/redesign/TextButton';
@@ -207,6 +211,13 @@ export default function ConfirmTxPage(props) {
   // Set only when the send screen actually labelled the amount with a token
   // ticker. USDB-funded sends carry token info on the tx but were shown as fiat.
   const displayTokenTicker = props.route.params?.displayTokenTicker;
+  // Contact requests (single or split) have no transaction; they show the
+  // requested amount and recipient(s) like a send.
+  const isRequest = !!props.route.params?.isRequest;
+  // Split send or request: [{ contact }] shown as one avatars + names row.
+  const splitRecipients = props.route.params?.isSplitPayment
+    ? props.route.params?.splitRecipients
+    : null;
 
   // Callers navigate here (not reset) so this page fades in over the send
   // screen instead of a freshly remounted Home. Once it is fully shown, drop
@@ -294,7 +305,8 @@ export default function ConfirmTxPage(props) {
     transaction,
     stablecoinInfo,
   });
-  const showRecipientCard = !isLNURLAuth && !!recipientResolved;
+  const showRecipientCard =
+    !isLNURLAuth && !splitRecipients && !!recipientResolved;
 
   const buttonText = t('constants.done');
 
@@ -330,10 +342,15 @@ export default function ConfirmTxPage(props) {
     : isPending
     ? t('transactionLabelText.pending')
     : t('screens.inAccount.confirmTxPage.confirmMessage', {
-        context:
-          paymentInformation.direction?.toLowerCase() === 'outgoing'
-            ? 'sent'
-            : 'received',
+        context: splitRecipients
+          ? isRequest
+            ? 'requested'
+            : 'sent'
+          : isRequest
+          ? 'requested'
+          : paymentInformation.direction?.toLowerCase() === 'outgoing'
+          ? 'sent'
+          : 'received',
       });
   // Line under the status: the pending explanation, the payee's LUD-09
   // message, or the LNURL-auth text.
@@ -450,35 +467,6 @@ export default function ConfirmTxPage(props) {
             }
             text={t('screens.inAccount.confirmTxPage.sendReport')}
             align="center"
-          />
-        </Reveal>
-      ),
-    });
-  }
-
-  if (props.route.params?.isSplitPayment && props.route.params?.isRequset) {
-    return page({
-      column: (
-        <View style={styles.column}>
-          {heading(
-            statusKind,
-            t('screens.inAccount.confirmTxPage.bulkSuccess'),
-            REVEAL.plain,
-          )}
-        </View>
-      ),
-      footer: (
-        <Reveal style={[styles.footer, { width: contentWidth }]}>
-          <CustomButton
-            size="regular"
-            actionFunction={() => {
-              requestAnimationFrame(() => {
-                requestAnimationFrame(() => {
-                  navigate.popToTop();
-                });
-              });
-            }}
-            textContent={t('constants.continue')}
           />
         </Reveal>
       ),
@@ -606,6 +594,14 @@ export default function ConfirmTxPage(props) {
               </View>
             </Reveal>
           </View>
+        )}
+
+        {splitRecipients && (
+          <Reveal style={styles.recipientWrap} at={at.pill} wait={amountHidden}>
+            <View style={styles.recipient}>
+              <SplitAvatars contacts={splitRecipients} size={45} />
+            </View>
+          </Reveal>
         )}
 
         {showRecipientCard && (

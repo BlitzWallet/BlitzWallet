@@ -897,7 +897,7 @@ export default function StablecoinSendScreen() {
                   pointerEvents={sending ? 'none' : 'auto'}
                 >
                   <TouchableOpacity
-                    style={styles.line}
+                    style={[styles.line, { backgroundColor: tokens.surface }]}
                     hitSlop={styles.lineHitSlop}
                     accessibilityRole="button"
                     accessibilityLabel={networkTitle}
@@ -1116,10 +1116,14 @@ const styles = StyleSheet.create({
   line: {
     maxWidth: 300,
     alignSelf: 'center',
-    paddingVertical: 4,
+    minHeight: 54,
+    paddingVertical: 12,
+    paddingLeft: 12,
+    paddingRight: 14,
+    borderRadius: 999,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 10,
   },
   lineHitSlop: { top: 10, bottom: 10, left: 10, right: 10 },
   lineText: {

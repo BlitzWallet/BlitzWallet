@@ -40,8 +40,7 @@ import AmountHero from '../../../../functions/CustomElements/redesign/AmountHero
 import PaymentMethod from '../../../../functions/CustomElements/redesign/PaymentMethod';
 import SkeletonBar from '../../../../functions/CustomElements/redesign/SkeletonBar';
 import useContentWidth from '../../../../functions/CustomElements/redesign/useContentWidth';
-import ContactAvatar from '../contacts/internalComponents/contactAvatar';
-import { useImageCache } from '../../../../../context-store/imageCache';
+import { SplitAvatars, formatSplitNames } from './components/splitRecipients';
 import {
   formatAmountText,
   formatFeeText,
@@ -211,6 +210,8 @@ export default function ConfirmSplitPayment(props) {
   }, [primaryDisplay]);
 
   const displayAmount = convertSatsToDisplay(totalSplitSats);
+  const displayAmountRef = useRef(displayAmount);
+  displayAmountRef.current = displayAmount;
 
   const { shouldWarn } = useBudgetWarning(totalSplitSats);
 
@@ -690,7 +691,9 @@ export default function ConfirmSplitPayment(props) {
             isSplitPayment: true,
             error: result.error,
             splitHasFailures: result?.failed?.length > 0,
+            splitRecipients,
             paymentDisplay: primaryDisplayRef.current,
+            displayAmount: displayAmountRef.current,
           });
         });
       });
@@ -818,34 +821,7 @@ export default function ConfirmSplitPayment(props) {
 
   // Names and shares for the recipient row. Display only: equal shares differ
   // by at most the remainder the last person absorbs.
-  const splitNames = (splitRecipients || []).map(
-    r =>
-      String(r?.contact?.name || r?.contact?.uniqueName || '')
-        .trim()
-        .split(/\s+/)[0],
-  );
-  const splitNamesText =
-    splitNames.length <= 1
-      ? t('wallet.sendPages.reviewParts.splitNamesOne', {
-          first: splitNames[0] || '',
-        })
-      : splitNames.length === 2
-      ? t('wallet.sendPages.reviewParts.splitNamesTwo', {
-          first: splitNames[0],
-          second: splitNames[1],
-        })
-      : splitNames.length === 3
-      ? t('wallet.sendPages.reviewParts.splitNamesThree', {
-          first: splitNames[0],
-          second: splitNames[1],
-          third: splitNames[2],
-        })
-      : t('wallet.sendPages.reviewParts.splitNamesMore', {
-          first: splitNames[0],
-          second: splitNames[1],
-          third: splitNames[2],
-          count: splitNames.length - 3,
-        });
+  const splitNamesText = formatSplitNames(splitRecipients, t);
   const shareValues = (splitRecipients || []).map(r =>
     isUSDSplit ? r?.amountCents || 0 : r?.amountSats || 0,
   );
@@ -854,12 +830,7 @@ export default function ConfirmSplitPayment(props) {
     Math.max(...shareValues) - Math.min(...shareValues) <
       Math.max(shareValues.length, 1);
   const splitShareText = isEvenSplit
-    ? t('wallet.sendPages.reviewParts.splitEach', {
-        amount: formatAmountText(
-          convertSatsToDisplay(splitRecipients?.[0]?.amountSats),
-          displayDetails,
-        ),
-      })
+    ? t('wallet.sendPages.reviewParts.splitEven')
     : t('wallet.sendPages.reviewParts.splitDifferent');
 
   return (
@@ -929,25 +900,16 @@ export default function ConfirmSplitPayment(props) {
             <>
               <View style={styles.toLine}>
                 <Animated.View
-                  style={[styles.line, toLineStyle]}
+                  style={[
+                    styles.line,
+                    { backgroundColor: tokens.surface },
+                    toLineStyle,
+                  ]}
                   accessible
                   accessibilityLabel={splitNamesText}
                   pointerEvents="none"
                 >
-                  <ThemeText
-                    styles={[styles.lineText, { color: tokens.muted }]}
-                    content={t('wallet.sendPages.reviewParts.to')}
-                  />
                   <SplitAvatars contacts={splitRecipients} />
-                  <ThemeText
-                    styles={[
-                      styles.lineText,
-                      styles.lineNames,
-                      { color: tokens.ink },
-                    ]}
-                    CustomNumberOfLines={2}
-                    content={splitNamesText}
-                  />
                 </Animated.View>
                 <Animated.View
                   style={[styles.sendingTo, sendingToStyle]}
@@ -971,8 +933,13 @@ export default function ConfirmSplitPayment(props) {
                   <View style={styles.row}>
                     <ThemeText
                       variant="body"
-                      CustomNumberOfLines={1}
                       styles={{ color: tokens.muted }}
+                      content={t('wallet.sendPages.reviewParts.splitType')}
+                    />
+                    <ThemeText
+                      variant="body"
+                      CustomNumberOfLines={1}
+                      styles={styles.rowValue}
                       content={splitShareText}
                     />
                   </View>
@@ -1121,36 +1088,6 @@ export default function ConfirmSplitPayment(props) {
   );
 }
 
-// Up to three overlapping avatars for the recipient row (SendReview split).
-function SplitAvatars({ contacts = [] }) {
-  const { cache } = useImageCache();
-  const { tokens } = GetThemeColors();
-  return (
-    <View style={styles.avatars}>
-      {contacts.slice(0, 3).map(({ contact }, index) => (
-        <View
-          key={contact?.uuid || index}
-          style={[
-            styles.avatarRing,
-            { backgroundColor: tokens.surface },
-            index > 0 && styles.avatarOverlap,
-          ]}
-        >
-          <ContactAvatar
-            name={contact?.name || contact?.uniqueName}
-            seed={contact?.uuid}
-            address={contact?.receiveAddress}
-            updated={cache[contact?.uuid]?.updated}
-            uri={cache[contact?.uuid]?.localUri}
-            size={22}
-            fontSize={10}
-          />
-        </View>
-      ))}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   replacementContainer: {
     flex: 1,
@@ -1163,10 +1100,14 @@ const styles = StyleSheet.create({
   toLine: { marginTop: 10, alignItems: 'center' },
   line: {
     maxWidth: 300,
+    minHeight: 54,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: 10,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 999,
   },
   lineText: { ...TYPE.body, textAlign: 'center' },
   lineNames: { flexShrink: 1 },
@@ -1184,12 +1125,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 12,
     paddingVertical: 8,
+    marginHorizontal: 12,
   },
   rowValue: { flexShrink: 1, textAlign: 'right' },
   divider: { height: StyleSheet.hairlineWidth },
-  avatars: { flexDirection: 'row', alignItems: 'center' },
-  avatarRing: { borderRadius: 13, padding: 1 },
-  avatarOverlap: { marginLeft: -8 },
   swapContainer: { flexGrow: 1, paddingTop: 132, paddingBottom: FADE },
   body: { flex: 1 },
   balanceScrollContainer: {

@@ -116,11 +116,15 @@ function DetailRow({
   icon,
   onIconPress,
   lines = 1,
+  useList = false,
 }) {
   const { tokens } = useGlobalThemeContext();
   const Container = onPress ? TouchableOpacity : View;
   return (
-    <Container onPress={onPress} style={styles.row}>
+    <Container
+      onPress={onPress}
+      style={[styles.row, { marginLeft: useList ? 8 : 0 }]}
+    >
       <ThemeText
         CustomNumberOfLines={1}
         content={label}
@@ -625,6 +629,7 @@ export default function ExpandedTx({
                   mono={true}
                   icon={transferId ? 'Copy' : null}
                   onIconPress={() => copyToClipboard(transferId, showToast)}
+                  useList
                 />
               );
             })}

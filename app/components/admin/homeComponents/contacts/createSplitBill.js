@@ -325,9 +325,13 @@ export default function CreateSplitBill(props) {
 
         keyboardNavigate(() =>
           navigate.navigate('ConfirmTxPage', {
-            bulkResults: result,
             isSplitPayment: true,
-            isRequset: true,
+            isRequest: true,
+            splitRecipients: recipients,
+            displayAmount: isUSD ? (totalNative / 100).toFixed(2) : totalNative,
+            paymentDisplay: isUSD
+              ? { denomination: 'fiat', forceCurrency: 'USD' }
+              : { denomination: 'sats' },
           }),
         );
       } catch (err) {
@@ -387,6 +391,8 @@ export default function CreateSplitBill(props) {
     canConfirm,
     balanceErrorMessage,
     perPersonNative,
+    isUSD,
+    totalNative,
   ]);
 
   const formatNative = useCallback(
