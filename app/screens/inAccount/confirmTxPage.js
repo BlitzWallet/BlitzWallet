@@ -1,5 +1,6 @@
 import { StyleSheet, View, TouchableOpacity, Platform } from 'react-native';
 import Animated, {
+  Easing,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -8,7 +9,7 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets';
 import { AMOUNT_HERO_SIZE, FONT, TYPE } from '../../constants';
 import { CommonActions, useNavigation } from '@react-navigation/native';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { GlobalThemeView, ThemeText } from '../../functions/CustomElements';
 import CustomButton from '../../functions/CustomElements/button';
 import FormattedSatText from '../../functions/CustomElements/satTextDisplay';
@@ -44,40 +45,53 @@ import useHeroTop from './confirmTx/useHeroTop';
 import AmountDust from './confirmTx/AmountDust';
 import { takeDustHandoff } from './confirmTx/dustModel';
 
-// Gap from the status row to the amount, and from the amount to the pill.
-const STATUS_GAP = 8;
-const PILL_TOP = 6;
+// Status disc size. Every state stacks the same column: mark, status line,
+// amount, recipient, paragraph.
+const MARK = 52;
+// Condense: the dust gathers where the review's amount sat (TopBar slot +
+// heroTop) and drifts down with the column to the amount's spot here, in
+// step with the gather (~0.97 s), so the amount settles into place.
+const SETTLE_MS = 800;
+const SETTLE_EASING = Easing.inOut(Easing.cubic);
+// The mark pops in (scale from 0.6, slight overshoot) once the grains land.
+const POP = Easing.out(Easing.back(2));
 
-// One revealed block: [delay ms, duration ms, translateY from]. Reveal timings
-// by case, measured from mount. 'condense' = the sent amount re-forms from dust
-// (the dust draws it while condensing; the text takes over when the dust is
-// done, see dustDone); 'fade' = a hand-off with no matching amount
-// (S9, split, token results): dust fades out over 300 ms and the page follows;
-// 'plain' = no hand-off or reduced motion: everything fades in together.
+// One revealed block: [delay ms, duration ms, translateY from, scale from].
+// Reveal timings by case, measured from mount. 'condense' = the sent amount
+// re-forms from dust (the dust draws it while condensing; the text takes over
+// when the dust is done, see dustDone) and the rest follows from dustDone, so
+// a UI stall that slows the gather can't put the check ahead of the amount;
+// 'fade' = a hand-off with no matching amount (S9, split, token results): dust
+// fades out over 300 ms and the page follows; 'plain' = no hand-off or reduced
+// motion: everything fades in together.
 const PLAIN = [0, fadeMs, 0];
 const REVEAL = {
   condense: {
     amount: [0, 0, 0],
-    status: [820, 260, 4],
-    pill: [920, 300, 6],
-    paragraph: [1020, 260, 0],
-    footer: [1020, 260, 0],
+    mark: [0, 420, 0, 0.6],
+    status: [80, 260, 4],
+    pill: [160, 300, 6],
+    paragraph: [240, 260, 0],
+    footer: [240, 260, 0],
   },
   fade: {
     amount: [200, 200, 0],
+    mark: [200, 420, 0, 0.6],
     status: [300, 260, 4],
     pill: [400, 300, 6],
     paragraph: [500, 260, 0],
     footer: [500, 260, 0],
   },
-  // S9 has no amount: heading at 200 ms, then paragraph and footer.
+  // S9 has no amount: mark and heading from 150 ms, then paragraph and footer.
   unknown: {
-    status: [200, 260, 4],
-    paragraph: [300, 260, 0],
-    footer: [400, 260, 0],
+    mark: [150, 420, 0, 0.6],
+    status: [250, 260, 4],
+    paragraph: [350, 260, 0],
+    footer: [450, 260, 0],
   },
   plain: {
     amount: PLAIN,
+    mark: PLAIN,
     status: PLAIN,
     pill: PLAIN,
     paragraph: PLAIN,
@@ -85,15 +99,23 @@ const REVEAL = {
   },
 };
 
-function Reveal({ children, style, at = PLAIN }) {
-  const [delay, duration, dy] = at;
+// `wait`: hold the reveal until it turns false; `at` counts from then.
+function Reveal({ children, style, at = PLAIN, wait = false }) {
+  const [delay, duration, dy, scale] = at;
   const opacity = useSharedValue(0);
   useEffect(() => {
-    opacity.value = withDelay(delay, withTiming(1, { duration }));
-  }, []);
+    if (wait) return;
+    opacity.value = withDelay(
+      delay,
+      withTiming(1, scale ? { duration, easing: POP } : { duration }),
+    );
+  }, [wait]);
   const animatedStyle = useAnimatedStyle(() => ({
-    opacity: opacity.value,
-    transform: [{ translateY: (1 - opacity.value) * dy }],
+    opacity: Math.min(1, opacity.value),
+    transform: [
+      { translateY: (1 - opacity.value) * dy },
+      { scale: scale ? scale + (1 - scale) * opacity.value : 1 },
+    ],
   }));
   return (
     <Animated.View style={[style, animatedStyle]}>{children}</Animated.View>
@@ -158,6 +180,13 @@ export default function ConfirmTxPage(props) {
   // Condense: the amount text stays hidden until the dust has re-formed it.
   const [dustDone, setDustDone] = useState(false);
   const [isAddingContact, setIsAddingContact] = useState(false);
+  // Condense: the dust slot follows the amount from the review's spot
+  // (heroTop) to its spot in this page's column (see SETTLE_MS).
+  const settle = useSharedValue(0);
+  const settleStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: settle.value }],
+  }));
+  const amountLayout = useRef({});
   // Set by a send whose outcome could not be confirmed. Non-final: the payment
   // may still have gone through, so there is no resend until it is checked.
   const isUnknownOutcome = props.route.params?.paymentStatus === 'unknown';
@@ -312,44 +341,68 @@ export default function ConfirmTxPage(props) {
     : isPending
     ? t('screens.inAccount.confirmTxPage.sendingInProgress')
     : successActionDescription || '';
-  const scrollContentStyle = [styles.contentContainer, { paddingTop: heroTop }];
-  // Same slot height as the review's TopBar, so the amount tops match.
+  // Same slot height as the review's TopBar, so the dust starts exactly over
+  // the review's cloud.
   const topBarSpacer = <TopBar showBack={false} title="" />;
-  // The dust sits over the amount's spot (TopBar slot + heroTop, as in the
-  // scroll content) but outside the scroll view, which would clip the cloud to
-  // its own bounds; the review's cloud reaches the screen edges. Before the
-  // scroll view, so the page's text draws over it as on the review.
+  // The dust sits over the review amount's spot (TopBar slot + heroTop) but
+  // outside the scroll view, which would clip the cloud to its own bounds; the
+  // review's cloud reaches the screen edges. Before the scroll view, so the
+  // page's text draws over it as on the review.
   const dustSlot = layer => (
     <View pointerEvents="none" style={styles.dustSlot}>
-      <View style={[styles.dustBox, { top: heroTop, height: dust.box.height }]}>
+      <Animated.View
+        style={[
+          styles.dustBox,
+          { top: heroTop, height: dust.box.height },
+          settleStyle,
+        ]}
+      >
         {layer}
-      </View>
+      </Animated.View>
     </View>
+  );
+  // Every state: the column sits a little above the middle of the space
+  // between the top bar and the buttons, and scrolls if it doesn't fit.
+  const page = ({ dustLayer, column, footer }) => (
+    <GlobalThemeView useStandardWidth={true} styles={styles.globalConatianer}>
+      {topBarSpacer}
+      {dustLayer && dustSlot(dustLayer)}
+      <CustomScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.contentContainer}
+      >
+        <View style={styles.spaceAbove} />
+        {column}
+        <View style={styles.spaceBelow} />
+      </CustomScrollView>
+      <BottomActions style={styles.actions}>{footer}</BottomActions>
+    </GlobalThemeView>
+  );
+  const heading = (kind, text, at) => (
+    <>
+      <Reveal at={at.mark}>
+        <StatusMark kind={kind} size={MARK} />
+      </Reveal>
+      <Reveal style={styles.headingWrap} at={at.status}>
+        <ThemeText variant="title" styles={styles.title} content={text} />
+      </Reveal>
+    </>
   );
 
   if (isUnknownOutcome) {
     const at = reduced || !dust ? REVEAL.plain : REVEAL.unknown;
-    return (
-      <GlobalThemeView useStandardWidth={true} styles={styles.globalConatianer}>
-        {topBarSpacer}
-        {/* No amount here: dust over where the review amount sat. */}
-        {!!dust &&
-          !reduced &&
-          dustSlot(
-            <DustLayer text={dust.text} box={dust.box} color={tokens.ink} />,
+    return page({
+      // No amount here: dust over where the review amount sat.
+      dustLayer: !!dust && !reduced && (
+        <DustLayer text={dust.text} box={dust.box} color={tokens.ink} />
+      ),
+      column: (
+        <View style={styles.column}>
+          {heading(
+            'warn',
+            t('screens.inAccount.confirmTxPage.statusUnknown'),
+            at,
           )}
-        <CustomScrollView
-          style={styles.scroll}
-          contentContainerStyle={scrollContentStyle}
-        >
-          <Reveal style={styles.heading} at={at.status}>
-            <StatusMark kind="warn" />
-            <ThemeText
-              variant="title"
-              styles={styles.title}
-              content={t('screens.inAccount.confirmTxPage.statusUnknown')}
-            />
-          </Reveal>
           <Reveal style={styles.paragraphWrap} at={at.paragraph}>
             <ThemeText
               styles={[styles.paragraph, { color: tokens.muted }]}
@@ -358,82 +411,71 @@ export default function ConfirmTxPage(props) {
               )}
             />
           </Reveal>
-        </CustomScrollView>
-        <BottomActions style={styles.actions}>
-          <Reveal
-            style={[styles.footer, { width: contentWidth }]}
-            at={at.footer}
-          >
-            <CustomButton
-              size="regular"
-              actionFunction={() => {
+        </View>
+      ),
+      footer: (
+        <Reveal style={[styles.footer, { width: contentWidth }]} at={at.footer}>
+          <CustomButton
+            size="regular"
+            actionFunction={() => {
+              requestAnimationFrame(() => {
                 requestAnimationFrame(() => {
-                  requestAnimationFrame(() => {
-                    navigate.popToTop();
-                  });
+                  navigate.popToTop();
                 });
-              }}
-              textContent={buttonText}
-            />
-            <TextButton
-              onPress={() =>
-                navigate.push('CustomHalfModal', {
-                  wantedContent: 'contactUs',
-                  emailSubject: t(
-                    'screens.inAccount.confirmTxPage.failedPaymentSupportSubject',
-                  ),
-                  emailBody: [errorMessage, props.route.params?.intentId]
-                    .filter(Boolean)
-                    .join('\n'),
-                  copyBody: true,
-                })
-              }
-              text={t('screens.inAccount.confirmTxPage.sendReport')}
-              align="center"
-            />
-          </Reveal>
-        </BottomActions>
-      </GlobalThemeView>
-    );
+              });
+            }}
+            textContent={buttonText}
+          />
+          <TextButton
+            onPress={() =>
+              navigate.push('CustomHalfModal', {
+                wantedContent: 'contactUs',
+                emailSubject: t(
+                  'screens.inAccount.confirmTxPage.failedPaymentSupportSubject',
+                ),
+                emailBody: [errorMessage, props.route.params?.intentId]
+                  .filter(Boolean)
+                  .join('\n'),
+                copyBody: true,
+              })
+            }
+            text={t('screens.inAccount.confirmTxPage.sendReport')}
+            align="center"
+          />
+        </Reveal>
+      ),
+    });
   }
 
   if (props.route.params?.isSplitPayment && props.route.params?.isRequset) {
-    return (
-      <GlobalThemeView useStandardWidth={true} styles={styles.globalConatianer}>
-        {topBarSpacer}
-        <CustomScrollView
-          style={styles.scroll}
-          contentContainerStyle={scrollContentStyle}
-        >
-          <Reveal style={styles.heading}>
-            <StatusMark kind={statusKind} />
-            <ThemeText
-              variant="title"
-              styles={styles.title}
-              content={t('screens.inAccount.confirmTxPage.bulkSuccess')}
-            />
-          </Reveal>
-        </CustomScrollView>
-        <BottomActions style={styles.actions}>
-          <Reveal style={[styles.footer, { width: contentWidth }]}>
-            <CustomButton
-              size="regular"
-              actionFunction={() => {
+    return page({
+      column: (
+        <View style={styles.column}>
+          {heading(
+            statusKind,
+            t('screens.inAccount.confirmTxPage.bulkSuccess'),
+            REVEAL.plain,
+          )}
+        </View>
+      ),
+      footer: (
+        <Reveal style={[styles.footer, { width: contentWidth }]}>
+          <CustomButton
+            size="regular"
+            actionFunction={() => {
+              requestAnimationFrame(() => {
                 requestAnimationFrame(() => {
-                  requestAnimationFrame(() => {
-                    navigate.popToTop();
-                  });
+                  navigate.popToTop();
                 });
-              }}
-              textContent={t('constants.continue')}
-            />
-          </Reveal>
-        </BottomActions>
-      </GlobalThemeView>
-    );
+              });
+            }}
+            textContent={t('constants.continue')}
+          />
+        </Reveal>
+      ),
+    });
   }
 
-  const showHero = (didSucceed || amount > 0) && !isLNURLAuth;
   // The exact string AmountHero shows; the dust only re-forms an identical one.
   const heroText =
     displayAmount && paymentDisplay
@@ -446,6 +488,10 @@ export default function ConfirmTxPage(props) {
           displayTokenTicker,
         })
       : null;
+  // A failed send keeps the amount it tried to send (muted) when the send
+  // screen passed it, so the dust re-forms it and the page says what failed.
+  const showHero =
+    (didSucceed || amount > 0 || heroText != null) && !isLNURLAuth;
   const showDust = !!dust && !reduced && showHero;
   const condense = showDust && dust.text === heroText;
   const at = !showDust
@@ -454,98 +500,104 @@ export default function ConfirmTxPage(props) {
     ? REVEAL.condense
     : REVEAL.fade;
   const amountHidden = condense && !dustDone;
-  const statusRow = (
-    <>
-      <StatusMark kind={statusKind} />
-      <ThemeText styles={styles.statusText} content={statusText} />
-    </>
-  );
+  // Amount's top in the scroll content = the dust slot's target top. Both
+  // parts are known after the first layout pass; the drift starts then.
+  const trackAmount = part => e => {
+    const l = amountLayout.current;
+    l[part] = e.nativeEvent.layout.y;
+    if (!condense || l.started || l.column == null || l.amount == null) return;
+    l.started = true;
+    settle.value = withTiming(l.column + l.amount - heroTop, {
+      duration: SETTLE_MS,
+      easing: SETTLE_EASING,
+    });
+  };
 
-  return (
-    <GlobalThemeView useStandardWidth={true} styles={styles.globalConatianer}>
-      {topBarSpacer}
-      {showDust &&
-        !(condense && dustDone) &&
-        dustSlot(
-          <DustLayer
-            condense={condense}
-            text={dust.text}
-            box={dust.box}
-            color={didSucceed ? tokens.ink : tokens.muted}
-            onDone={() => setDustDone(true)}
-          />,
-        )}
-      <CustomScrollView
-        style={styles.scroll}
-        contentContainerStyle={scrollContentStyle}
-      >
-        {showHero ? (
-          <View style={styles.hero}>
-            <Reveal style={styles.statusRow} at={at.status}>
-              {statusRow}
-            </Reveal>
-            <View style={styles.amountBox}>
-              <Reveal at={at.amount}>
-                <View style={amountHidden && styles.hiddenAmount}>
-                  {heroText != null ? (
-                    <AmountHero
-                      amount={heroText}
-                      formatAmount={false}
-                      amountSize={AMOUNT_HERO_SIZE.primary}
-                      mutedValue={!didSucceed}
-                    />
-                  ) : (
-                    <FormattedSatText
-                      styles={[
-                        styles.amountText,
-                        !didSucceed && { color: tokens.muted },
-                      ]}
-                      neverHideBalance={true}
-                      balance={isLRC20Payment ? formattedTokensBalance : amount}
-                      useCustomLabel={isLRC20Payment}
-                      customLabel={token?.tokenMetadata?.tokenTicker}
-                      useMillionDenomination={true}
-                      globalBalanceDenomination={
-                        paymentDisplay && !isLRC20Payment
-                          ? paymentDisplay.denomination
-                          : undefined
-                      }
-                      forceCurrency={
-                        paymentDisplay && !isLRC20Payment
-                          ? paymentDisplay.forceCurrency
-                          : null
-                      }
-                      forceFiatStats={
-                        paymentDisplay && !isLRC20Payment
-                          ? paymentDisplay.forceFiatStats
-                          : null
-                      }
-                    />
-                  )}
-                </View>
-              </Reveal>
-            </View>
-          </View>
-        ) : isLNURLAuth ? (
-          <Reveal style={styles.heading}>
-            <StatusMark kind={statusKind} />
-            <ThemeText
-              variant="title"
-              styles={styles.title}
-              content={t('screens.inAccount.confirmTxPage.walletConnected')}
-            />
-          </Reveal>
+  return page({
+    dustLayer: showDust && !(condense && dustDone) && (
+      <DustLayer
+        condense={condense}
+        text={dust.text}
+        box={dust.box}
+        color={didSucceed ? tokens.ink : tokens.muted}
+        onDone={() => setDustDone(true)}
+      />
+    ),
+    column: (
+      <View style={styles.column} onLayout={trackAmount('column')}>
+        {isLNURLAuth ? (
+          heading(
+            statusKind,
+            t('screens.inAccount.confirmTxPage.walletConnected'),
+            at,
+          )
         ) : (
-          <Reveal style={styles.statusRowInline} at={at.status}>
-            {statusRow}
-          </Reveal>
+          <>
+            <Reveal at={at.mark} wait={amountHidden}>
+              <StatusMark kind={statusKind} size={MARK} />
+            </Reveal>
+            <Reveal
+              style={styles.statusWrap}
+              at={at.status}
+              wait={amountHidden}
+            >
+              <ThemeText styles={styles.statusText} content={statusText} />
+            </Reveal>
+          </>
+        )}
+
+        {showHero && (
+          <View style={styles.amountBox} onLayout={trackAmount('amount')}>
+            <Reveal at={at.amount}>
+              <View style={amountHidden && styles.hiddenAmount}>
+                {heroText != null ? (
+                  <AmountHero
+                    amount={heroText}
+                    formatAmount={false}
+                    amountSize={AMOUNT_HERO_SIZE.primary}
+                    mutedValue={!didSucceed}
+                  />
+                ) : (
+                  <FormattedSatText
+                    styles={[
+                      styles.amountText,
+                      !didSucceed && { color: tokens.muted },
+                    ]}
+                    neverHideBalance={true}
+                    balance={isLRC20Payment ? formattedTokensBalance : amount}
+                    useCustomLabel={isLRC20Payment}
+                    customLabel={token?.tokenMetadata?.tokenTicker}
+                    useMillionDenomination={true}
+                    globalBalanceDenomination={
+                      paymentDisplay && !isLRC20Payment
+                        ? paymentDisplay.denomination
+                        : undefined
+                    }
+                    forceCurrency={
+                      paymentDisplay && !isLRC20Payment
+                        ? paymentDisplay.forceCurrency
+                        : null
+                    }
+                    forceFiatStats={
+                      paymentDisplay && !isLRC20Payment
+                        ? paymentDisplay.forceFiatStats
+                        : null
+                    }
+                  />
+                )}
+              </View>
+            </Reveal>
+          </View>
         )}
 
         {showRecipientCard && (
-          <Reveal style={styles.pillWrap} at={at.pill}>
+          <Reveal style={styles.recipientWrap} at={at.pill} wait={amountHidden}>
             <TouchableOpacity
               activeOpacity={recipientResolved.fullAddress ? 0.6 : 1}
               disabled={!recipientResolved.fullAddress}
+              accessibilityRole={
+                recipientResolved.fullAddress ? 'button' : undefined
+              }
               onPress={() =>
                 navigate.navigate('CustomHalfModal', {
                   wantedContent: 'sendAddress',
@@ -556,14 +608,11 @@ export default function ConfirmTxPage(props) {
                   sliderHight: 0.6,
                 })
               }
-              style={[
-                styles.recipientCard,
-                { backgroundColor: tokens.surface },
-              ]}
+              style={styles.recipient}
             >
               <RecipientAvatar
                 resolved={recipientResolved}
-                size={30}
+                size={32}
                 backgroundColor={tokens.disc}
               />
               <ThemeText
@@ -576,157 +625,163 @@ export default function ConfirmTxPage(props) {
         )}
 
         {!!paragraph && (
-          <Reveal style={styles.paragraphWrap} at={at.paragraph}>
+          <Reveal
+            style={styles.paragraphWrap}
+            at={at.paragraph}
+            wait={amountHidden}
+          >
             <ThemeText
               styles={[styles.paragraph, { color: tokens.muted }]}
               content={paragraph}
             />
           </Reveal>
         )}
-      </CustomScrollView>
-      <BottomActions style={styles.actions}>
-        <Reveal style={[styles.footer, { width: contentWidth }]} at={at.footer}>
-          <CustomButton
-            size="regular"
-            tone={didSucceed ? undefined : 'secondary'}
-            actionFunction={() => {
-              // This will go to whatever the base homsecreen is set to
+      </View>
+    ),
+    footer: (
+      <Reveal
+        style={[styles.footer, { width: contentWidth }]}
+        at={at.footer}
+        wait={amountHidden}
+      >
+        <CustomButton
+          size="regular"
+          tone={didSucceed ? undefined : 'secondary'}
+          actionFunction={() => {
+            // This will go to whatever the base homsecreen is set to
+            requestAnimationFrame(() => {
               requestAnimationFrame(() => {
-                requestAnimationFrame(() => {
-                  navigate.popToTop();
-                });
+                navigate.popToTop();
               });
-            }}
-            textContent={buttonText}
+            });
+          }}
+          textContent={buttonText}
+        />
+
+        {!didSucceed && !isLNURLAuth && (
+          <TextButton
+            onPress={() =>
+              navigate.push('CustomHalfModal', {
+                wantedContent: 'contactUs',
+                emailSubject: t(
+                  'screens.inAccount.confirmTxPage.failedPaymentSupportSubject',
+                ),
+                emailBody: String(errorMessage),
+                copyBody: true,
+              })
+            }
+            text={t('screens.inAccount.confirmTxPage.sendReport')}
+            align="center"
           />
+        )}
 
-          {!didSucceed && !isLNURLAuth && (
-            <TextButton
-              onPress={() =>
-                navigate.push('CustomHalfModal', {
-                  wantedContent: 'contactUs',
-                  emailSubject: t(
-                    'screens.inAccount.confirmTxPage.failedPaymentSupportSubject',
-                  ),
-                  emailBody: String(errorMessage),
-                  copyBody: true,
-                })
-              }
-              text={t('screens.inAccount.confirmTxPage.sendReport')}
-              align="center"
-            />
-          )}
+        {didSucceed && successActionUrl && (
+          <CustomButton
+            textStyles={[styles.linkText, { color: tokens.link }]}
+            buttonStyles={{
+              width: '100%',
+              paddingHorizontal: 15,
+              backgroundColor: 'unset',
+            }}
+            actionFunction={async () => {
+              openWebBrowser({ navigate, link: successActionUrl });
+            }}
+            textContent={t('screens.inAccount.confirmTxPage.lud9SuccessAction')}
+          />
+        )}
 
-          {didSucceed && successActionUrl && (
-            <CustomButton
-              textStyles={[styles.linkText, { color: tokens.link }]}
-              buttonStyles={{
-                width: '100%',
-                paddingHorizontal: 15,
-                backgroundColor: 'unset',
-              }}
-              actionFunction={async () => {
-                openWebBrowser({ navigate, link: successActionUrl });
-              }}
-              textContent={t(
-                'screens.inAccount.confirmTxPage.lud9SuccessAction',
-              )}
-            />
-          )}
-
-          {showAddContact && (
-            <CustomButton
-              textStyles={[styles.linkText, { color: tokens.link }]}
-              buttonStyles={{
-                width: '100%',
-                paddingHorizontal: 15,
-                backgroundColor: 'unset',
-              }}
-              loadingColor={tokens.link}
-              useLoading={isAddingContact}
-              disabled={isAddingContact}
-              actionFunction={async () => {
-                if (isAddingContact) return;
-                if (isBlitzAddress) {
-                  setIsAddingContact(true);
-                  try {
-                    const username = lnurlAddress.split('@')[0];
-                    const results = await getSingleContact(username);
-                    if (!results.length) {
-                      setIsAddingContact(false);
-                      return;
-                    }
-                    const user = results[0];
-                    await getCachedProfileImage(user.contacts.myProfile.uuid);
-                    const newContact = {
-                      name: user.contacts.myProfile.name || '',
-                      bio: user.contacts.myProfile.bio || '',
-                      uniqueName: user.contacts.myProfile.uniqueName || '',
-                      uuid: user.contacts.myProfile.uuid,
-                      isFavorite: false,
-                      transactions: [],
-                      unlookedTransactions: 0,
-                      isAdded: true,
-                    };
-                    navigate.replace('ExpandedAddContactsPage', { newContact });
-                  } catch (err) {
+        {showAddContact && (
+          <CustomButton
+            textStyles={[styles.linkText, { color: tokens.link }]}
+            buttonStyles={{
+              width: '100%',
+              paddingHorizontal: 15,
+              backgroundColor: 'unset',
+            }}
+            loadingColor={tokens.link}
+            useLoading={isAddingContact}
+            disabled={isAddingContact}
+            actionFunction={async () => {
+              if (isAddingContact) return;
+              if (isBlitzAddress) {
+                setIsAddingContact(true);
+                try {
+                  const username = lnurlAddress.split('@')[0];
+                  const results = await getSingleContact(username);
+                  if (!results.length) {
                     setIsAddingContact(false);
-                    if (err.code === 'DUPLICATE_USERNAME')
-                      navigate.navigate('ErrorScreen', {
-                        errorMessage: t('errormessages.duplicateUsernameError'),
-                      });
+                    return;
                   }
-                } else {
-                  const uuid = customUUID();
-                  if (!uuid) return;
+                  const user = results[0];
+                  await getCachedProfileImage(user.contacts.myProfile.uuid);
                   const newContact = {
-                    name: lnurlAddress.split('@')[0],
-                    bio: '',
-                    uniqueName: '',
+                    name: user.contacts.myProfile.name || '',
+                    bio: user.contacts.myProfile.bio || '',
+                    uniqueName: user.contacts.myProfile.uniqueName || '',
+                    uuid: user.contacts.myProfile.uuid,
                     isFavorite: false,
                     transactions: [],
                     unlookedTransactions: 0,
-                    receiveAddress: lnurlAddress,
                     isAdded: true,
-                    isLNURL: true,
-                    profileImage: '',
-                    uuid,
                   };
                   navigate.replace('ExpandedAddContactsPage', { newContact });
+                } catch (err) {
+                  setIsAddingContact(false);
+                  if (err.code === 'DUPLICATE_USERNAME')
+                    navigate.navigate('ErrorScreen', {
+                      errorMessage: t('errormessages.duplicateUsernameError'),
+                    });
                 }
-              }}
-              textContent={t('contacts.contactsPage.addContactButton')}
-            />
-          )}
-
-          {showAddBlitzContact && (
-            <CustomButton
-              textStyles={[styles.linkText, { color: tokens.link }]}
-              buttonStyles={{
-                width: '100%',
-                paddingHorizontal: 15,
-                backgroundColor: 'unset',
-              }}
-              actionFunction={() => {
+              } else {
+                const uuid = customUUID();
+                if (!uuid) return;
                 const newContact = {
-                  name: blitzContactInfo.name || '',
-                  bio: blitzContactInfo.bio || '',
-                  uniqueName: blitzContactInfo.uniqueName || '',
-                  uuid: blitzContactInfo.uuid,
+                  name: lnurlAddress.split('@')[0],
+                  bio: '',
+                  uniqueName: '',
                   isFavorite: false,
                   transactions: [],
                   unlookedTransactions: 0,
+                  receiveAddress: lnurlAddress,
                   isAdded: true,
+                  isLNURL: true,
+                  profileImage: '',
+                  uuid,
                 };
                 navigate.replace('ExpandedAddContactsPage', { newContact });
-              }}
-              textContent={t('contacts.contactsPage.addContactButton')}
-            />
-          )}
-        </Reveal>
-      </BottomActions>
-    </GlobalThemeView>
-  );
+              }
+            }}
+            textContent={t('contacts.contactsPage.addContactButton')}
+          />
+        )}
+
+        {showAddBlitzContact && (
+          <CustomButton
+            textStyles={[styles.linkText, { color: tokens.link }]}
+            buttonStyles={{
+              width: '100%',
+              paddingHorizontal: 15,
+              backgroundColor: 'unset',
+            }}
+            actionFunction={() => {
+              const newContact = {
+                name: blitzContactInfo.name || '',
+                bio: blitzContactInfo.bio || '',
+                uniqueName: blitzContactInfo.uniqueName || '',
+                uuid: blitzContactInfo.uuid,
+                isFavorite: false,
+                transactions: [],
+                unlookedTransactions: 0,
+                isAdded: true,
+              };
+              navigate.replace('ExpandedAddContactsPage', { newContact });
+            }}
+            textContent={t('contacts.contactsPage.addContactButton')}
+          />
+        )}
+      </Reveal>
+    ),
+  });
 }
 
 const styles = StyleSheet.create({
@@ -738,50 +793,48 @@ const styles = StyleSheet.create({
   contentContainer: {
     flexGrow: 1,
     alignItems: 'center',
-    justifyContent: 'flex-start',
     width: '100%',
     paddingBottom: FADE,
   },
-  // Relative: the status row hangs STATUS_GAP above the amount.
+  // 2 : 3 puts the column a little above the middle of the free space.
+  spaceAbove: { flexGrow: 2, minHeight: 16 },
+  spaceBelow: { flexGrow: 3 },
   // Stretch: the amount fits the same width as on the review.
-  hero: { alignItems: 'center', position: 'relative', alignSelf: 'stretch' },
+  column: { alignItems: 'center', alignSelf: 'stretch' },
   amountBox: { alignItems: 'center', alignSelf: 'stretch' },
   dustLayer: { alignItems: 'center' },
   hiddenAmount: { opacity: 0 },
   dustSlot: { alignSelf: 'stretch', height: 0 },
   dustBox: { position: 'absolute', left: 0, right: 0 },
-  statusRow: {
-    position: 'absolute',
-    bottom: '100%',
-    marginBottom: STATUS_GAP,
-    left: 0,
-    right: 0,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    columnGap: 8,
-  },
-  statusRowInline: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    columnGap: 8,
-  },
+  statusWrap: { marginTop: 20, alignSelf: 'stretch' },
   statusText: {
-    ...TYPE.body,
+    ...TYPE.rowTitle,
     fontFamily: FONT.Title_Regular,
     includeFontPadding: false,
-    flexShrink: 1,
     textAlign: 'center',
   },
-  heading: { alignItems: 'center', rowGap: 12 },
+  headingWrap: { marginTop: 20, alignSelf: 'stretch' },
+  title: { textAlign: 'center' },
   amountText: {
     fontFamily: FONT.Title_Medium,
     fontSize: AMOUNT_HERO_SIZE.primary,
     letterSpacing: -(AMOUNT_HERO_SIZE.primary * 0.035),
     includeFontPadding: false,
   },
-  title: { textAlign: 'center' },
+  recipientWrap: { alignSelf: 'center', maxWidth: 300, marginTop: 12 },
+  recipient: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    maxWidth: '100%',
+    minHeight: 44,
+    columnGap: 10,
+  },
+  recipientName: {
+    ...TYPE.rowTitle,
+    flexShrink: 1,
+    fontFamily: FONT.Title_Regular,
+    includeFontPadding: false,
+  },
   paragraphWrap: { alignItems: 'center', marginTop: 20 },
   paragraph: {
     ...TYPE.body,
@@ -790,29 +843,10 @@ const styles = StyleSheet.create({
     maxWidth: 300,
     textAlign: 'center',
   },
-  pillWrap: { alignSelf: 'center', maxWidth: '100%', marginTop: PILL_TOP },
   actions: { alignItems: 'center' },
   footer: { paddingTop: 8, rowGap: 4 },
   linkText: {
     fontFamily: FONT.Title_Regular,
-    fontSize: 15,
-  },
-  recipientCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'center',
-    maxWidth: '100%',
-    minHeight: 54,
-    paddingVertical: 12,
-    paddingLeft: 12,
-    paddingRight: 20,
-    borderRadius: 999,
-    columnGap: 10,
-  },
-  recipientName: {
-    flexShrink: 1,
-    fontFamily: FONT.Title_Regular,
-    includeFontPadding: false,
     fontSize: 15,
   },
 });
