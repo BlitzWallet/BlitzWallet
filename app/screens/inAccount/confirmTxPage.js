@@ -39,6 +39,7 @@ import TextButton from '../../functions/CustomElements/redesign/TextButton';
 import BottomActions from '../../functions/CustomElements/redesign/BottomActions';
 import { FADE } from '../../functions/CustomElements/redesign/BottomFade';
 import TopBar from '../../functions/CustomElements/redesign/TopBar';
+import ResultAnimation from '../../functions/CustomElements/redesign/ResultAnimation';
 import { fadeMs, useReducedMotion } from '../../constants/motion';
 import StatusMark from './confirmTx/StatusMark';
 import useHeroTop from './confirmTx/useHeroTop';
@@ -378,11 +379,19 @@ export default function ConfirmTxPage(props) {
       <BottomActions style={styles.actions}>{footer}</BottomActions>
     </GlobalThemeView>
   );
+  const renderStatusVisual = (kind, hidden = false) => {
+    if (kind === 'success' || kind === 'error') {
+      if (hidden) {
+        return <View style={styles.resultAnimationPlaceholder} />;
+      }
+      return <ResultAnimation type={kind} />;
+    }
+    return <StatusMark kind={kind} size={MARK} />;
+  };
+
   const heading = (kind, text, at) => (
     <>
-      <Reveal at={at.mark}>
-        <StatusMark kind={kind} size={MARK} />
-      </Reveal>
+      <Reveal at={at.mark}>{renderStatusVisual(kind)}</Reveal>
       <Reveal style={styles.headingWrap} at={at.status}>
         <ThemeText variant="title" styles={styles.title} content={text} />
       </Reveal>
@@ -534,7 +543,7 @@ export default function ConfirmTxPage(props) {
         ) : (
           <>
             <Reveal at={at.mark} wait={amountHidden}>
-              <StatusMark kind={statusKind} size={MARK} />
+              {renderStatusVisual(statusKind, amountHidden)}
             </Reveal>
             <Reveal
               style={styles.statusWrap}
@@ -811,6 +820,7 @@ const styles = StyleSheet.create({
   // Stretch: the amount fits the same width as on the review.
   column: { alignItems: 'center', alignSelf: 'stretch' },
   amountBox: { alignItems: 'center', alignSelf: 'stretch' },
+  resultAnimationPlaceholder: { width: 125, height: 125 },
   dustLayer: { alignItems: 'center' },
   hiddenAmount: { opacity: 0 },
   // Full width: the hero text centres itself (AmountHero `fill`), as on the review.

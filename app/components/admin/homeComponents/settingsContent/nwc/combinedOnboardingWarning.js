@@ -15,6 +15,7 @@ import ListRow from '../../../../../functions/CustomElements/redesign/ListRow';
 import Disc from '../../../../../functions/CustomElements/redesign/Disc';
 import BottomActions from '../../../../../functions/CustomElements/redesign/BottomActions';
 import { FADE } from '../../../../../functions/CustomElements/redesign/BottomFade';
+import { FADE_TOP } from '../../../../../functions/CustomElements/redesign/TopFade';
 
 export default function CombinedOnboardingWarning() {
   const { toggleMasterInfoObject } = useGlobalContextProvider();
@@ -81,7 +82,7 @@ const styles = StyleSheet.create({
     flex: 1,
     ...CENTER,
   },
-  scrollContent: { paddingBottom: FADE },
+  scrollContent: { paddingBottom: FADE, paddingTop: FADE_TOP },
   button: {
     width: '100%',
     marginTop: CONTENT_KEYBOARD_OFFSET,
