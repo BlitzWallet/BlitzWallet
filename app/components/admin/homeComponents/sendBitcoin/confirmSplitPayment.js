@@ -1,10 +1,5 @@
 import { StyleSheet, View } from 'react-native';
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 import CustomScrollView from '../../../../functions/CustomElements/scrollView';
 import {
   AMOUNT_HERO_SIZE,
@@ -33,7 +28,6 @@ import { bulkSparkPayment } from '../../../../functions/spark/bulkPaymentFunctio
 import { useActiveCustodyAccount } from '../../../../../context-store/activeAccount';
 import { useTranslation } from 'react-i18next';
 import { HIDDEN_OPACITY } from '../../../../constants/theme';
-import { fadeMs, useReducedMotion } from '../../../../constants/motion';
 import { SliderProgressAnimation } from '../../../../functions/CustomElements/sendPaymentAnimation';
 import TopBar from '../../../../functions/CustomElements/redesign/TopBar';
 import AmountHero from '../../../../functions/CustomElements/redesign/AmountHero';
@@ -76,14 +70,9 @@ import FadedRows from '../../../../functions/CustomElements/redesign/FadedRows';
 import BottomActions from '../../../../functions/CustomElements/redesign/BottomActions';
 import { FADE } from '../../../../functions/CustomElements/redesign/BottomFade';
 import useHeroTop from '../../../../screens/inAccount/confirmTx/useHeroTop';
-import AmountDust, {
-  useSwipeDust,
-} from '../../../../screens/inAccount/confirmTx/AmountDust';
-import {
-  clearDustHandoff,
-  setDustHandoff,
-  waitForDustSpread,
-} from '../../../../screens/inAccount/confirmTx/dustModel';
+import AmountDust from '../../../../screens/inAccount/confirmTx/AmountDust';
+import useSendCommitMotion from '../../../../screens/inAccount/confirmTx/useSendCommitMotion';
+import { waitForDustSpread } from '../../../../screens/inAccount/confirmTx/dustModel';
 
 export default function ConfirmSplitPayment(props) {
   const navigate = useNavigation();
@@ -727,68 +716,25 @@ export default function ConfirmSplitPayment(props) {
     poolInfoRef,
   ]);
 
-  // Commit motion. showProgressAnimation false->true: rows fade down, the
-  // to-line becomes "Sending to", the amount scatters to dust (or dims when
-  // reduced motion). true->false (send failed, screen stays): all reverse and
-  // the dust condenses back.
-  const reduced = useReducedMotion();
-  const wasSending = useRef(false);
-  const amountTextRef = useRef('');
-  const [dustMode, setDustMode] = useState(null); // null | 'scatter' | 'condense'
-  const [amountBox, setAmountBox] = useState(null);
-  const rowsOut = useSharedValue(0); // 0 = review, 1 = sending
-  const toOut = useSharedValue(0);
-  const toIn = useSharedValue(0);
-  const heroOpacity = useSharedValue(1);
-  const swipeProgress = useSharedValue(0);
-  useSwipeDust(swipeProgress, setDustMode, !reduced);
-
-  useEffect(() => {
-    const was = wasSending.current;
-    wasSending.current = showProgressAnimation;
-    if (was === showProgressAnimation) return;
-    const slide = reduced ? fadeMs : 200;
-    const ease = { duration: slide, easing: Easing.out(Easing.cubic) };
-    if (showProgressAnimation) {
-      rowsOut.value = withTiming(1, ease);
-      toOut.value = withTiming(1, { duration: reduced ? fadeMs : 150 });
-      toIn.value = withTiming(1, { duration: slide });
-      if (reduced) {
-        heroOpacity.value = withTiming(0.4, { duration: fadeMs });
-      } else {
-        setDustMode('scatter');
-      }
-      setDustHandoff({
-        text: amountTextRef.current,
-        startedAt: Date.now(),
-        box: amountBox,
-      });
-    } else {
-      clearDustHandoff();
-      rowsOut.value = withTiming(0, ease);
-      toOut.value = withTiming(0, { duration: slide });
-      toIn.value = withTiming(0, { duration: reduced ? fadeMs : 150 });
-      if (dustMode === 'scatter') {
-        setDustMode('condense');
-      } else {
-        heroOpacity.value = withTiming(1, { duration: fadeMs });
-      }
-    }
-  }, [showProgressAnimation]);
-
-  const handleDustReady = useCallback(() => {
-    heroOpacity.value = 0;
-  }, []);
-  // The dust stays mounted (idle) and keeps drawing the amount.
-  const handleDustDone = useCallback(() => setDustMode(null), []);
-
-  const rowsStyle = useAnimatedStyle(() => ({
-    opacity: 1 - rowsOut.value,
-    transform: [{ translateY: reduced ? 0 : 8 * rowsOut.value }],
-  }));
-  const toLineStyle = useAnimatedStyle(() => ({ opacity: 1 - toOut.value }));
-  const sendingToStyle = useAnimatedStyle(() => ({ opacity: toIn.value }));
-  const heroStyle = useAnimatedStyle(() => ({ opacity: heroOpacity.value }));
+  // Commit motion: see useSendCommitMotion.
+  const displayDetails = {
+    masterInfoObject,
+    primaryDisplay,
+    secondaryDisplay,
+    conversionFiatStats,
+    fiatStats,
+  };
+  const amountText = formatAmountText(displayAmount, displayDetails);
+  const {
+    reduced,
+    swipeProgress,
+    onHeroLayout,
+    rowsStyle,
+    toLineStyle,
+    sendingToStyle,
+    heroStyle,
+    dustProps,
+  } = useSendCommitMotion(showProgressAnimation, amountText);
 
   // ── Early exit for error state ──────────────────────────────────────────────
 
@@ -805,15 +751,6 @@ export default function ConfirmSplitPayment(props) {
 
   // ── Render ──────────────────────────────────────────────────────────────────
 
-  const displayDetails = {
-    masterInfoObject,
-    primaryDisplay,
-    secondaryDisplay,
-    conversionFiatStats,
-    fiatStats,
-  };
-  const amountText = formatAmountText(displayAmount, displayDetails);
-  amountTextRef.current = amountText;
   const secondaryText = formatSecondaryText(totalSplitSats, displayDetails);
   const isConfirm = uiState === 'CONFIRM_PAYMENT';
   const Body = isConfirm ? View : CustomScrollView;
@@ -852,18 +789,7 @@ export default function ConfirmSplitPayment(props) {
           {uiState !== 'SWAP_RATES_CHANGED' && (
             <View
               style={styles.hero}
-              onLayout={
-                isConfirm
-                  ? e => {
-                      const { width, height } = e.nativeEvent.layout;
-                      setAmountBox(b =>
-                        b && b.width === width && b.height === height
-                          ? b
-                          : { width, height },
-                      );
-                    }
-                  : undefined
-              }
+              onLayout={isConfirm ? onHeroLayout : undefined}
             >
               {!isConfirm && (
                 <ThemeText
@@ -882,15 +808,7 @@ export default function ConfirmSplitPayment(props) {
                 />
               </Animated.View>
               {isConfirm && !reduced && (
-                <AmountDust
-                  mode={dustMode}
-                  progress={swipeProgress}
-                  text={amountText}
-                  box={amountBox}
-                  color={tokens.ink}
-                  onReady={handleDustReady}
-                  onDone={handleDustDone}
-                />
+                <AmountDust {...dustProps} color={tokens.ink} />
               )}
             </View>
           )}

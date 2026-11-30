@@ -1,10 +1,5 @@
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 import CustomScrollView from '../../../../functions/CustomElements/scrollView';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigation, useRoute } from '@react-navigation/native';
@@ -37,7 +32,6 @@ import {
   USDB_TOKEN_ID,
 } from '../../../../constants';
 import { HIDDEN_OPACITY } from '../../../../constants/theme';
-import { fadeMs, useReducedMotion } from '../../../../constants/motion';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import useDisplayUsdRate from '../../../../hooks/useDisplayUsdRate';
 import { useKeysContext } from '../../../../../context-store/keys';
@@ -84,13 +78,9 @@ import FadedRows from '../../../../functions/CustomElements/redesign/FadedRows';
 import BottomActions from '../../../../functions/CustomElements/redesign/BottomActions';
 import { FADE_TOP } from '../../../../functions/CustomElements/redesign/TopFade';
 import useHeroTop from '../../../../screens/inAccount/confirmTx/useHeroTop';
-import AmountDust, {
-  useSwipeDust,
-} from '../../../../screens/inAccount/confirmTx/AmountDust';
-import {
-  setDustHandoff,
-  waitForDustSpread,
-} from '../../../../screens/inAccount/confirmTx/dustModel';
+import AmountDust from '../../../../screens/inAccount/confirmTx/AmountDust';
+import useSendCommitMotion from '../../../../screens/inAccount/confirmTx/useSendCommitMotion';
+import { waitForDustSpread } from '../../../../screens/inAccount/confirmTx/dustModel';
 
 const QUOTE_TTL_MS = 115_000;
 
@@ -741,51 +731,18 @@ export default function StablecoinSendScreen() {
   const countdownDanger =
     countdown != null && countdown < 30000 && tokens.danger;
 
-  // Commit motion (keyed on `sending`). Errors navigate to ConfirmTxPage, and
-  // nothing sets `sending` back to false, so there is no restore path.
-  const reduced = useReducedMotion();
-  const wasSending = useRef(false);
-  const [dustMode, setDustMode] = useState(null);
-  const [amountBox, setAmountBox] = useState(null);
-  const rowsOut = useSharedValue(0);
-  const toOut = useSharedValue(0);
-  const toIn = useSharedValue(0);
-  const heroOpacity = useSharedValue(1);
-  const swipeProgress = useSharedValue(0);
-  useSwipeDust(swipeProgress, setDustMode, !reduced);
-
-  useEffect(() => {
-    const was = wasSending.current;
-    wasSending.current = sending;
-    if (was === sending || !sending) return;
-    const slide = reduced ? fadeMs : 200;
-    rowsOut.value = withTiming(1, {
-      duration: slide,
-      easing: Easing.out(Easing.cubic),
-    });
-    toOut.value = withTiming(1, { duration: reduced ? fadeMs : 150 });
-    toIn.value = withTiming(1, { duration: slide });
-    if (reduced) {
-      heroOpacity.value = withTiming(0.4, { duration: fadeMs });
-    } else {
-      setDustMode('scatter');
-    }
-    setDustHandoff({ text: amountText, startedAt: Date.now(), box: amountBox });
-  }, [sending]);
-
-  const handleDustReady = useCallback(() => {
-    heroOpacity.value = 0;
-  }, []);
-  // The dust stays mounted (idle) and keeps drawing the amount.
-  const handleDustDone = useCallback(() => setDustMode(null), []);
-
-  const rowsStyle = useAnimatedStyle(() => ({
-    opacity: 1 - rowsOut.value,
-    transform: [{ translateY: reduced ? 0 : 8 * rowsOut.value }],
-  }));
-  const toLineStyle = useAnimatedStyle(() => ({ opacity: 1 - toOut.value }));
-  const sendingToStyle = useAnimatedStyle(() => ({ opacity: toIn.value }));
-  const heroStyle = useAnimatedStyle(() => ({ opacity: heroOpacity.value }));
+  // Commit motion: see useSendCommitMotion. Errors navigate to ConfirmTxPage
+  // and nothing sets `sending` back to false, so its restore path never runs.
+  const {
+    reduced,
+    swipeProgress,
+    onHeroLayout,
+    rowsStyle,
+    toLineStyle,
+    sendingToStyle,
+    heroStyle,
+    dustProps,
+  } = useSendCommitMotion(sending, amountText);
 
   const networkTitle = t('wallet.stablecoinSend.networkLabel', {
     currency: asset,
@@ -841,18 +798,7 @@ export default function StablecoinSendScreen() {
         >
           <View
             style={styles.hero}
-            onLayout={
-              isConfirmMode
-                ? e => {
-                    const { width, height } = e.nativeEvent.layout;
-                    setAmountBox(bx =>
-                      bx && bx.width === width && bx.height === height
-                        ? bx
-                        : { width, height },
-                    );
-                  }
-                : undefined
-            }
+            onLayout={isConfirmMode ? onHeroLayout : undefined}
           >
             <Animated.View
               style={[styles.heroAmount, isConfirmMode && heroStyle]}
@@ -866,15 +812,7 @@ export default function StablecoinSendScreen() {
               />
             </Animated.View>
             {isConfirmMode && !reduced && (
-              <AmountDust
-                mode={dustMode}
-                progress={swipeProgress}
-                text={amountText}
-                box={amountBox}
-                color={tokens.ink}
-                onReady={handleDustReady}
-                onDone={handleDustDone}
-              />
+              <AmountDust {...dustProps} color={tokens.ink} />
             )}
             {!isConfirmMode && (
               <ThemeText
