@@ -743,9 +743,7 @@ export default function SendReviewScreen(props) {
   const sendingVisual = showProgressAnimation || isUsingFastPay;
   const reduced = useReducedMotion();
   const wasSendingVisual = useRef(false);
-  const dustStartedAt = useRef(0);
   const [dustMode, setDustMode] = useState(null); // null | 'scatter' | 'condense'
-  const [dustWanderBase, setDustWanderBase] = useState(2000);
   const [amountBox, setAmountBox] = useState(null);
   const rowsOut = useSharedValue(0); // 0 = review, 1 = sending
   const toOut = useSharedValue(0);
@@ -776,17 +774,19 @@ export default function SendReviewScreen(props) {
       if (reduced) {
         heroOpacity.value = withTiming(0.4, { duration: fadeMs });
       } else {
-        dustStartedAt.current = Date.now();
         setDustMode('scatter');
       }
-      setDustHandoff({ text: amountText, startedAt: Date.now() });
+      setDustHandoff({
+        text: amountText,
+        startedAt: Date.now(),
+        box: amountBox,
+      });
     } else {
       clearDustHandoff();
       rowsOut.value = withTiming(0, ease);
       toOut.value = withTiming(0, { duration: slide });
       toIn.value = withTiming(0, { duration: reduced ? fadeMs : 150 });
       if (dustMode === 'scatter') {
-        setDustWanderBase(Date.now() - dustStartedAt.current);
         setDustMode('condense');
       } else {
         heroOpacity.value = withTiming(1, { duration: fadeMs });
@@ -849,7 +849,6 @@ export default function SendReviewScreen(props) {
                   text={amountText}
                   box={amountBox}
                   color={tokens.ink}
-                  wanderBase={dustWanderBase}
                   onReady={handleDustReady}
                   onDone={handleDustDone}
                 />

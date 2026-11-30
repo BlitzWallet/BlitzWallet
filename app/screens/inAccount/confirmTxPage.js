@@ -104,7 +104,7 @@ function Reveal({ children, style, at = PLAIN }) {
 // and calls onDone when the grains have landed (the caller then shows its text
 // and unmounts this). Otherwise it fades out over 300 ms, then unmounts.
 // Fills its parent; AmountDust centres itself on `box` inside.
-function DustLayer({ condense, text, box, color, wanderBase, onDone }) {
+function DustLayer({ condense, text, box, color, onDone }) {
   const opacity = useSharedValue(1);
   const [gone, setGone] = useState(false);
   useEffect(() => {
@@ -132,7 +132,6 @@ function DustLayer({ condense, text, box, color, wanderBase, onDone }) {
         text={text}
         box={box}
         color={color}
-        wanderBase={wanderBase}
         onDone={condense ? onDone : undefined}
       />
     </Animated.View>
@@ -149,12 +148,13 @@ export default function ConfirmTxPage(props) {
   const { masterInfoObject } = useGlobalContextProvider();
   const contentWidth = useContentWidth();
   const reduced = useReducedMotion();
-  // Read once per mount: the take clears the store.
+  // Read once per mount: the take clears the store. The dust uses the review's
+  // amount box (same spot, see useHeroTop), so it mounts with this screen and
+  // its first frame is the review's cloud, not a blank gap.
   const [dust] = useState(() => {
     const h = takeDustHandoff(Date.now());
-    return h && { text: h.text, wanderBase: Date.now() - h.startedAt };
+    return h?.box ? { text: h.text, box: h.box } : null;
   });
-  const [amountBox, setAmountBox] = useState(null);
   // Condense: the amount text stays hidden until the dust has re-formed it.
   const [dustDone, setDustDone] = useState(false);
   const [isAddingContact, setIsAddingContact] = useState(false);
@@ -315,30 +315,33 @@ export default function ConfirmTxPage(props) {
   const scrollContentStyle = [styles.contentContainer, { paddingTop: heroTop }];
   // Same slot height as the review's TopBar, so the amount tops match.
   const topBarSpacer = <TopBar showBack={false} title="" />;
+  // The dust sits over the amount's spot (TopBar slot + heroTop, as in the
+  // scroll content) but outside the scroll view, which would clip the cloud to
+  // its own bounds; the review's cloud reaches the screen edges. Before the
+  // scroll view, so the page's text draws over it as on the review.
+  const dustSlot = layer => (
+    <View pointerEvents="none" style={styles.dustSlot}>
+      <View style={[styles.dustBox, { top: heroTop, height: dust.box.height }]}>
+        {layer}
+      </View>
+    </View>
+  );
 
   if (isUnknownOutcome) {
     const at = reduced || !dust ? REVEAL.plain : REVEAL.unknown;
     return (
       <GlobalThemeView useStandardWidth={true} styles={styles.globalConatianer}>
         {topBarSpacer}
+        {/* No amount here: dust over where the review amount sat. */}
+        {!!dust &&
+          !reduced &&
+          dustSlot(
+            <DustLayer text={dust.text} box={dust.box} color={tokens.ink} />,
+          )}
         <CustomScrollView
           style={styles.scroll}
           contentContainerStyle={scrollContentStyle}
         >
-          {!!dust && !reduced && (
-            // No amount here: dust over where the review amount sat.
-            <View
-              pointerEvents="none"
-              style={[styles.unknownDust, { top: heroTop }]}
-            >
-              <DustLayer
-                text={dust.text}
-                box={{ width: contentWidth, height: 64 }}
-                color={tokens.ink}
-                wanderBase={dust.wanderBase}
-              />
-            </View>
-          )}
           <Reveal style={styles.heading} at={at.status}>
             <StatusMark kind="warn" />
             <ThemeText
@@ -461,6 +464,17 @@ export default function ConfirmTxPage(props) {
   return (
     <GlobalThemeView useStandardWidth={true} styles={styles.globalConatianer}>
       {topBarSpacer}
+      {showDust &&
+        !(condense && dustDone) &&
+        dustSlot(
+          <DustLayer
+            condense={condense}
+            text={dust.text}
+            box={dust.box}
+            color={didSucceed ? tokens.ink : tokens.muted}
+            onDone={() => setDustDone(true)}
+          />,
+        )}
       <CustomScrollView
         style={styles.scroll}
         contentContainerStyle={scrollContentStyle}
@@ -470,18 +484,7 @@ export default function ConfirmTxPage(props) {
             <Reveal style={styles.statusRow} at={at.status}>
               {statusRow}
             </Reveal>
-            {/* Plain View so the dust can measure the amount. */}
-            <View
-              style={styles.amountBox}
-              onLayout={e => {
-                const { width, height } = e.nativeEvent.layout;
-                setAmountBox(b =>
-                  b && b.width === width && b.height === height
-                    ? b
-                    : { width, height },
-                );
-              }}
-            >
+            <View style={styles.amountBox}>
               <Reveal at={at.amount}>
                 <View style={amountHidden && styles.hiddenAmount}>
                   {heroText != null ? (
@@ -521,16 +524,6 @@ export default function ConfirmTxPage(props) {
                   )}
                 </View>
               </Reveal>
-              {showDust && amountBox && !(condense && dustDone) && (
-                <DustLayer
-                  condense={condense}
-                  text={dust.text}
-                  box={amountBox}
-                  color={didSucceed ? tokens.ink : tokens.muted}
-                  wanderBase={dust.wanderBase}
-                  onDone={() => setDustDone(true)}
-                />
-              )}
             </View>
           </View>
         ) : isLNURLAuth ? (
@@ -750,12 +743,13 @@ const styles = StyleSheet.create({
     paddingBottom: FADE,
   },
   // Relative: the status row hangs STATUS_GAP above the amount.
-  // Stretch: the dust sizes its glyphs from this width, as on the review.
+  // Stretch: the amount fits the same width as on the review.
   hero: { alignItems: 'center', position: 'relative', alignSelf: 'stretch' },
   amountBox: { alignItems: 'center', alignSelf: 'stretch' },
   dustLayer: { alignItems: 'center' },
   hiddenAmount: { opacity: 0 },
-  unknownDust: { position: 'absolute', left: 0, right: 0, height: 64 },
+  dustSlot: { alignSelf: 'stretch', height: 0 },
+  dustBox: { position: 'absolute', left: 0, right: 0 },
   statusRow: {
     position: 'absolute',
     bottom: '100%',

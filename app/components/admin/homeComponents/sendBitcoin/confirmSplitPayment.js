@@ -730,10 +730,8 @@ export default function ConfirmSplitPayment(props) {
   // the dust condenses back.
   const reduced = useReducedMotion();
   const wasSending = useRef(false);
-  const dustStartedAt = useRef(0);
   const amountTextRef = useRef('');
   const [dustMode, setDustMode] = useState(null); // null | 'scatter' | 'condense'
-  const [dustWanderBase, setDustWanderBase] = useState(2000);
   const [amountBox, setAmountBox] = useState(null);
   const rowsOut = useSharedValue(0); // 0 = review, 1 = sending
   const toOut = useSharedValue(0);
@@ -755,17 +753,19 @@ export default function ConfirmSplitPayment(props) {
       if (reduced) {
         heroOpacity.value = withTiming(0.4, { duration: fadeMs });
       } else {
-        dustStartedAt.current = Date.now();
         setDustMode('scatter');
       }
-      setDustHandoff({ text: amountTextRef.current, startedAt: Date.now() });
+      setDustHandoff({
+        text: amountTextRef.current,
+        startedAt: Date.now(),
+        box: amountBox,
+      });
     } else {
       clearDustHandoff();
       rowsOut.value = withTiming(0, ease);
       toOut.value = withTiming(0, { duration: slide });
       toIn.value = withTiming(0, { duration: reduced ? fadeMs : 150 });
       if (dustMode === 'scatter') {
-        setDustWanderBase(Date.now() - dustStartedAt.current);
         setDustMode('condense');
       } else {
         heroOpacity.value = withTiming(1, { duration: fadeMs });
@@ -914,7 +914,6 @@ export default function ConfirmSplitPayment(props) {
                   text={amountText}
                   box={amountBox}
                   color={tokens.ink}
-                  wanderBase={dustWanderBase}
                   onReady={handleDustReady}
                   onDone={handleDustDone}
                 />

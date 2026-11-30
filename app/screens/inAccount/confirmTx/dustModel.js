@@ -173,11 +173,11 @@ export function condenseReleased(p, t) {
 }
 
 // Back into the amount from the spread cloud (the Sent screen, or a failed
-// send on the review screen).
-export function condenseAt(p, t, wanderBase) {
+// send on the review screen). wt: wander clock, as in the other modes.
+export function condenseAt(p, t, wt) {
   'worklet';
   const k = condenseOut(p, t);
-  return pointAt(p, k, k, wanderBase + t);
+  return pointAt(p, k, k, wt);
 }
 
 export function condenseEndMs(particles) {
@@ -187,7 +187,11 @@ export function condenseEndMs(particles) {
   return max * DUST.CONDENSE_DELAY_SCALE + DUST.CONDENSE_MS;
 }
 
-// One-shot hand-off of the sent amount from the confirm screen to the Sent screen.
+// One-shot hand-off of the sent amount from the confirm screen to the Sent
+// screen: { text, startedAt, box }. box is the review's measured amount box;
+// the Sent screen sizes its dust from it, so it reuses the review's sampling
+// and draws on its first frame (no layout round trip) right over the review's
+// cloud.
 let handoff = null;
 
 export function setDustHandoff(h) {

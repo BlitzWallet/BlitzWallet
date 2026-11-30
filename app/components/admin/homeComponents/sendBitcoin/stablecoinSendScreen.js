@@ -770,7 +770,7 @@ export default function StablecoinSendScreen() {
     } else {
       setDustMode('scatter');
     }
-    setDustHandoff({ text: amountText, startedAt: Date.now() });
+    setDustHandoff({ text: amountText, startedAt: Date.now(), box: amountBox });
   }, [sending]);
 
   const handleDustReady = useCallback(() => {
