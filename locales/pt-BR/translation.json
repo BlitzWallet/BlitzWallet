@@ -1595,7 +1595,7 @@
       "invalidReceiveAddressError": "Digite um endereço de pagamento válido (ex.: usuario@dominio.com)",
       "aboutYou": "Sobre você",
       "receiveCurrencyPreference": "Preferência de moeda",
-      "lightningAddress": "Endereço Blitz",
+      "lightningAddress": "Endereço de pagamento",
       "addContactLightningAddress": "Endereço de pagamento",
       "deleteContact": "Excluir contato",
       "deleteContactTitle": "Excluir {{name}}?",
