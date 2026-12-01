@@ -55,6 +55,7 @@ export default function SendAmountScreen(props) {
     enteredPaymentInfo = {},
     masterTokenInfo = {},
     selectedPaymentMethod = '',
+    preSelectedPaymentMethod,
     contactInfo,
     paymentDisplayCurrency,
     paymentDisplayFiatStats,
@@ -545,6 +546,9 @@ export default function SendAmountScreen(props) {
               showBitcoinCardOnly={
                 !showTokenSelector && !lockedAmount && details.isBTCOnlyPayment
               }
+              // Only the BTC/USD switcher is pinned; with a token selector the
+              // row is "Pay with" and must stay tappable.
+              locked={!showTokenSelector && !!preSelectedPaymentMethod}
             />
           )}
 
