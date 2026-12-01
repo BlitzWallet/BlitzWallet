@@ -129,11 +129,12 @@ function createAnnotator(unpaidInvoices, contactInvoices) {
   const meta = new Map(); // payment id -> { isSwap, tempId }
 
   const getAnnotation = ({ id, txHash, invoice, paymentHash }) => {
+    const normalizedInvoice = invoice?.toLowerCase();
     const ln = unpaid.find(
       ({ row, d }) =>
         (paymentHash &&
           (row.sparkID === paymentHash || d.paymentHash === paymentHash)) ||
-        (invoice && d.address === invoice),
+        (normalizedInvoice && d.address?.toLowerCase() === normalizedInvoice),
     );
     if (ln) {
       const {
@@ -195,11 +196,13 @@ function createAnnotator(unpaidInvoices, contactInvoices) {
 function findLegacyPending(payment, pool) {
   const d = payment.details;
   const incoming = payment.paymentType === 'receive';
+  const normalizedInvoice = d?.invoice?.toLowerCase();
   const index = pool.findIndex(({ row, d: rd }) => {
     if (d?.type === 'lightning') {
       return (
         row.paymentType === 'lightning' &&
-        ((d.invoice && rd.address === d.invoice) ||
+        ((normalizedInvoice &&
+          rd.address?.toLowerCase() === normalizedInvoice) ||
           (rd.paymentHash && rd.paymentHash === d.htlcDetails?.paymentHash))
       );
     }
@@ -207,8 +210,10 @@ function findLegacyPending(payment, pool) {
     if (d?.type === 'withdraw') {
       if (rd.direction !== 'OUTGOING') return false;
       if (rd.onChainTxid) return rd.onChainTxid === d.txId;
+      const amt = Number(payment.amount);
+      const grossAmt = amt + Number(payment.fees || 0);
       return (
-        Number(rd.amount) === Number(payment.amount) &&
+        (Number(rd.amount) === amt || Number(rd.amount) === grossAmt) &&
         Math.abs(Number(rd.time) - payment.timestamp * 1000) <
           LEGACY_WITHDRAW_WINDOW_MS
       );
@@ -224,6 +229,19 @@ function findLegacyPending(payment, pool) {
   return index < 0 ? null : pool.splice(index, 1)[0].row;
 }
 
+function hasRecentKey(payment, recentKeys) {
+  const d = payment.details || {};
+  return [
+    payment.id,
+    d.invoice,
+    d.invoice?.toLowerCase(),
+    d.htlcDetails?.paymentHash,
+    d.paymentHash,
+    d.txId,
+    d.txHash,
+  ].some(key => key && recentKeys.has(key));
+}
+
 // Pre-migration receive the old app never wrote: newer than its newest row and
 // matching no recent row by invoice / payment hash / txid. Sends stay skipped
 // (support-fee and swap legs were never rows of their own).
@@ -232,15 +250,7 @@ function findLegacyPending(payment, pool) {
 function isUnrecordedLegacyReceive(payment, marker, recentKeys) {
   if (payment.paymentType !== 'receive' || !marker.newestRowAt) return false;
   if (payment.timestamp * 1000 <= marker.newestRowAt) return false;
-  const d = payment.details || {};
-  return ![
-    payment.id,
-    d.invoice,
-    d.htlcDetails?.paymentHash,
-    d.paymentHash,
-    d.txId,
-    d.txHash,
-  ].some(key => key && recentKeys.has(key));
+  return !hasRecentKey(payment, recentKeys);
 }
 
 /**
@@ -289,6 +299,7 @@ export async function projectBreezPayments(
 
   const existing = await getBulkSparkTransactions(
     fulls.map(f => f.full.sparkID),
+    accountId,
   );
   let pool = null;
   const loadPool = async () => {
@@ -306,7 +317,13 @@ export async function projectBreezPayments(
       const rows = await getAllSparkTransactions({ accountId, limit: 50 });
       for (const r of rows) {
         const d = parse(r.details);
-        for (const key of [r.sparkID, d.address, d.paymentHash, d.onChainTxid])
+        for (const key of [
+          r.sparkID,
+          d.address,
+          d.address?.toLowerCase(),
+          d.paymentHash,
+          d.onChainTxid,
+        ])
           if (key) recentKeys.add(key);
       }
     }
@@ -345,10 +362,21 @@ export async function projectBreezPayments(
       continue;
     }
 
+    const paymentTimeMs = payment.timestamp * 1000;
     if (
       marker.hadRows &&
-      payment.timestamp * 1000 <= marker.startedAt &&
+      paymentTimeMs <= marker.startedAt &&
       !isUnrecordedLegacyReceive(payment, marker, await loadRecentKeys())
+    )
+      continue;
+
+    // Inside the 5-minute migration slack window, skip rows already recorded
+    // under a legacy SSP / txid sparkID so they are never duplicated.
+    if (
+      marker.hadRows &&
+      paymentTimeMs > marker.startedAt &&
+      paymentTimeMs <= marker.startedAt + MARKER_SLACK_MS &&
+      hasRecentKey(payment, await loadRecentKeys())
     )
       continue;
 

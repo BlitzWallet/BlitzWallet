@@ -55,6 +55,7 @@ import { KeyboardController } from 'react-native-keyboard-controller';
 import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import TopBar from '../../../../functions/CustomElements/redesign/TopBar';
+import TopHeader from '../../../../functions/CustomElements/redesign/TopHeader';
 import IconButton from '../../../../functions/CustomElements/redesign/IconButton';
 import PageHeader from '../../../../functions/CustomElements/redesign/PageHeader';
 import UserInput from '../../../../functions/CustomElements/redesign/UserInput';
@@ -463,9 +464,7 @@ export default function BitrefillShopModal() {
           break;
         }
 
-        const amountSats = msatToPaidSats(
-          parsedInvoice?.data?.amountMsat || 0,
-        );
+        const amountSats = msatToPaidSats(parsedInvoice?.data?.amountMsat || 0);
 
         setPendingIntent({
           paymentUri,
@@ -549,136 +548,142 @@ export default function BitrefillShopModal() {
           : styles.webViewPage
       }
     >
-      <View style={contentStyle}>
-        <TopBar
-          onBack={handleBack}
-          title={showEmailScreen ? '' : t('apps.appList.shop')}
-          right={
-            !showEmailScreen && (
-              <IconButton icon={'Settings'} onPress={handleEditEmail} />
-            )
-          }
-        />
-      </View>
+      {/* TopFade is positioned from its parent's top, inside the page padding. */}
       <View style={styles.overlayContainr}>
-        {/* WebView — lazy-mounted only when step === 'webview' to save ~20–40 MB renderer until user shops */}
-        <Animated.View style={[styles.webViewWrapper, webViewStyle]}>
-          <View style={styles.webViewContainer}>
-            {step === 'webview' && (
-              <WebView
-                source={{ uri: bitrefillHomeUrl }}
-                style={StyleSheet.flatten([
-                  styles.webView,
-                  { backgroundColor },
-                ])}
-                onLoadStart={() => {
-                  if (!initialLoadDone.current) setIsLoading(true);
-                }}
-                onLoadEnd={() => {
-                  initialLoadDone.current = true;
-                  setIsLoading(false);
-                }}
-                onError={() => {
-                  initialLoadDone.current = true;
-                  setIsLoading(false);
-                }}
-                startInLoadingState={true}
-                onMessage={handleMessage}
-                injectedJavaScript={WEBVIEW_NAV_LISTENER}
-                originWhitelist={[`https://${BITREFILL_EMBED_HOST}`]}
-                onShouldStartLoadWithRequest={request =>
-                  isBitrefillEmbedUrl(request.url)
-                }
-              />
-            )}
+        {/* No overlap: the page scrolls inside the WebView, so it can't slide under. */}
+        <TopHeader overlap={false}>
+          <View style={contentStyle}>
+            <TopBar
+              onBack={handleBack}
+              title={showEmailScreen ? '' : t('apps.appList.shop')}
+              right={
+                !showEmailScreen && (
+                  <IconButton icon={'Settings'} onPress={handleEditEmail} />
+                )
+              }
+            />
+          </View>
+        </TopHeader>
+        <View style={styles.overlayContainr}>
+          {/* WebView — lazy-mounted only when step === 'webview' to save ~20–40 MB renderer until user shops */}
+          <Animated.View style={[styles.webViewWrapper, webViewStyle]}>
+            <View style={styles.webViewContainer}>
+              {step === 'webview' && (
+                <WebView
+                  source={{ uri: bitrefillHomeUrl }}
+                  style={StyleSheet.flatten([
+                    styles.webView,
+                    { backgroundColor },
+                  ])}
+                  onLoadStart={() => {
+                    if (!initialLoadDone.current) setIsLoading(true);
+                  }}
+                  onLoadEnd={() => {
+                    initialLoadDone.current = true;
+                    setIsLoading(false);
+                  }}
+                  onError={() => {
+                    initialLoadDone.current = true;
+                    setIsLoading(false);
+                  }}
+                  startInLoadingState={true}
+                  onMessage={handleMessage}
+                  injectedJavaScript={WEBVIEW_NAV_LISTENER}
+                  originWhitelist={[`https://${BITREFILL_EMBED_HOST}`]}
+                  onShouldStartLoadWithRequest={request =>
+                    isBitrefillEmbedUrl(request.url)
+                  }
+                />
+              )}
 
-            {isLoading && (
-              <View style={[styles.loadingOverlay, { backgroundColor }]}>
-                <FullLoadingScreen showText={false} />
-              </View>
-            )}
-
-            {pendingPaymentIntent &&
-              !isProcessingPayment &&
-              !showEmailScreen && (
-                <View style={[styles.repayOverlay, contentStyle]}>
-                  <CustomButton
-                    actionFunction={openPaymentMethodSelection}
-                    textContent={t('screens.bitrefill.completePayment')}
-                    size={'regular'}
-                  />
+              {isLoading && (
+                <View style={[styles.loadingOverlay, { backgroundColor }]}>
+                  <FullLoadingScreen showText={false} />
                 </View>
               )}
-          </View>
-        </Animated.View>
 
-        {/* Email screen — slides in over the WebView */}
-        {showEmailScreen && (
-          <TouchableWithoutFeedback onPress={KeyboardController.dismiss}>
-            <Animated.View
-              style={[
-                styles.emailOverlay,
-                contentStyle,
-                { backgroundColor },
-                emailAnimStyle,
-              ]}
-            >
-              <PageHeader
-                title={
-                  step === 'emailEdit' && decryptedEmail.length > 0
-                    ? t('screens.bitrefill.editEmail')
-                    : t('screens.bitrefill.addEmail')
-                }
-                sub={
-                  step === 'emailEdit' && decryptedEmail.length > 0
-                    ? t('screens.bitrefill.editEmailDesc')
-                    : t('screens.bitrefill.addEmailDesc')
-                }
-              />
+              {pendingPaymentIntent &&
+                !isProcessingPayment &&
+                !showEmailScreen && (
+                  <View style={[styles.repayOverlay, contentStyle]}>
+                    <CustomButton
+                      actionFunction={openPaymentMethodSelection}
+                      textContent={t('screens.bitrefill.completePayment')}
+                      size={'regular'}
+                    />
+                  </View>
+                )}
+            </View>
+          </Animated.View>
 
-              <UserInput
-                value={emailValue}
-                onChangeText={setEmailValue}
-                keyboardType="email-address"
-                placeholder={t('screens.bitrefill.emailplaceholder')}
-              />
-              <ThemeText
-                content={t('screens.bitrefill.emailHelper')}
-                variant={'hint'}
-                styles={styles.helperText}
-              />
+          {/* Email screen — slides in over the WebView */}
+          {showEmailScreen && (
+            <TouchableWithoutFeedback onPress={KeyboardController.dismiss}>
+              <Animated.View
+                style={[
+                  styles.emailOverlay,
+                  contentStyle,
+                  { backgroundColor },
+                  emailAnimStyle,
+                ]}
+              >
+                <PageHeader
+                  title={
+                    step === 'emailEdit' && decryptedEmail.length > 0
+                      ? t('screens.bitrefill.editEmail')
+                      : t('screens.bitrefill.addEmail')
+                  }
+                  sub={
+                    step === 'emailEdit' && decryptedEmail.length > 0
+                      ? t('screens.bitrefill.editEmailDesc')
+                      : t('screens.bitrefill.addEmailDesc')
+                  }
+                />
 
-              {emailValue.length > 0 && !isValidEmail && (
+                <UserInput
+                  value={emailValue}
+                  onChangeText={setEmailValue}
+                  keyboardType="email-address"
+                  placeholder={t('screens.bitrefill.emailplaceholder')}
+                />
                 <ThemeText
-                  styles={[
-                    styles.statusText,
-                    {
-                      color: tokens.danger,
-                    },
-                  ]}
-                  content={t('screens.bitrefill.emailError')}
+                  content={t('screens.bitrefill.emailHelper')}
+                  variant={'hint'}
+                  styles={styles.helperText}
                 />
-              )}
 
-              <View style={styles.buttonRow}>
-                <CustomButton
-                  actionFunction={handleSave}
-                  useLoading={isSaving}
-                  disabled={emailValue.length > 0 && !isValidEmail}
-                  textContent={t('constants.save')}
-                  size={'regular'}
-                />
-                {step === 'emailReminder' && (
-                  <TextButton
-                    text={t('constants.skip')}
-                    align="center"
-                    onPress={handleSkip}
+                {emailValue.length > 0 && !isValidEmail && (
+                  <ThemeText
+                    styles={[
+                      styles.statusText,
+                      {
+                        color: tokens.danger,
+                      },
+                    ]}
+                    content={t('screens.bitrefill.emailError')}
                   />
                 )}
-              </View>
-            </Animated.View>
-          </TouchableWithoutFeedback>
-        )}
+
+                <View style={styles.buttonRow}>
+                  <CustomButton
+                    actionFunction={handleSave}
+                    useLoading={isSaving}
+                    disabled={emailValue.length > 0 && !isValidEmail}
+                    textContent={t('constants.save')}
+                    size={'regular'}
+                  />
+                  {step === 'emailReminder' && (
+                    <TextButton
+                      text={t('constants.skip')}
+                      align="center"
+                      onPress={handleSkip}
+                    />
+                  )}
+                </View>
+              </Animated.View>
+            </TouchableWithoutFeedback>
+          )}
+        </View>
       </View>
     </GlobalThemeView>
   );

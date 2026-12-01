@@ -256,6 +256,7 @@ jest.mock('../app/functions/CustomElements/redesign/TopBar', () => {
   const RN = require('react-native');
   return {
     __esModule: true,
+    TOPBAR_SIDE: { icon: 44, pill: 80 },
     default: ({ onBack }) =>
       MockReact.createElement(RN.TouchableOpacity, {
         testID: 'sheet-back',

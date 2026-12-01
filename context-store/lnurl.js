@@ -149,7 +149,10 @@ export default function HandleLNURLPayments() {
 
         // One query: which of these payments already have a spark transaction
         // row (settled or pending placeholder) that just needs its description.
-        const existing = await getBulkSparkTransactions(sparkIDs);
+        const existing = await getBulkSparkTransactions(
+          sparkIDs,
+          identityPubKey,
+        );
 
         const patchTxs = [];
         const unpaidTxs = [];

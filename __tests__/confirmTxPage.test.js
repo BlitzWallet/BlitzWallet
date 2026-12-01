@@ -40,9 +40,20 @@ jest.mock('react-native-gesture-handler', () => ({
 }));
 jest.mock('react-native-reanimated', () => {
   const RN = require('react-native');
+  const identity = v => v;
   return {
     __esModule: true,
     default: { View: RN.View },
+    Easing: {
+      linear: identity,
+      ease: identity,
+      cubic: identity,
+      back: () => identity,
+      bezier: () => identity,
+      in: fn => fn,
+      out: fn => fn,
+      inOut: fn => fn,
+    },
     useSharedValue: v => ({ value: v }),
     useAnimatedStyle: () => ({}),
     withTiming: v => v,

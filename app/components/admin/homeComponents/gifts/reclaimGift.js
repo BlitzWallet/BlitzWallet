@@ -25,6 +25,7 @@ import {
   giftShortDate,
 } from './giftDisplay';
 import { FADE_TOP } from '../../../../functions/CustomElements/redesign/TopFade';
+import TopHeader from '../../../../functions/CustomElements/redesign/TopHeader';
 
 export default function ReclaimGift() {
   const { expiredGiftsArray, updateGiftList, checkForRefunds } = useGifts();
@@ -93,14 +94,14 @@ export default function ReclaimGift() {
   return (
     <GlobalThemeView useStandardWidth={true}>
       <View style={[styles.container, { width: contentWidth }]}>
-        <TopBar
-          fade
-          title={t('screens.inAccount.giftPages.reclaimPage.title')}
-        />
-        <PageHeader
-          title={t('screens.inAccount.giftPages.reclaimPage.header')}
-          sub={t('screens.inAccount.giftPages.reclaimPage.desc')}
-        />
+        <TopHeader overlap={false}>
+          <TopBar title={t('screens.inAccount.giftPages.reclaimPage.title')} />
+          <PageHeader
+            title={t('screens.inAccount.giftPages.reclaimPage.header')}
+            sub={t('screens.inAccount.giftPages.reclaimPage.desc')}
+            subStyles={{ marginBottom: 0 }}
+          />
+        </TopHeader>
         <CustomScrollView contentContainerStyle={styles.scrollContent}>
           <ListCard>
             {expiredGiftsArray.map(item => (

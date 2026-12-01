@@ -1802,7 +1802,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@breeztech/breez-sdk-spark-react-native@npm:^0.28.4":
+"@breeztech/breez-sdk-spark-react-native@npm:0.28.4":
   version: 0.28.4
   resolution: "@breeztech/breez-sdk-spark-react-native@npm:0.28.4"
   dependencies:
@@ -1814,7 +1814,19 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@breeztech/breez-sdk-spark@npm:^0.28.4":
+"@breeztech/breez-sdk-spark-react-native@patch:@breeztech/breez-sdk-spark-react-native@npm%3A0.28.4#./patches/@breeztech+breez-sdk-spark-react-native+0.28.4.patch::locator=BlitzWallet%40workspace%3A.":
+  version: 0.28.4
+  resolution: "@breeztech/breez-sdk-spark-react-native@patch:@breeztech/breez-sdk-spark-react-native@npm%3A0.28.4#./patches/@breeztech+breez-sdk-spark-react-native+0.28.4.patch::version=0.28.4&hash=979fd6&locator=BlitzWallet%40workspace%3A."
+  dependencies:
+    uniffi-bindgen-react-native: "git+https://github.com/breez/uniffi-bindgen-react-native.git#309bc8fa7fc56d4358dc75a78135a54d8225786b"
+  peerDependencies:
+    react: "*"
+    react-native: "*"
+  checksum: 85d22957c7ea5ac9610ccdc289f9aa21131ed66ec6f53c53a65d57369c870af848d90d6b934b255516dfc3f3808811e6911d5aa1fe19283afb35d9b2a3924d1c
+  languageName: node
+  linkType: hard
+
+"@breeztech/breez-sdk-spark@npm:0.28.4":
   version: 0.28.4
   resolution: "@breeztech/breez-sdk-spark@npm:0.28.4"
   dependencies:
@@ -5849,8 +5861,8 @@ __metadata:
     "@babel/preset-env": ^7.28.3
     "@babel/runtime": ^7.25.0
     "@branta-ops/branta": ^3.2.1
-    "@breeztech/breez-sdk-spark": ^0.28.4
-    "@breeztech/breez-sdk-spark-react-native": ^0.28.4
+    "@breeztech/breez-sdk-spark": 0.28.4
+    "@breeztech/breez-sdk-spark-react-native": 0.28.4
     "@craftzdog/react-native-buffer": ^6.1.0
     "@expo/metro-runtime": ~6.1.2
     "@firebase/rules-unit-testing": ^5.0.1

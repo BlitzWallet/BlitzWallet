@@ -37,6 +37,11 @@ jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t: key => key }),
 }));
 
+jest.mock('../../app/hooks/useAfterTransition', () => ({
+  __esModule: true,
+  default: () => true,
+}));
+
 const mockGetLocalStorageItem = jest.fn(async () => null);
 const mockSetLocalStorageItem = jest.fn(async () => true);
 jest.mock('../../app/functions/localStorage', () => ({

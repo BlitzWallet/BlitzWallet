@@ -33,6 +33,7 @@ jest.mock('../app/constants', () => ({
   },
   FONT: {},
   SIZES: { small: 10, smedium: 14, medium: 16, large: 20, xLarge: 24 },
+  TYPE: new Proxy({}, { get: () => ({}) }),
 }));
 jest.mock('../app/constants/theme', () => ({
   HIDDEN_OPACITY: 0.4,

@@ -92,7 +92,11 @@ jest.mock('../app/functions/CustomElements', () => {
   };
 });
 
-jest.mock('../app/functions/CustomElements/redesign/TopBar', () => () => null);
+jest.mock('../app/functions/CustomElements/redesign/TopBar', () => ({
+  __esModule: true,
+  default: () => null,
+  TOPBAR_SIDE: { icon: 44, pill: 80 },
+}));
 jest.mock('../context-store/nodeContext', () => ({
   useNodeContext: () => ({ fiatStats: { coin: 'USD', value: 100000 } }),
 }));

@@ -17,7 +17,7 @@ import { CENTER, CONTENT_KEYBOARD_OFFSET, ICONS } from '../../constants';
 import { Image } from 'expo-image';
 import BottomActions from '../../functions/CustomElements/redesign/BottomActions';
 import { FADE } from '../../functions/CustomElements/redesign/BottomFade';
-import { FADE_TOP } from '../../functions/CustomElements/redesign/TopFade';
+import TopHeader from '../../functions/CustomElements/redesign/TopHeader';
 
 const EVM_CHAINS = [
   'Base',
@@ -74,28 +74,29 @@ export default function SelectStablecoinParamsScreen() {
   return (
     <GlobalThemeView useStandardWidth={false}>
       <View style={[styles.container, { width: contentWidth }]}>
-        <TopBar
-          fade
-          title={t(
-            isNonEvm
-              ? 'wallet.stablecoinSend.selectAsset'
-              : 'wallet.stablecoinSend.selectChain',
-          )}
-        />
-        <ThemeText
-          variant="body"
-          styles={[styles.sub, { color: tokens.muted, marginTop: FADE_TOP }]}
-          content={
-            isNonEvm
-              ? t('wallet.stablecoinSend.sendingToOn', {
-                  address: shortAddress,
-                  chain: chainFamily,
-                })
-              : t('wallet.stablecoinSend.sendingTo', {
-                  address: shortAddress,
-                })
-          }
-        />
+        <TopHeader overlap={false}>
+          <TopBar
+            title={t(
+              isNonEvm
+                ? 'wallet.stablecoinSend.selectAsset'
+                : 'wallet.stablecoinSend.selectChain',
+            )}
+          />
+          <ThemeText
+            variant="body"
+            styles={{ color: tokens.muted }}
+            content={
+              isNonEvm
+                ? t('wallet.stablecoinSend.sendingToOn', {
+                    address: shortAddress,
+                    chain: chainFamily,
+                  })
+                : t('wallet.stablecoinSend.sendingTo', {
+                    address: shortAddress,
+                  })
+            }
+          />
+        </TopHeader>
         <CustomScrollView
           contentContainerStyle={[
             styles.scrollContent,
@@ -167,7 +168,6 @@ const styles = StyleSheet.create({
     flex: 1,
     ...CENTER,
   },
-  sub: { marginTop: 20 },
   scrollContent: { flexGrow: 1, paddingTop: CONTENT_KEYBOARD_OFFSET },
   note: { paddingVertical: 12, paddingHorizontal: 4 },
   button: { ...CENTER },

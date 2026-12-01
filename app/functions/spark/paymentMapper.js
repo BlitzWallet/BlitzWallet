@@ -102,6 +102,9 @@ export function mapBreezPayment(payment, ctx = {}) {
     }
   } else if (details?.type === 'withdraw') {
     record.details.onChainTxid = details.txId;
+    if (details.destinationAddress) {
+      record.details.address = details.destinationAddress;
+    }
   } else if (details?.type === 'deposit') {
     record.details.onChainTxid = details.txId;
     record.details.vout = details.vout;

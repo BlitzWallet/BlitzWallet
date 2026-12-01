@@ -15,6 +15,11 @@ final class NwcWallet {
   {
     var config = defaultServerConfig(network: .mainnet)
     config.apiKey = apiKey
+    // Same overrides as JS applyBlitzConfig: Blitz owns deposit claims and
+    // LNURL, and scanned input is not sent to cryptoqr.net.
+    config.maxDepositClaimFee = nil
+    config.lnurlDomain = nil
+    config.useDefaultExternalInputParsers = false
     try FileManager.default.createDirectory(
       at: storageDirectory, withIntermediateDirectories: true)
     let sdk = try await BreezSdkSpark.connect(

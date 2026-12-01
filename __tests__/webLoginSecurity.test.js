@@ -25,9 +25,18 @@ const mockStoreWithPasskey = jest.fn();
 const mockDecryptWithPasskey = jest.fn();
 const mockForgetPasskey = jest.fn();
 
+jest.mock('../context-store/insetsProvider', () => ({
+  useGlobalInsets: () => ({
+    topPadding: 0,
+    bottomPadding: 0,
+    bottomPaddingWithTabBar: 0,
+  }),
+}));
+
 jest.mock('../app/constants', () => ({
   CENTER: {},
   COLORS: { darkModeText: '#fff', primary: '#00f' },
+  TYPE: new Proxy({}, { get: () => ({}) }),
   FONT: {
     Title_light: 'Poppins-Light',
     Title_Medium: 'Poppins-Medium',

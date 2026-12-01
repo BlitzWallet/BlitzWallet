@@ -33,7 +33,14 @@ class NwcWallet private constructor(private val sdk: BreezSdk) {
   companion object {
     suspend fun connect(mnemonic: String, apiKey: String, storageDirectory: File): NwcWallet {
       storageDirectory.mkdirs()
-      val config = defaultServerConfig(Network.MAINNET).also { it.apiKey = apiKey }
+      // Same overrides as JS applyBlitzConfig: Blitz owns deposit claims and
+      // LNURL, and scanned input is not sent to cryptoqr.net.
+      val config = defaultServerConfig(Network.MAINNET).also {
+        it.apiKey = apiKey
+        it.maxDepositClaimFee = null
+        it.lnurlDomain = null
+        it.useDefaultExternalInputParsers = false
+      }
       val sdk = breezConnect(ConnectRequest(config, Seed.Mnemonic(mnemonic, null), storageDirectory.absolutePath))
       return NwcWallet(sdk).also { it.sync() }
     }

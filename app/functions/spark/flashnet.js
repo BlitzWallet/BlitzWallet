@@ -1004,7 +1004,7 @@ export const completeSwapConfirmation = async (
 
     // Clear funding and ln payment from tx list
     setFlashnetTransfer(swap.inboundTransferId);
-    setFlashnetTransfer(txDetails.id);
+    if (txDetails?.id) setFlashnetTransfer(txDetails.id);
 
     const tx = {
       id: swap.outboundTransferId,
@@ -1025,11 +1025,27 @@ export const completeSwapConfirmation = async (
         LRC20Token: USDB_TOKEN_ID,
         showSwapLabel: true,
         currentPriceAInB: swap.price,
-        ln_funding_id: txDetails.id,
+        ln_funding_id: txDetails?.id || swap.inboundTransferId,
       },
     };
 
-    await bulkUpdateSparkTransactions([tx], 'fullUpdate-tokens');
+    // Mark the hidden Lightning funding row completed so it does not stay
+    // pending forever in SQLite and trigger updateSparkTxStatus on every tick.
+    const updates = [tx];
+    if (txDetails?.id && txDetails.id !== swap.outboundTransferId) {
+      updates.push({
+        id: txDetails.id,
+        paymentStatus: 'completed',
+        paymentType: 'lightning',
+        accountId: sparkInfoRef.current.identityPubKey,
+        details: {
+          completedSwaptoUSD: true,
+        },
+        updateOnly: true,
+      });
+    }
+
+    await bulkUpdateSparkTransactions(updates, 'fullUpdate-tokens');
     removeActiveSwap(outboundTransferId);
 
     await removePendingSwapConfirmation(sparkRequestID);
@@ -1118,34 +1134,36 @@ export const retryPendingSwapConfirmations = async (mnemoinc, sparkInfoRef) => {
           continue;
         }
 
-        // Get the lightning request
-        const lightningRequest = await getSparkLightningPaymentStatus({
+        // Get the lightning request (may be null for pre-upgrade v0.7.16 SSP
+        // UUIDs, in which case we still have the settled swap in history).
+        let lightningRequest = await getSparkLightningPaymentStatus({
           lightningInvoiceId: sparkRequestID,
           mnemonic: mnemoinc,
         });
 
-        if (!lightningRequest?.transfer?.sparkId) {
-          console.error('[Swap Retry] Lightning request not found');
-          await removePendingSwapConfirmation(sparkRequestID);
-          continue;
-        }
-
-        // Get transaction details
-        const txDetails = await getSingleTxDetails(
-          mnemoinc,
-          lightningRequest?.transfer?.sparkId,
-        );
-
-        if (!txDetails) {
-          console.error('[Swap Retry] Transaction details not found');
-          continue;
-        }
-
-        // Check if already completed
-        if (isFlashnetTransfer(lightningRequest.transfer.sparkId)) {
-          console.log('[Swap Retry] Already completed, removing');
-          await removePendingSwapConfirmation(sparkRequestID);
-          continue;
+        let txDetails = null;
+        if (lightningRequest?.transfer?.sparkId) {
+          txDetails = await getSingleTxDetails(
+            mnemoinc,
+            lightningRequest.transfer.sparkId,
+          );
+          if (!txDetails) {
+            console.error('[Swap Retry] Transaction details not found');
+            continue;
+          }
+          if (isFlashnetTransfer(lightningRequest.transfer.sparkId)) {
+            console.log('[Swap Retry] Already completed, removing');
+            await removePendingSwapConfirmation(sparkRequestID);
+            continue;
+          }
+        } else {
+          if (isFlashnetTransfer(swap.inboundTransferId)) {
+            console.log('[Swap Retry] Already completed, removing');
+            await removePendingSwapConfirmation(sparkRequestID);
+            continue;
+          }
+          lightningRequest = { description: '' };
+          txDetails = { id: swap.inboundTransferId };
         }
 
         const result = {

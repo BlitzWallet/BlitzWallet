@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
-import { getSparkDatabase } from './transactions';
+import { getSparkDatabase, runSerializedSparkDbWrite } from './transactions';
 import i18next from 'i18next';
 import { asSendResult, classifyBreezError } from './breezErrors';
 import { hasActiveExit } from '../unilateralExit/exitStore';
@@ -88,41 +88,43 @@ export async function beginBulkGroup({
   asset,
   rows,
 }) {
-  const db = await getSparkDatabase();
-  const now = Date.now();
-  await db.execAsync('BEGIN TRANSACTION');
-  try {
-    await db.runAsync(
-      `INSERT OR IGNORE INTO breez_bulk_groups
-        (group_id, account_id, kind, asset, state, created_at, updated_at)
-       VALUES (?, ?, ?, ?, 'planned', ?, ?)`,
-      [groupId, accountId, kind, asset, now, now],
-    );
-    for (let i = 0; i < rows.length; i++) {
-      const r = rows[i];
+  return runSerializedSparkDbWrite(async () => {
+    const db = await getSparkDatabase();
+    const now = Date.now();
+    await db.execAsync('BEGIN TRANSACTION');
+    try {
       await db.runAsync(
-        `INSERT OR IGNORE INTO breez_bulk_items
-          (group_id, item_index, account_id, recipient, amount, token_id,
-           idempotency_key, ref_id, state, attempts, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'planned', 0, ?)`,
-        [
-          groupId,
-          i,
-          accountId,
-          r.recipient,
-          String(r.amount),
-          r.tokenId ?? null,
-          uuidv4(),
-          r.refId ?? null,
-          now,
-        ],
+        `INSERT OR IGNORE INTO breez_bulk_groups
+          (group_id, account_id, kind, asset, state, created_at, updated_at)
+         VALUES (?, ?, ?, ?, 'planned', ?, ?)`,
+        [groupId, accountId, kind, asset, now, now],
       );
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        await db.runAsync(
+          `INSERT OR IGNORE INTO breez_bulk_items
+            (group_id, item_index, account_id, recipient, amount, token_id,
+             idempotency_key, ref_id, state, attempts, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'planned', 0, ?)`,
+          [
+            groupId,
+            i,
+            accountId,
+            r.recipient,
+            String(r.amount),
+            r.tokenId ?? null,
+            uuidv4(),
+            r.refId ?? null,
+            now,
+          ],
+        );
+      }
+      await db.execAsync('COMMIT');
+    } catch (e) {
+      await db.execAsync('ROLLBACK');
+      throw e;
     }
-    await db.execAsync('COMMIT');
-  } catch (e) {
-    await db.execAsync('ROLLBACK');
-    throw e;
-  }
+  });
 }
 
 export async function setBulkItemState(groupId, itemIndex, state, patch = {}) {

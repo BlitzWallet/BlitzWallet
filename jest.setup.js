@@ -36,6 +36,8 @@ jest.mock('expo-notifications', () => ({
   cancelAllScheduledNotificationsAsync: jest.fn(async () => {}),
   getAllScheduledNotificationsAsync: jest.fn(async () => []),
   setNotificationHandler: jest.fn(),
+  setNotificationChannelAsync: jest.fn(async () => null),
+  AndroidImportance: { DEFAULT: 3, LOW: 2, HIGH: 4, MAX: 5 },
   SchedulableTriggerInputTypes: { DATE: 'date', TIME_INTERVAL: 'timeInterval' },
 }));
 
@@ -236,6 +238,30 @@ jest.mock('react-native-reanimated', () => {
     SlideOutRight: layoutAnimation,
     LayoutAnimationConfig: ({ children }) => children,
   };
+});
+
+// react-native-gesture-handler ships untranspiled TS specs. Provide a chainable
+// Gesture proxy and passthrough GestureDetector so components using scrollView
+// or halfModal render cleanly under Jest.
+jest.mock('react-native-gesture-handler', () => {
+  const { View } = require('react-native');
+  const chainable = () =>
+    new Proxy(
+      {},
+      {
+        get: () => () => chainable(),
+      },
+    );
+  return {
+    Gesture: new Proxy({}, { get: () => () => chainable() }),
+    GestureDetector: ({ children }) => children,
+    GestureHandlerRootView: View,
+  };
+});
+
+jest.mock('expo-linear-gradient', () => {
+  const { View } = require('react-native');
+  return { LinearGradient: View };
 });
 
 // react-native-keyboard-controller requires its native module (it reads
