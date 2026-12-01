@@ -1,11 +1,11 @@
 import { StyleSheet, View } from 'react-native';
 import Animated from 'react-native-reanimated';
-import CustomScrollView from '../../../../functions/CustomElements/scrollView';
 import {
   AMOUNT_HERO_SIZE,
   CENTER,
   CONTENT_KEYBOARD_OFFSET,
   TYPE,
+  USDB_TOKEN_ID,
 } from '../../../../constants';
 import { useCallback, useEffect, useRef, useState, useMemo } from 'react';
 import { useGlobalContextProvider } from '../../../../../context-store/context';
@@ -31,8 +31,6 @@ import { HIDDEN_OPACITY } from '../../../../constants/theme';
 import { SliderProgressAnimation } from '../../../../functions/CustomElements/sendPaymentAnimation';
 import TopBar from '../../../../functions/CustomElements/redesign/TopBar';
 import AmountHero from '../../../../functions/CustomElements/redesign/AmountHero';
-import PaymentMethod from '../../../../functions/CustomElements/redesign/PaymentMethod';
-import SkeletonBar from '../../../../functions/CustomElements/redesign/SkeletonBar';
 import useContentWidth from '../../../../functions/CustomElements/redesign/useContentWidth';
 import { SplitAvatars, formatSplitNames } from './components/splitRecipients';
 import {
@@ -43,23 +41,12 @@ import {
 import { useGlobalContacts } from '../../../../../context-store/globalContacts';
 import { useKeysContext } from '../../../../../context-store/keys';
 import { useUserBalanceContext } from '../../../../../context-store/userBalanceContext';
-import CustomButton from '../../../../functions/CustomElements/button';
-import { useFlashnet } from '../../../../../context-store/flashnetContext';
-import SwapRatesChangedState from './components/swapRatesChangedState';
 import {
-  BTC_ASSET_ADDRESS,
-  calculateFlashnetAmountIn,
-  INTEGRATOR_FEE,
-  USD_ASSET_ADDRESS,
-  dollarsToSats,
-  executeSwap,
-  getUserSwapHistory,
-  satsToDollars,
-  simulateSwap,
-} from '../../../../functions/spark/flashnet';
-import { setFlashnetTransfer } from '../../../../functions/spark/handleFlashnetTransferIds';
-import { waitForSwapCompletion } from '../../../../functions/spark/waitForSwapCompletion';
-import { validateSplitPayment } from '../../../../functions/payments/validateSplitPayment';
+  usdbBalanceCents,
+  validateSplitPayment,
+} from '../../../../functions/payments/validateSplitPayment';
+import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
+import formatBalanceAmount from '../../../../functions/formatNumber';
 import useCurrencyDisplay from '../../../../hooks/useCurrencyDisplay';
 import useDisplayCurrencyController from '../../../../hooks/useDisplayCurrencyController';
 import { useBudgetWarning } from '../../../../hooks/useBudgetWarning';
@@ -68,48 +55,30 @@ import { useAuthContext } from '../../../../../context-store/authContext';
 import { waitForForground } from '../../../../hooks/useWaitForForground';
 import FadedRows from '../../../../functions/CustomElements/redesign/FadedRows';
 import BottomActions from '../../../../functions/CustomElements/redesign/BottomActions';
-import { FADE } from '../../../../functions/CustomElements/redesign/BottomFade';
 import useHeroTop from '../../../../screens/inAccount/confirmTx/useHeroTop';
 import AmountDust from '../../../../screens/inAccount/confirmTx/AmountDust';
 import useSendCommitMotion from '../../../../screens/inAccount/confirmTx/useSendCommitMotion';
 import { waitForDustSpread } from '../../../../screens/inAccount/confirmTx/dustModel';
 
+const USD_DISPLAY = { denomination: 'fiat', forceCurrency: 'USD' };
+
+// A split is paid in its own currency (paymentCurrency): BTC splits send sats
+// from the Bitcoin balance, USD splits send USDB from the Dollars balance.
+// There is no method picker and no swap — if that balance is short, the
+// payment is blocked, never covered by the other balance.
 export default function ConfirmSplitPayment(props) {
   const navigate = useNavigation();
   const {
     enteredPaymentInfo = {},
     errorMessage,
-    selectedPaymentMethod = '',
-    preSelectedPaymentMethod,
-    splitRecipients,
+    splitRecipients = [],
     paymentCurrency,
   } = props.route.params;
 
   const isUSDSplit = paymentCurrency === 'USD';
-  // Set when the send started on a Bitcoin or Dollars balance page: the
-  // funding asset is already chosen, so the picker must not offer the other.
-  const isPaymentMethodLocked = !!preSelectedPaymentMethod;
 
-  const { poolInfoRef, swapLimits, swapUSDPriceDollars } = useFlashnet();
   const { t } = useTranslation();
-  const { bitcoinBalance, dollarBalanceSat, dollarBalanceToken } =
-    useUserBalanceContext();
-
-  // Latest-value ref for balances. The can-pay memo and swap-fee effect read
-  // balance through this ref instead of the reactive context values so balance
-  // is dropped from their dependency arrays. A burst of incoming payments then
-  // can't recompute payment viability or refire simulateSwap mid-send; the
-  // effect still reads the current balance whenever it legitimately re-runs.
-  // The actual send validates live balance at send time.
-  const balanceRef = useRef({
-    bitcoinBalance,
-    dollarBalanceSat,
-    dollarBalanceToken,
-  });
-  balanceRef.current.bitcoinBalance = bitcoinBalance;
-  balanceRef.current.dollarBalanceSat = dollarBalanceSat;
-  balanceRef.current.dollarBalanceToken = dollarBalanceToken;
-
+  const { bitcoinBalance } = useUserBalanceContext();
   const { currentWalletMnemoinc } = useActiveCustodyAccount();
   const { contactsPrivateKey } = useKeysContext();
   const { sparkInformation } = useSparkWallet();
@@ -130,39 +99,60 @@ export default function ConfirmSplitPayment(props) {
   const { authResetkeyRef } = useAuthContext();
   const { tokens } = GetThemeColors();
 
-  const isSendingPayment = useRef(null);
-  const rateAtConfirmEntryRef = useRef(null);
-  const swapFeeKeyRef = useRef(null);
-  const progressAnimationRef = useRef(null);
+  const dollarBalanceCents = usdbBalanceCents(
+    sparkInformation?.tokens?.[USDB_TOKEN_ID],
+  );
+  // Latest balances for the send-time re-check.
+  const balanceRef = useRef({ bitcoinBalance, dollarBalanceCents });
+  balanceRef.current.bitcoinBalance = bitcoinBalance;
+  balanceRef.current.dollarBalanceCents = dollarBalanceCents;
 
-  const [sendingMethod, setSendingMethod] = useState(null); // 'BTC' | 'USD'
-  const [methodConfirmed, setMethodConfirmed] = useState(false);
-  const [paymentFee, setPaymentFee] = useState(0);
+  const isSendingPayment = useRef(null);
+  const progressAnimationRef = useRef(null);
   const didWarnAboutBudget = useRef(false);
-  const [swapPaymentQuote, setSwapPaymentQuote] = useState({});
-  const [rateChangeDetected, setRateChangeDetected] = useState(false);
   const [showProgressAnimation, setShowProgressAnimation] = useState(false);
-  const [isCalculatingFeeQuote, setIsCalculatingFeeQuote] = useState(false);
   const heroTop = useHeroTop();
 
-  // ── Derived totals ──────────────────────────────────────────────────────────
+  // ── Totals, in the split's own unit ─────────────────────────────────────────
 
+  // Each share in its own unit: cents for USD, sats for BTC.
+  const shares = useMemo(
+    () =>
+      splitRecipients.map(r => (isUSDSplit ? r?.amountCents : r?.amountSats)),
+    [splitRecipients, isUSDSplit],
+  );
+  const totalNative = useMemo(
+    () => shares.reduce((sum, v) => sum + (Number(v) || 0), 0),
+    [shares],
+  );
+  // Sats for budget warnings and the BTC display; for USD this is an estimate.
   const totalSplitSats = useMemo(
     () =>
       Math.round(
-        splitRecipients?.reduce((sum, r) => sum + (r.amountSats || 0), 0),
+        splitRecipients.reduce((s, r) => s + (r.amountSats || 0), 0),
       ) || 0,
     [splitRecipients],
   );
 
-  const totalSplitDollars = useMemo(() => {
-    if (!isUSDSplit) return 0;
-    const cents = splitRecipients?.reduce(
-      (sum, r) => sum + (r.amountCents || 0),
-      0,
-    );
-    return (cents || 0) / 100;
-  }, [isUSDSplit, splitRecipients]);
+  // Stale or mismatched state never reaches the slider.
+  const isSplitValid =
+    (paymentCurrency === 'BTC' || paymentCurrency === 'USD') &&
+    splitRecipients.length > 0 &&
+    splitRecipients.every(r => r?.currency === paymentCurrency) &&
+    shares.every(v => Number.isSafeInteger(v) && v > 0);
+
+  const balanceCheck = useMemo(
+    () =>
+      validateSplitPayment({
+        paymentCurrency,
+        total: totalNative,
+        bitcoinBalance,
+        dollarBalanceCents,
+      }),
+    [paymentCurrency, totalNative, bitcoinBalance, dollarBalanceCents],
+  );
+
+  // ── Display ─────────────────────────────────────────────────────────────────
 
   const initialDisplayCurrency = useMemo(
     () =>
@@ -179,7 +169,6 @@ export default function ConfirmSplitPayment(props) {
     usdFiatStats,
     masterInfoObject,
   });
-
   const {
     primaryDisplay,
     secondaryDisplay,
@@ -193,274 +182,74 @@ export default function ConfirmSplitPayment(props) {
     masterInfoObject,
     isSendingPayment: isSendingPayment.current,
   });
+  const displayDetails = {
+    masterInfoObject,
+    primaryDisplay,
+    secondaryDisplay,
+    conversionFiatStats,
+    fiatStats,
+  };
 
-  // Kept current so the success-page handoff reads the live display config
-  // rather than a stale value captured in the sendPayment useCallback closure.
-  const primaryDisplayRef = useRef(primaryDisplay);
-  useEffect(() => {
-    primaryDisplayRef.current = primaryDisplay;
-  }, [primaryDisplay]);
+  // USD amounts are shown from cents, never round-tripped through sats.
+  const formatUSD = cents =>
+    displayCorrectDenomination({
+      amount: formatBalanceAmount(
+        (cents / 100).toFixed(2),
+        false,
+        masterInfoObject,
+      ),
+      masterInfoObject: {
+        ...masterInfoObject,
+        userBalanceDenomination: 'fiat',
+      },
+      forceCurrency: 'USD',
+      convertAmount: false,
+      fiatStats,
+    });
+  const formatShare = value =>
+    isUSDSplit
+      ? formatUSD(value)
+      : formatAmountText(convertSatsToDisplay(value), displayDetails);
+  const formatNative = value =>
+    isUSDSplit
+      ? formatUSD(value)
+      : displayCorrectDenomination({
+          amount: value,
+          masterInfoObject: {
+            ...masterInfoObject,
+            userBalanceDenomination: 'sats',
+          },
+          fiatStats,
+        });
 
-  const displayAmount = convertSatsToDisplay(totalSplitSats);
+  // Kept current so the success-page handoff reads the live display.
+  const paymentDisplay = isUSDSplit ? USD_DISPLAY : primaryDisplay;
+  const displayAmount = isUSDSplit
+    ? (totalNative / 100).toFixed(2)
+    : convertSatsToDisplay(totalSplitSats);
+  const paymentDisplayRef = useRef(paymentDisplay);
+  paymentDisplayRef.current = paymentDisplay;
   const displayAmountRef = useRef(displayAmount);
   displayAmountRef.current = displayAmount;
 
+  const currencyName = t(
+    isUSDSplit ? 'constants.dollars_upper' : 'constants.bitcoin_upper',
+  );
+  const insufficientText = check =>
+    t('contacts.splitBill.errors.insufficientBalance', {
+      currency: currencyName,
+      required: formatNative(check.required),
+      available: formatNative(check.available),
+    });
+
   const { shouldWarn } = useBudgetWarning(totalSplitSats);
 
-  // ── Balance validation ──────────────────────────────────────────────────────
-
-  const { canPayBTC, canPayUSD } = useMemo(() => {
-    // eslint-disable-next-line no-shadow -- read frozen balance, decoupled from live deps
-    const { bitcoinBalance, dollarBalanceSat } = balanceRef.current;
-    const price = poolInfoRef.currentPriceAInB;
-    return validateSplitPayment({
-      totalSats: totalSplitSats,
-      paymentCurrency,
-      bitcoinBalance,
-      dollarBalanceSat,
-      swapLimits,
-      price,
-      masterInfoObject,
-      swapUSDPriceDollars,
-      t,
-    });
-    // swapUSDPriceDollars used as reactive proxy for price changes
-  }, [
-    totalSplitSats,
-    paymentCurrency,
-    swapLimits,
-    masterInfoObject,
-    swapUSDPriceDollars,
-    swapUSDPriceDollars,
-  ]);
-
-  console.log(canPayBTC, canPayUSD, 'testing');
-
-  // ── Auto-select / initialize sending method on mount ───────────────────────
-
-  useEffect(() => {
-    if (canPayBTC && !canPayUSD) {
-      setSendingMethod('BTC');
-      setMethodConfirmed(true);
-    } else if (canPayUSD && !canPayBTC) {
-      setSendingMethod('USD');
-      setMethodConfirmed(true);
-    } else {
-      // Both viable — default to the pre-selected method for the picker display
-      const pre = selectedPaymentMethod || preSelectedPaymentMethod;
-      setSendingMethod(pre === 'USD' ? 'USD' : 'BTC');
-    }
-  }, []);
-
-  // ── Watch route params for method selection returning from modal ────────────
-
-  useEffect(() => {
-    const method = props.route.params?.selectedPaymentMethod;
-    if (method === 'BTC' && canPayBTC) setSendingMethod('BTC');
-    else if (method === 'USD' && canPayUSD) setSendingMethod('USD');
-  }, [props.route.params?.selectedPaymentMethod, canPayBTC, canPayUSD]);
-
-  // ── UI state machine ────────────────────────────────────────────────────────
-
-  const uiState = useMemo(() => {
-    if (rateChangeDetected) return 'SWAP_RATES_CHANGED';
-    if (!methodConfirmed) return 'CHOOSE_METHOD';
-    return 'CONFIRM_PAYMENT';
-  }, [rateChangeDetected, methodConfirmed]);
-
-  // ── Swap detection ──────────────────────────────────────────────────────────
-
-  const needsSwap =
-    (isUSDSplit && sendingMethod === 'BTC') ||
-    (!isUSDSplit && sendingMethod === 'USD');
-
-  const swapQuoteReady =
-    !needsSwap ||
-    (!!swapPaymentQuote && Object.keys(swapPaymentQuote).length > 0);
-
   const canSendPayment =
-    uiState === 'CONFIRM_PAYMENT' &&
-    totalSplitSats > 0 &&
-    swapQuoteReady &&
-    !isSendingPayment.current;
-
-  // ── Swap fee calculation ────────────────────────────────────────────────────
-
-  const min_usd_swap_amount = useMemo(
-    () =>
-      Math.round(dollarsToSats(swapLimits.usd, poolInfoRef.currentPriceAInB)),
-    [swapUSDPriceDollars, swapLimits],
-  );
-
-  useEffect(() => {
-    let cancelled = false;
-    // eslint-disable-next-line no-shadow -- read frozen balance, decoupled from live deps
-    const { bitcoinBalance, dollarBalanceSat } = balanceRef.current;
-
-    const clearSwapFee = () => {
-      swapFeeKeyRef.current = null;
-      setPaymentFee(0);
-      setSwapPaymentQuote({});
-      setIsCalculatingFeeQuote(false);
-    };
-
-    const runSwapFeeCalc = async () => {
-      try {
-        if (isSendingPayment.current) return;
-        if (!poolInfoRef?.currentPriceAInB || !poolInfoRef?.lpPublicKey) return;
-        if (!sendingMethod || !needsSwap) {
-          clearSwapFee();
-          return;
-        }
-        setIsCalculatingFeeQuote(true);
-
-        const price = poolInfoRef.currentPriceAInB;
-
-        if (!isUSDSplit && sendingMethod === 'USD') {
-          // USD→BTC swap: user pays USD, recipients get BTC
-          const shortfallSats = totalSplitSats;
-          if (shortfallSats <= 0) {
-            clearSwapFee();
-            return;
-          }
-
-          const key = `usd-btc:${shortfallSats}:${price}:${dollarBalanceSat}`;
-          if (swapFeeKeyRef.current === key) return;
-          swapFeeKeyRef.current = key;
-
-          const amountToSendConversion = satsToDollars(shortfallSats, price);
-          const usdBalanceConversion = satsToDollars(dollarBalanceSat, price);
-
-          const maxAmount = Math.min(
-            amountToSendConversion,
-            usdBalanceConversion,
-          );
-          const usdAmount = Math.ceil(maxAmount.toFixed(2) * Math.pow(10, 6));
-
-          const result = await simulateSwap(currentWalletMnemoinc, {
-            poolId: poolInfoRef.lpPublicKey,
-            assetInAddress: USD_ASSET_ADDRESS,
-            assetOutAddress: BTC_ASSET_ADDRESS,
-            amountIn: usdAmount,
-          });
-
-          if (cancelled) return;
-          if (!result?.didWork) {
-            clearSwapFee();
-            return;
-          }
-
-          const fees = result.simulation.feePaidAssetIn;
-          const satFee = Math.round(
-            dollarsToSats(fees / Math.pow(10, 6), price),
-          );
-
-          setPaymentFee(satFee);
-          setSwapPaymentQuote({
-            ...result.simulation,
-            warn: parseFloat(result.simulation.priceImpact) > 3,
-            poolId: poolInfoRef.lpPublicKey,
-            assetInAddress: USD_ASSET_ADDRESS,
-            assetOutAddress: BTC_ASSET_ADDRESS,
-            amountIn: usdAmount,
-            satFee,
-            bitcoinBalance,
-            dollarBalanceSat,
-          });
-        }
-
-        if (isUSDSplit && sendingMethod === 'BTC') {
-          // BTC→USD swap: user pays BTC, recipients get USD
-          const satAmount = Math.round(dollarsToSats(totalSplitDollars, price));
-          if (satAmount <= 0) {
-            clearSwapFee();
-            return;
-          }
-
-          const key = `btc-usd:${satAmount}:${price}:${bitcoinBalance}`;
-          if (swapFeeKeyRef.current === key) return;
-          swapFeeKeyRef.current = key;
-
-          const result = await simulateSwap(currentWalletMnemoinc, {
-            poolId: poolInfoRef.lpPublicKey,
-            assetInAddress: BTC_ASSET_ADDRESS,
-            assetOutAddress: USD_ASSET_ADDRESS,
-            amountIn: satAmount,
-          });
-
-          if (cancelled) return;
-          if (!result?.didWork) {
-            clearSwapFee();
-            return;
-          }
-
-          const fees = Number(result.simulation.feePaidAssetIn);
-          const satFee = Math.round(
-            dollarsToSats(fees / Math.pow(10, 6), price) +
-              satAmount * INTEGRATOR_FEE,
-          );
-
-          setPaymentFee(satFee);
-          setSwapPaymentQuote({
-            ...result.simulation,
-            warn: parseFloat(result.simulation.priceImpact) > 3,
-            poolId: poolInfoRef.lpPublicKey,
-            assetInAddress: BTC_ASSET_ADDRESS,
-            assetOutAddress: USD_ASSET_ADDRESS,
-            amountIn: satAmount,
-            satFee,
-            bitcoinBalance,
-            dollarBalanceSat,
-          });
-        }
-      } catch (err) {
-        console.log('error calculating fee quote', err);
-      } finally {
-        setIsCalculatingFeeQuote(false);
-      }
-    };
-
-    runSwapFeeCalc();
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    sendingMethod,
-    needsSwap,
-    isUSDSplit,
-    poolInfoRef,
-    totalSplitSats,
-    totalSplitDollars,
-    min_usd_swap_amount,
-    swapLimits.bitcoin,
-    currentWalletMnemoinc,
-  ]);
-
-  // ── Rate-change detection ───────────────────────────────────────────────────
-
-  useEffect(() => {
-    if (uiState === 'CONFIRM_PAYMENT') {
-      if (rateAtConfirmEntryRef.current === null) {
-        rateAtConfirmEntryRef.current = swapUSDPriceDollars;
-      }
-      if (
-        rateAtConfirmEntryRef.current !== null &&
-        swapUSDPriceDollars !== rateAtConfirmEntryRef.current &&
-        needsSwap &&
-        !canSendPayment &&
-        !isSendingPayment.current
-      ) {
-        setRateChangeDetected(true);
-      }
-    } else if (uiState !== 'SWAP_RATES_CHANGED') {
-      rateAtConfirmEntryRef.current = null;
-      setRateChangeDetected(false);
-    }
-  }, [uiState, swapUSDPriceDollars, canSendPayment, needsSwap]);
+    isSplitValid && balanceCheck.canPay && !isSendingPayment.current;
 
   useEffect(() => {
     if (
-      uiState === 'CONFIRM_PAYMENT' &&
+      canSendPayment &&
       shouldWarn &&
       !didWarnAboutBudget.current &&
       !isSendingPayment.current
@@ -472,38 +261,7 @@ export default function ConfirmSplitPayment(props) {
         sendingAmount: totalSplitSats,
       });
     }
-  }, [uiState, shouldWarn, totalSplitSats]);
-
-  // ── Handlers ────────────────────────────────────────────────────────────────
-
-  const handleRateChangedReset = useCallback(() => {
-    rateAtConfirmEntryRef.current = null;
-    setRateChangeDetected(false);
-    setMethodConfirmed(false);
-    setSendingMethod(
-      canPayBTC && !canPayUSD
-        ? 'BTC'
-        : canPayUSD && !canPayBTC
-        ? 'USD'
-        : sendingMethod,
-    );
-  }, [canPayBTC, canPayUSD, sendingMethod]);
-
-  const handleSelectPaymentMethod = useCallback(
-    showNextScreen => {
-      if (showNextScreen) {
-        if (!sendingMethod) return;
-        setMethodConfirmed(true);
-      } else {
-        navigate.navigate('CustomHalfModal', {
-          wantedContent: 'SelectPaymentMethod',
-          selectedPaymentMethod: sendingMethod || 'user-choice',
-          fromPage: 'ConfirmSplitPayment',
-        });
-      }
-    },
-    [navigate, sendingMethod],
-  );
+  }, [canSendPayment, shouldWarn, totalSplitSats]);
 
   const errorMessageNavigation = useCallback(
     reason => {
@@ -519,10 +277,26 @@ export default function ConfirmSplitPayment(props) {
   );
 
   // ── Payment execution ───────────────────────────────────────────────────────
-  console.log(swapPaymentQuote);
+
   const sendPayment = useCallback(async () => {
     if (!canSendPayment) return;
     if (isSendingPayment.current) return;
+
+    // Re-check the live balance of the split's own currency at send time.
+    const liveCheck = validateSplitPayment({
+      paymentCurrency,
+      total: totalNative,
+      bitcoinBalance: balanceRef.current.bitcoinBalance,
+      dollarBalanceCents: balanceRef.current.dollarBalanceCents,
+    });
+    if (!liveCheck.canPay) {
+      errorMessageNavigation(
+        liveCheck.reason === 'insufficient'
+          ? insufficientText(liveCheck)
+          : undefined,
+      );
+      return;
+    }
 
     isSendingPayment.current = true;
     isSendingPayingEventEmiiter.emit(SENDING_PAYMENT_EVENT_NAME, true);
@@ -534,117 +308,10 @@ export default function ConfirmSplitPayment(props) {
     const startAuthResetKey = authResetkeyRef.current;
 
     try {
-      const splitMemo = enteredPaymentInfo?.description || '';
-      let executionResponse;
-
-      if (needsSwap) {
-        if (!swapPaymentQuote || !Object.keys(swapPaymentQuote).length) {
-          throw new Error('Swap quote not available');
-        }
-        if (!poolInfoRef?.currentPriceAInB) {
-          throw new Error('Pool info not available');
-        }
-
-        if (sendingMethod === 'USD') {
-          // USD→BTC swap
-          const formatted = calculateFlashnetAmountIn({
-            baseAmountIn:
-              swapPaymentQuote.amountIn +
-              Number(swapPaymentQuote.feePaidAssetIn),
-            isUsdAssetIn: true,
-            dollarBalanceSat,
-            currentPriceAInB: poolInfoRef.currentPriceAInB,
-          });
-          executionResponse = await executeSwap(currentWalletMnemoinc, {
-            poolId: swapPaymentQuote.poolId || poolInfoRef.lpPublicKey,
-            assetInAddress: USD_ASSET_ADDRESS,
-            assetOutAddress: BTC_ASSET_ADDRESS,
-            amountIn: formatted,
-          });
-        } else {
-          // BTC→USD swap
-          const formatted = calculateFlashnetAmountIn({
-            baseAmountIn:
-              swapPaymentQuote.amountIn +
-              Math.round(
-                dollarsToSats(
-                  Number(swapPaymentQuote.feePaidAssetIn) / Math.pow(10, 6),
-                ),
-              ),
-            isUsdAssetIn: false,
-            maxBalance: bitcoinBalance,
-          });
-          executionResponse = await executeSwap(currentWalletMnemoinc, {
-            poolId: swapPaymentQuote.poolId || poolInfoRef.lpPublicKey,
-            assetInAddress: BTC_ASSET_ADDRESS,
-            assetOutAddress: USD_ASSET_ADDRESS,
-            amountIn: formatted,
-          });
-        }
-
-        if (!executionResponse?.didWork) {
-          throw new Error(
-            executionResponse?.error || 'Error when executing swap',
-          );
-        }
-
-        const outboundTransferId = executionResponse.swap.outboundTransferId;
-        setFlashnetTransfer(outboundTransferId);
-
-        const userSwaps = await getUserSwapHistory(currentWalletMnemoinc, 5);
-        if (userSwaps.didWork) {
-          const swap = userSwaps.swaps.find(
-            s => s.outboundTransferId === outboundTransferId,
-          );
-          if (swap) setFlashnetTransfer(swap.inboundTransferId);
-        }
-
-        await waitForSwapCompletion(currentWalletMnemoinc, outboundTransferId);
-      }
-
-      let effectiveSplitRecipients = splitRecipients;
-      if (needsSwap && executionResponse?.swap?.amountOut != null) {
-        const amountOut = Number(executionResponse.swap.amountOut);
-
-        if (sendingMethod === 'USD') {
-          // USD→BTC: amountOut is in satoshis
-          if (amountOut < totalSplitSats) {
-            effectiveSplitRecipients = splitRecipients.map(r => ({
-              ...r,
-              amountSats: Math.floor(
-                (r.proportion ?? r.amountSats / totalSplitSats) * amountOut,
-              ),
-            }));
-          }
-        } else {
-          // BTC→USD: amountOut is in USD base units (10_000 per cent)
-          const totalSplitCents = splitRecipients.reduce(
-            (sum, r) => sum + (r.amountCents || 0),
-            0,
-          );
-          if (amountOut < totalSplitCents * 10_000) {
-            effectiveSplitRecipients = splitRecipients.map(r => ({
-              ...r,
-              amountCents: Math.floor(
-                (r.proportion ?? (r.amountCents || 0) / totalSplitCents) *
-                  (amountOut / 10_000),
-              ),
-            }));
-          }
-        }
-      }
-
-      const swapFee = needsSwap
-        ? dollarsToSats(
-            executionResponse.swap.feeAmount / Math.pow(10, 6),
-            poolInfoRef.currentPriceAInB,
-          )
-        : 0;
-
       const result = await bulkSparkPayment(
         currentWalletMnemoinc,
-        effectiveSplitRecipients,
-        splitMemo,
+        splitRecipients,
+        enteredPaymentInfo?.description || '',
         sparkInformation?.identityPubKey,
         {
           globalContactsInformation,
@@ -653,7 +320,7 @@ export default function ConfirmSplitPayment(props) {
           currentTime: Date.now(),
         },
         paymentCurrency,
-        swapFee,
+        0, // no swap, so no swap fee
       );
 
       isSendingPayingEventEmiiter.emit(SENDING_PAYMENT_EVENT_NAME, false);
@@ -684,7 +351,7 @@ export default function ConfirmSplitPayment(props) {
             error: result.error,
             splitHasFailures: result?.failed?.length > 0,
             splitRecipients,
-            paymentDisplay: primaryDisplayRef.current,
+            paymentDisplay: paymentDisplayRef.current,
             displayAmount: displayAmountRef.current,
           });
         });
@@ -701,33 +368,23 @@ export default function ConfirmSplitPayment(props) {
     }
   }, [
     canSendPayment,
-    needsSwap,
-    swapPaymentQuote,
-    sendingMethod,
+    paymentCurrency,
+    totalNative,
     enteredPaymentInfo,
     currentWalletMnemoinc,
     splitRecipients,
-    paymentCurrency,
     sparkInformation,
     globalContactsInformation,
     contactsPrivateKey,
     masterInfoObject,
     navigate,
     errorMessageNavigation,
-    bitcoinBalance,
-    dollarBalanceSat,
-    poolInfoRef,
   ]);
 
   // Commit motion: see useSendCommitMotion.
-  const displayDetails = {
-    masterInfoObject,
-    primaryDisplay,
-    secondaryDisplay,
-    conversionFiatStats,
-    fiatStats,
-  };
-  const amountText = formatAmountText(displayAmount, displayDetails);
+  const amountText = isUSDSplit
+    ? formatUSD(totalNative)
+    : formatAmountText(displayAmount, displayDetails);
   const {
     reduced,
     swipeProgress,
@@ -739,272 +396,164 @@ export default function ConfirmSplitPayment(props) {
     dustProps,
   } = useSendCommitMotion(showProgressAnimation, amountText);
 
-  // ── Early exit for error state ──────────────────────────────────────────────
+  // ── Early exits ─────────────────────────────────────────────────────────────
 
   if (errorMessage) {
     return <ErrorWithPayment reason={errorMessage} />;
   }
-
-  // ── Derived display ─────────────────────────────────────────────────────────
-
-  const sendingAsset =
-    sendingMethod === 'USD' || (!sendingMethod && isUSDSplit)
-      ? t('constants.dollars_upper')
-      : t('constants.bitcoin_upper');
+  if (!isSplitValid) {
+    return (
+      <ErrorWithPayment reason={t('contacts.splitBill.errors.invalidSplit')} />
+    );
+  }
 
   // ── Render ──────────────────────────────────────────────────────────────────
 
-  const secondaryText = formatSecondaryText(totalSplitSats, displayDetails);
-  const isConfirm = uiState === 'CONFIRM_PAYMENT';
-  const Body = isConfirm ? View : CustomScrollView;
-  const feeText = formatFeeText(paymentFee, displayDetails);
-
-  // Names and shares for the recipient row. Display only: equal shares differ
-  // by at most the remainder the last person absorbs.
+  // A USD split is paid in dollars: no "Bitcoin amount" line that could read
+  // as what is sent.
+  const secondaryText = isUSDSplit
+    ? ''
+    : formatSecondaryText(totalSplitSats, displayDetails);
+  const feeText = isUSDSplit ? formatUSD(0) : formatFeeText(0, displayDetails);
   const splitNamesText = formatSplitNames(splitRecipients, t);
-  const shareValues = (splitRecipients || []).map(r =>
-    isUSDSplit ? r?.amountCents || 0 : r?.amountSats || 0,
+  const isShort = balanceCheck.reason === 'insufficient';
+
+  // Label/value row; the divider sits between rows, not after the last.
+  const row = (key, label, value, valueColor, isLast = false) => (
+    <View key={key}>
+      <View style={styles.row}>
+        <ThemeText
+          variant="body"
+          CustomNumberOfLines={1}
+          styles={[styles.rowLabel, { color: tokens.muted }]}
+          content={label}
+        />
+        <ThemeText
+          variant="body"
+          CustomNumberOfLines={1}
+          styles={[styles.rowValue, valueColor && { color: valueColor }]}
+          content={value}
+        />
+      </View>
+      {!isLast && (
+        <View style={[styles.divider, { backgroundColor: tokens.divider }]} />
+      )}
+    </View>
   );
-  const isEvenSplit =
-    shareValues.length > 0 &&
-    Math.max(...shareValues) - Math.min(...shareValues) <
-      Math.max(shareValues.length, 1);
-  const splitShareText = isEvenSplit
-    ? t('wallet.sendPages.reviewParts.splitEven')
-    : t('wallet.sendPages.reviewParts.splitDifferent');
 
   return (
     <GlobalThemeView useStandardWidth={false}>
       <View style={[styles.replacementContainer, { width: contentWidth }]}>
-        <TopBar title={t('constants.send')} />
-        {/* Confirm: hero fixed, only the rows scroll (FadedRows) */}
-        <Body
-          {...(isConfirm
-            ? { style: [styles.body, { paddingTop: heroTop }] }
-            : {
-                contentContainerStyle:
-                  uiState === 'SWAP_RATES_CHANGED'
-                    ? styles.swapContainer
-                    : styles.balanceScrollContainer,
-              })}
-        >
-          {/* Amount display — always shown except during rate-change intercept */}
-          {uiState !== 'SWAP_RATES_CHANGED' && (
-            <View
-              style={styles.hero}
-              onLayout={isConfirm ? onHeroLayout : undefined}
-            >
-              {!isConfirm && (
-                <ThemeText
-                  styles={[styles.secondary, { color: tokens.muted }]}
-                  content={t('wallet.sendPages.reviewParts.sending')}
-                />
-              )}
-              <Animated.View
-                style={[styles.heroAmount, isConfirm && heroStyle]}
-              >
-                <AmountHero
-                  amount={amountText}
-                  formatAmount={false}
-                  amountSize={AMOUNT_HERO_SIZE.primary}
-                  fill
-                />
-              </Animated.View>
-              {isConfirm && !reduced && (
-                <AmountDust {...dustProps} color={tokens.ink} />
-              )}
-            </View>
+        <TopBar
+          title={t(
+            isUSDSplit
+              ? 'contacts.sendAndRequestPage.sendDollars'
+              : 'contacts.sendAndRequestPage.sendBitcoin',
           )}
+        />
+        {/* Hero fixed, only the rows scroll (FadedRows) */}
+        <View style={[styles.body, { paddingTop: heroTop }]}>
+          <View style={styles.hero} onLayout={onHeroLayout}>
+            <Animated.View style={[styles.heroAmount, heroStyle]}>
+              <AmountHero
+                amount={amountText}
+                formatAmount={false}
+                amountSize={AMOUNT_HERO_SIZE.primary}
+                fill
+              />
+            </Animated.View>
+            {!reduced && <AmountDust {...dustProps} color={tokens.ink} />}
+          </View>
 
           {/* Recipient line, then flush rows */}
-          {isConfirm && (
-            <>
-              <View style={styles.toLine}>
-                <Animated.View
-                  style={[
-                    styles.line,
-                    { backgroundColor: tokens.surface },
-                    toLineStyle,
-                  ]}
-                  accessible
-                  accessibilityLabel={splitNamesText}
-                  pointerEvents="none"
-                >
-                  <SplitAvatars contacts={splitRecipients} />
-                </Animated.View>
-                <Animated.View
-                  style={[styles.sendingTo, sendingToStyle]}
-                  pointerEvents="none"
-                >
-                  <ThemeText
-                    styles={[styles.lineText, { color: tokens.muted }]}
-                    CustomNumberOfLines={2}
-                    content={t('wallet.stablecoinSend.sendingTo', {
-                      address: splitNamesText,
-                    })}
-                  />
-                </Animated.View>
-              </View>
-              <View style={styles.spacer} />
-              <FadedRows style={styles.rows}>
-                <Animated.View
-                  pointerEvents={showProgressAnimation ? 'none' : 'auto'}
-                  style={rowsStyle}
-                >
-                  <View style={styles.row}>
-                    <ThemeText
-                      variant="body"
-                      styles={{ color: tokens.muted }}
-                      content={t('wallet.sendPages.reviewParts.splitType')}
-                    />
-                    <ThemeText
-                      variant="body"
-                      CustomNumberOfLines={1}
-                      styles={styles.rowValue}
-                      content={splitShareText}
-                    />
-                  </View>
-                  <View
-                    style={[
-                      styles.divider,
-                      { backgroundColor: tokens.divider },
-                    ]}
-                  />
-                  {!!secondaryText && (
-                    <>
-                      <View style={styles.row}>
-                        <ThemeText
-                          variant="body"
-                          styles={{ color: tokens.muted }}
-                          content={
-                            primaryDisplay.denomination === 'fiat'
-                              ? t('wallet.stablecoinSend.bitcoinAmount')
-                              : t('wallet.sendPages.reviewParts.fiatAmount', {
-                                  currency:
-                                    secondaryDisplay?.forceCurrency ||
-                                    masterInfoObject.fiatCurrency,
-                                })
-                          }
-                        />
-                        <ThemeText
-                          variant="body"
-                          CustomNumberOfLines={1}
-                          styles={styles.rowValue}
-                          content={secondaryText}
-                        />
-                      </View>
-                      <View
-                        style={[
-                          styles.divider,
-                          { backgroundColor: tokens.divider },
-                        ]}
-                      />
-                    </>
-                  )}
-                  <View style={styles.row}>
-                    <ThemeText
-                      variant="body"
-                      styles={{ color: tokens.muted }}
-                      content={t('constants.fee')}
-                    />
-                    {isCalculatingFeeQuote ? (
-                      <SkeletonBar width={96} height={14} borderRadius={7} />
-                    ) : (
-                      <ThemeText
-                        variant="body"
-                        CustomNumberOfLines={1}
-                        styles={styles.rowValue}
-                        content={feeText}
-                      />
-                    )}
-                  </View>
-                </Animated.View>
-              </FadedRows>
-            </>
-          )}
+          <View style={styles.toLine}>
+            <Animated.View
+              style={[
+                styles.line,
+                { backgroundColor: tokens.surface },
+                toLineStyle,
+              ]}
+              accessible
+              accessibilityLabel={splitNamesText}
+              pointerEvents="none"
+            >
+              <SplitAvatars contacts={splitRecipients} />
+            </Animated.View>
+            <Animated.View
+              style={[styles.sendingTo, sendingToStyle]}
+              pointerEvents="none"
+            >
+              <ThemeText
+                styles={[styles.lineText, { color: tokens.muted }]}
+                CustomNumberOfLines={2}
+                content={t('wallet.stablecoinSend.sendingTo', {
+                  address: splitNamesText,
+                })}
+              />
+            </Animated.View>
+          </View>
+          <View style={styles.spacer} />
+          <FadedRows style={styles.rows}>
+            <Animated.View
+              pointerEvents={showProgressAnimation ? 'none' : 'auto'}
+              style={rowsStyle}
+            >
+              {row(
+                'method',
+                t('constants.payWith'),
+                currencyName,
+                isShort ? tokens.danger : undefined,
+              )}
+              {!!secondaryText &&
+                row(
+                  'secondary',
+                  primaryDisplay.denomination === 'fiat'
+                    ? t('wallet.stablecoinSend.bitcoinAmount')
+                    : // Approximate only: this split is paid in Bitcoin.
+                      t('contacts.splitBill.approxValue', {
+                        currency:
+                          secondaryDisplay?.forceCurrency ||
+                          masterInfoObject.fiatCurrency,
+                      }),
+                  secondaryText,
+                )}
+              {row('fee', t('constants.fee'), feeText, undefined, true)}
+            </Animated.View>
+          </FadedRows>
+        </View>
 
-          {/* Payment method picker */}
-          {uiState === 'CHOOSE_METHOD' && (
-            <PaymentMethod
-              determinePaymentMethod={
-                canPayBTC && canPayUSD
-                  ? sendingMethod || 'user-choice'
-                  : sendingMethod
-              }
-              handleSelectPaymentMethod={() => handleSelectPaymentMethod(false)}
-              bitcoinBalance={bitcoinBalance}
-              dollarBalanceToken={dollarBalanceToken}
-              masterInfoObject={masterInfoObject}
-              fiatStats={fiatStats}
-              uiState={uiState}
-              t={t}
-              showBitcoinCardOnly={!canPayUSD}
-              containerStyles={styles.card}
-              locked={isPaymentMethodLocked}
+        <BottomActions fade={false}>
+          {isShort && !showProgressAnimation && (
+            <ThemeText
+              accessibilityLiveRegion="polite"
+              styles={[styles.shortText, { color: tokens.danger }]}
+              content={insufficientText(balanceCheck)}
             />
           )}
-
-          {/* Rates changed */}
-          {uiState === 'SWAP_RATES_CHANGED' && <SwapRatesChangedState />}
-        </Body>
-
-        {/* CHOOSE_METHOD — continue button */}
-        {uiState === 'CHOOSE_METHOD' && (
-          <BottomActions>
-            <CustomButton
-              size="regular"
-              buttonStyles={{
-                ...CENTER,
-                opacity: sendingMethod ? 1 : HIDDEN_OPACITY,
-              }}
-              actionFunction={() => handleSelectPaymentMethod(true)}
-              textContent={t('constants.review')}
-            />
-          </BottomActions>
-        )}
-
-        {/* SWAP_RATES_CHANGED — reset CTA */}
-        {uiState === 'SWAP_RATES_CHANGED' && (
-          <BottomActions>
-            <CustomButton
-              size="regular"
-              buttonStyles={{ alignSelf: 'stretch', ...CENTER }}
-              actionFunction={handleRateChangedReset}
-              textContent={t(
-                'wallet.sendPages.sendPaymentScreen.swapRatesChangedButton',
-              )}
-            />
-          </BottomActions>
-        )}
-
-        {/* CONFIRM_PAYMENT — swipe slider or progress animation */}
-        {uiState === 'CONFIRM_PAYMENT' && (
-          <BottomActions fade={false}>
-            <View style={styles.buttonContainer}>
-              {showProgressAnimation ? (
-                <SliderProgressAnimation
-                  ref={progressAnimationRef}
-                  isVisible={showProgressAnimation}
-                  textColor={tokens.onAccent}
-                  backgroundColor={tokens.accent}
-                  width={1}
-                />
-              ) : (
-                <SwipeButtonNew
-                  variant="redesign"
-                  title={t('wallet.sendPages.reviewParts.slideToSend')}
-                  onSwipeSuccess={sendPayment}
-                  progress={swipeProgress}
-                  resetAfterSuccessAnimDuration={true}
-                  shouldResetAfterSuccess={!canSendPayment}
-                  containerStyles={{
-                    opacity: canSendPayment ? 1 : HIDDEN_OPACITY,
-                  }}
-                />
-              )}
-            </View>
-          </BottomActions>
-        )}
+          <View style={styles.buttonContainer}>
+            {showProgressAnimation ? (
+              <SliderProgressAnimation
+                ref={progressAnimationRef}
+                isVisible={showProgressAnimation}
+                textColor={tokens.onAccent}
+                backgroundColor={tokens.accent}
+                width={1}
+              />
+            ) : (
+              <SwipeButtonNew
+                variant="redesign"
+                title={t('wallet.sendPages.reviewParts.slideToSend')}
+                onSwipeSuccess={sendPayment}
+                progress={swipeProgress}
+                resetAfterSuccessAnimDuration={true}
+                shouldResetAfterSuccess={!canSendPayment}
+                containerStyles={{
+                  opacity: canSendPayment ? 1 : HIDDEN_OPACITY,
+                }}
+              />
+            )}
+          </View>
+        </BottomActions>
       </View>
     </GlobalThemeView>
   );
@@ -1018,7 +567,6 @@ const styles = StyleSheet.create({
   hero: { alignItems: 'center' },
   // Full width: the hero text centres itself (AmountHero `fill`).
   heroAmount: { alignSelf: 'stretch' },
-  secondary: { marginTop: 4, textAlign: 'center' },
   toLine: { marginTop: 10, alignItems: 'center' },
   line: {
     maxWidth: 300,
@@ -1032,7 +580,6 @@ const styles = StyleSheet.create({
     borderRadius: 999,
   },
   lineText: { ...TYPE.body, textAlign: 'center' },
-  lineNames: { flexShrink: 1 },
   sendingTo: {
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
@@ -1049,14 +596,14 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     marginHorizontal: 12,
   },
+  rowLabel: { flexShrink: 1 },
   rowValue: { flexShrink: 1, textAlign: 'right' },
   divider: { height: StyleSheet.hairlineWidth },
-  swapContainer: { flexGrow: 1, paddingTop: 132, paddingBottom: FADE },
   body: { flex: 1 },
-  balanceScrollContainer: {
-    flexGrow: 1,
-    paddingTop: 72,
-    paddingBottom: FADE,
+  shortText: {
+    ...TYPE.body,
+    textAlign: 'center',
+    marginBottom: CONTENT_KEYBOARD_OFFSET,
   },
   buttonContainer: {
     alignItems: 'center',

@@ -1747,8 +1747,19 @@
         "noAmount_custom": "Please make sure everyone has an amount.",
         "noDescription": "Please add a description for this split.",
         "noContactsSelected": "Please select at least one other contact to continue",
-        "contactLookupFailed": "Couldn't load the payment info for one or more contacts. Please try again."
-      }
+        "contactLookupFailed": "Couldn't load the payment info for one or more contacts. Please try again.",
+        "insufficientBalance": "Not enough {{currency}}. This split needs {{required}} and you have {{available}}.",
+        "invalidSplit": "This split is out of date. Go back and set it up again."
+      },
+      "splitWith": "Split with {{names}}",
+      "evenHint": "Split evenly between {{count}} people",
+      "customHint": "Tap an amount to change someone's share",
+      "tooSmall": "Too small to split between everyone",
+      "editPeople": "Add or remove people",
+      "notEnough": "Not enough {{currency}} for this split",
+      "noteSummary": "{{amount}} · in {{currency}}",
+      "perPersonAbout": "About {{amount}} / person",
+      "approxValue": "Approx. {{currency}} value"
     },
     "editProfileFieldPage": {
       "nameDescription": "Your display name is how others see you. It can be changed anytime.",

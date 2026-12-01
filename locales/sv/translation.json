@@ -1746,9 +1746,20 @@
         "noAmount_custom": "Se till att alla har ett belopp.",
         "noDescription": "Lägg till en beskrivning.",
         "noContactsSelected": "Välj minst en kontakt",
-        "contactLookupFailed": "Det gick inte att läsa in betalningsinformation för en eller flera kontakter. Försök igen."
+        "contactLookupFailed": "Det gick inte att läsa in betalningsinformation för en eller flera kontakter. Försök igen.",
+        "insufficientBalance": "Du har inte tillräckligt med {{currency}}. Den här uppdelningen kräver {{required}} och du har {{available}}.",
+        "invalidSplit": "Den här uppdelningen är inaktuell. Gå tillbaka och konfigurera den igen."
       },
-      "totalSub": "{{amount}} totalt"
+      "totalSub": "{{amount}} totalt",
+      "splitWith": "Dela med {{names}}",
+      "evenHint": "Dela jämnt mellan {{count}} personer",
+      "customHint": "Tryck på ett belopp för att ändra någons andel",
+      "tooSmall": "Beloppet är för litet för att delas mellan alla",
+      "editPeople": "Lägg till eller ta bort personer",
+      "notEnough": "Inte tillräckligt med {{currency}} för den här uppdelningen",
+      "noteSummary": "{{amount}} · i {{currency}}",
+      "perPersonAbout": "Cirka {{amount}} / person",
+      "approxValue": "Ungefärligt värde i {{currency}}"
     },
     "editProfileFieldPage": {
       "nameDescription": "Ditt visningsnamn är hur andra ser dig. Det kan ändras när som helst.",

@@ -1746,9 +1746,20 @@
         "noAmount_custom": "Bitte stellen Sie sicher, dass jeder einen Betrag hat.",
         "noDescription": "Bitte fügen Sie eine Beschreibung hinzu.",
         "noContactsSelected": "Bitte wählen Sie mindestens einen weiteren Kontakt aus",
-        "contactLookupFailed": "Die Zahlungsinformationen eines oder mehrerer Kontakte konnten nicht geladen werden. Bitte versuchen Sie es erneut."
+        "contactLookupFailed": "Die Zahlungsinformationen eines oder mehrerer Kontakte konnten nicht geladen werden. Bitte versuchen Sie es erneut.",
+        "insufficientBalance": "Nicht genug {{currency}}. Diese Aufteilung benötigt {{required}}, verfügbar sind {{available}}.",
+        "invalidSplit": "Diese Aufteilung ist nicht mehr aktuell. Gehen Sie zurück und richten Sie sie erneut ein."
       },
-      "totalSub": "{{amount}} gesamt"
+      "totalSub": "{{amount}} gesamt",
+      "splitWith": "Teilen mit {{names}}",
+      "evenHint": "Gleichmäßig auf {{count}} Personen aufteilen",
+      "customHint": "Tippen Sie auf einen Betrag, um den Anteil einer Person zu ändern",
+      "tooSmall": "Der Betrag ist zu klein, um ihn unter allen aufzuteilen",
+      "editPeople": "Personen hinzufügen oder entfernen",
+      "notEnough": "Nicht genug {{currency}} für diese Aufteilung",
+      "noteSummary": "{{amount}} · in {{currency}}",
+      "perPersonAbout": "Etwa {{amount}} / Person",
+      "approxValue": "Ungefährer {{currency}}-Wert"
     },
     "editProfileFieldPage": {
       "nameDescription": "Ihr Anzeigename ist der Name, unter dem andere Sie sehen. Er kann jederzeit geändert werden.",

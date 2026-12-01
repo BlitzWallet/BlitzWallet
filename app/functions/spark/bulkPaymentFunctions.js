@@ -65,8 +65,29 @@ export async function bulkSparkPayment(
     };
   }
 
+  // The split currency picks the asset sent. Never default an unknown value
+  // to either branch, and never send a share priced in the other currency.
+  if (paymentCurrency !== 'BTC' && paymentCurrency !== 'USD') {
+    return {
+      successful: [],
+      failed: [],
+      totalPaid: 0,
+      error: `Unsupported split currency: ${paymentCurrency}`,
+      groupId: null,
+    };
+  }
+
   for (let i = 0; i < recipients.length; i++) {
-    const { contact, amountSats, amountCents } = recipients[i];
+    const { contact, amountSats, amountCents, currency } = recipients[i];
+    if (currency !== paymentCurrency) {
+      return {
+        successful: [],
+        failed: [],
+        totalPaid: 0,
+        error: `recipients[${i}] is priced in ${currency}, split is ${paymentCurrency}`,
+        groupId: null,
+      };
+    }
     if (!contact?.receiveAddress) {
       return {
         successful: [],

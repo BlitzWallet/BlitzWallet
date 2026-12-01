@@ -1746,9 +1746,20 @@
         "noAmount_custom": "Assicurati che tutti abbiano un importo.",
         "noDescription": "Aggiungi una descrizione.",
         "noContactsSelected": "Seleziona almeno un contatto",
-        "contactLookupFailed": "Impossibile caricare le informazioni di pagamento di uno o più contatti. Riprova."
+        "contactLookupFailed": "Impossibile caricare le informazioni di pagamento di uno o più contatti. Riprova.",
+        "insufficientBalance": "{{currency}} insufficiente. Questa divisione richiede {{required}} e hai {{available}}.",
+        "invalidSplit": "Questa divisione non è più aggiornata. Torna indietro e impostala di nuovo."
       },
-      "totalSub": "{{amount}} in totale"
+      "totalSub": "{{amount}} in totale",
+      "splitWith": "Dividi con {{names}}",
+      "evenHint": "Dividi equamente tra {{count}} persone",
+      "customHint": "Tocca un importo per modificare la quota di qualcuno",
+      "tooSmall": "L'importo è troppo piccolo per essere diviso tra tutti",
+      "editPeople": "Aggiungi o rimuovi persone",
+      "notEnough": "{{currency}} insufficienti per questa divisione",
+      "noteSummary": "{{amount}} · in {{currency}}",
+      "perPersonAbout": "Circa {{amount}} / persona",
+      "approxValue": "Valore approssimativo in {{currency}}"
     },
     "editProfileFieldPage": {
       "nameDescription": "Il tuo nome visualizzato è il modo in cui gli altri ti vedono. Può essere modificato in qualsiasi momento.",

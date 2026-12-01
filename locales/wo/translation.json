@@ -1747,8 +1747,19 @@
         "noAmount_custom": "Wóoral ne ku nekk am na lim.",
         "noDescription": "Yokkal leeral ci séddale bii.",
         "noContactsSelected": "Tànnal beneen jokkoo lu néew néew ngir wéy",
-        "contactLookupFailed": "Mënunu yeb xibaari fey bu benn walla ay jokkoo. Jéemaatal."
-      }
+        "contactLookupFailed": "Mënunu yeb xibaari fey bu benn walla ay jokkoo. Jéemaatal.",
+        "insufficientBalance": "Xaalis {{currency}} doyul. Séddale bii soxla na {{required}}, te am nga {{available}}.",
+        "invalidSplit": "Séddale bii weesu na. Delluwaat te defar koaat."
+      },
+      "splitWith": "Séddale ak {{names}}",
+      "evenHint": "Séddale ko yamale ci {{count}} nit",
+      "customHint": "Laal ci lim ngir soppi wàllu kenn",
+      "tooSmall": "Xaalis bi tuuti na ngir séddale ko ci ñépp",
+      "editPeople": "Yokk walla dindi nit ñi",
+      "notEnough": "Amul {{currency}} lu doy ngir séddale bii",
+      "noteSummary": "{{amount}} · ci {{currency}}",
+      "perPersonAbout": "Ci lu mat {{amount}} / nit",
+      "approxValue": "Njariñu {{currency}} ci lu matul sax"
     },
     "editProfileFieldPage": {
       "nameDescription": "Sa tur mooy li ñeneen ñi di gis. Mën nga koo soppi saa su la neexee.",

@@ -1746,9 +1746,20 @@
         "noAmount_custom": "Assurez-vous que chacun a un montant.",
         "noDescription": "Veuillez ajouter une description.",
         "noContactsSelected": "Veuillez sélectionner au moins un contact",
-        "contactLookupFailed": "Impossible de charger les informations de paiement d'un ou plusieurs contacts. Veuillez réessayer."
+        "contactLookupFailed": "Impossible de charger les informations de paiement d'un ou plusieurs contacts. Veuillez réessayer.",
+        "insufficientBalance": "Solde insuffisant en {{currency}}. Ce partage nécessite {{required}} et vous avez {{available}}.",
+        "invalidSplit": "Ce partage n'est plus à jour. Revenez en arrière et configurez-le à nouveau."
       },
-      "totalSub": "{{amount}} au total"
+      "totalSub": "{{amount}} au total",
+      "splitWith": "Partager avec {{names}}",
+      "evenHint": "Répartir équitablement entre {{count}} personnes",
+      "customHint": "Touchez un montant pour modifier la part d'une personne",
+      "tooSmall": "Le montant est trop faible pour être réparti entre tout le monde",
+      "editPeople": "Ajouter ou retirer des personnes",
+      "notEnough": "Pas assez de {{currency}} pour ce partage",
+      "noteSummary": "{{amount}} · en {{currency}}",
+      "perPersonAbout": "Environ {{amount}} / personne",
+      "approxValue": "Valeur approximative en {{currency}}"
     },
     "editProfileFieldPage": {
       "nameDescription": "Votre nom d’affichage est la façon dont les autres vous voient. Vous pouvez le modifier à tout moment.",
