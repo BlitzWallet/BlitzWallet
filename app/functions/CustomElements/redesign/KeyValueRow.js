@@ -87,6 +87,27 @@ export default function KeyValueRow({
     );
   }
 
+  if (copyValue == null && !truncate) {
+    return (
+      <View style={[styles.row, styles.wrapRow]}>
+        <ThemeText
+          variant="body"
+          content={label}
+          styles={[styles.label, { color: tokens.muted }]}
+        />
+        <ThemeText
+          content={displayValue}
+          styles={[
+            styles.value,
+            styles.wrapValue,
+            !mono && styles.valueText,
+            { color: valueColor || tokens.ink },
+          ]}
+        />
+      </View>
+    );
+  }
+
   return (
     <View style={styles.row}>
       <ThemeText
@@ -140,6 +161,14 @@ const styles = StyleSheet.create({
     ...TYPE.hint,
     includeFontPadding: false,
   },
+  wrapRow: {
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: 2,
+    paddingVertical: 10,
+  },
+
+  wrapValue: { flex: 0, flexGrow: 1, flexShrink: 1, flexBasis: 'auto' },
   valueText: {
     fontFamily: FONT.Title_Regular,
     ...TYPE.body,
