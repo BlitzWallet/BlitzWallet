@@ -86,17 +86,10 @@ export default function SendPaymentScreen(props) {
       }
       if (!decoded) return;
 
-      const { uuid, uniqueName } = decoded.blitzContactInfo || {};
-      const addedContact =
-        uuid || uniqueName
-          ? decodedAddedContacts.find(
-              contact =>
-                (uuid && contact.uuid === uuid) ||
-                (uniqueName &&
-                  contact.uniqueName?.toLowerCase() ===
-                    uniqueName.toLowerCase()),
-            )
-          : undefined;
+      const uuid = decoded.blitzContactInfo?.uuid;
+      const addedContact = uuid
+        ? decodedAddedContacts.find(contact => contact.uuid === uuid)
+        : undefined;
       const retrivedContact = addedContact
         ? await getDataFromCollection('blitzWalletUsers', addedContact.uuid)
         : null;
