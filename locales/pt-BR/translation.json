@@ -1420,6 +1420,10 @@
         "viewAddress": "Ver endereço",
         "verifiedBody": "A Branta verificou que esta solicitação de pagamento realmente vem de {{merchantName}}, para você saber para quem está pagando.",
         "verifiedBodyNoName": "A Branta verificou que esta solicitação de pagamento é autêntica, para você saber para quem está pagando.",
+        "verificationIncomplete": "Verificação incompleta",
+        "verificationIncompleteBody": "A Branta não conseguiu concluir a verificação, então não pudemos confirmar para quem você está pagando. Você ainda pode enviar.",
+        "addressTampered": "Endereço adulterado",
+        "addressTamperedBody": "Não envie este pagamento. O endereço desta solicitação foi adulterado e não pertence mais ao comerciante.",
         "checkAddress": "Confira o endereço.",
         "checkAddress_receive": "Confira o endereço.",
         "splitType": "Tipo de divisão"

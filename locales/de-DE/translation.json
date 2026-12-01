@@ -1420,6 +1420,10 @@
         "viewAddress": "Adresse anzeigen",
         "verifiedBody": "Branta hat geprüft, dass diese Zahlungsanforderung wirklich von {{merchantName}} stammt, damit Sie wissen, an wen Sie zahlen.",
         "verifiedBodyNoName": "Branta hat geprüft, dass diese Zahlungsanforderung echt ist, damit Sie wissen, an wen Sie zahlen.",
+        "verificationIncomplete": "Verifizierung unvollständig",
+        "verificationIncompleteBody": "Branta konnte die Prüfung nicht abschließen, daher konnten wir nicht bestätigen, an wen Sie zahlen. Sie können trotzdem senden.",
+        "addressTampered": "Adresse manipuliert",
+        "addressTamperedBody": "Senden Sie diese Zahlung nicht. Die Adresse in dieser Anforderung wurde manipuliert und gehört nicht mehr dem Händler.",
         "checkAddress": "Prüfen Sie, ob sie mit der Ihnen gegebenen übereinstimmt.",
         "checkAddress_receive": "Prüfen Sie, ob sie mit der von Ihnen geteilten übereinstimmt.",
         "splitType": "Aufteilungstyp"

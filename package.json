@@ -23,7 +23,7 @@
   },
   "dependencies": {
     "@azure/core-asynciterator-polyfill": "^1.0.2",
-    "@branta-ops/branta": "^3.2.1",
+    "@branta-ops/branta": "^4.5.0",
     "@breeztech/breez-sdk-spark": "0.28.4",
     "@breeztech/breez-sdk-spark-react-native": "0.28.4",
     "@craftzdog/react-native-buffer": "^6.1.0",

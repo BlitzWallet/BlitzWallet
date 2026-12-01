@@ -1397,6 +1397,10 @@
         "viewAddress": "Xool adrees bi",
         "verifiedBody": "Branta wóoral na ne laaju fey bii jóge ci {{merchantName}} dëgg, kon xam na ku ngay fey.",
         "verifiedBodyNoName": "Branta wóoral na ne laaju fey bii dëgg la, kon xam na ku ngay fey.",
+        "verificationIncomplete": "Wóoral bi matul",
+        "verificationIncompleteBody": "Branta mënul wóoral bi mat, kon xamunu ku ngay fey. Man nga fey.",
+        "addressTampered": "Adres bi ñu soppi na ko",
+        "addressTamperedBody": "Buley fey payman bii. Adres bi ci laaj bi ñu soppi na ko, kon du ndey jaaykat bi.",
         "checkAddress": "Xool ne dëppoo na ak bi ñu la jox.",
         "checkAddress_receive": "Xool ne dëppoo na ak bi nga séddoo.",
         "splitType": "Xeetu séddale"

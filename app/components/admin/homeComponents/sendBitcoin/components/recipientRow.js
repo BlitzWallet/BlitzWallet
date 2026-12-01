@@ -76,6 +76,7 @@ export function recipientView({
     avatar,
     name,
     isBranta: isBranta && resolved?.kind === 'branta',
+    brantaStatus: paymentInfo?.brantaVerificationStatus || null,
     hasTo: !!resolved,
     sub:
       resolved?.kind === 'contact' &&
@@ -112,15 +113,40 @@ export default function RecipientRow({
     [paymentInfo, contactInfo, isDollarBalance, isToken, t],
   );
 
+  const { brantaStatus } = view;
+
+  const brantaBadge = view.isBranta
+    ? { icon: 'BadgeCheck', color: tokens.accent, key: 'verified' }
+    : brantaStatus === 'tampered'
+    ? { icon: 'TriangleAlert', color: tokens.danger, key: 'addressTampered' }
+    : brantaStatus === 'incomplete'
+    ? {
+        icon: 'ShieldAlert',
+        color: tokens.warn,
+        key: 'verificationIncomplete',
+      }
+    : null;
+
+  const brantaLabel = brantaBadge
+    ? t(`wallet.sendPages.reviewParts.${brantaBadge.key}`)
+    : '';
+
+  // The pill is a single button, so the badge glyph alone is invisible to a
+  // screen reader: fold the state into the row's label.
+  const accessibilityLabel = brantaLabel
+    ? `${view.name}, ${brantaLabel}`
+    : view.name;
+
   const handlePress = () => {
     if (onPress) {
       onPress(view);
       return;
     }
-    if (view.isBranta) {
+    if (view.isBranta || brantaStatus) {
       navigate.navigate('CustomHalfModal', {
         wantedContent: 'brantaVerified',
         merchantName: paymentInfo.brantaMerchantName,
+        verificationStatus: view.isBranta ? 'verified' : brantaStatus,
         verificationURL: paymentInfo.verificationURL,
         address: view.address,
         addressTitle: view.sheetTitle,
@@ -143,7 +169,7 @@ export default function RecipientRow({
         style={[styles.pill, { backgroundColor: tokens.surface }]}
         onPress={handlePress}
         accessibilityRole="button"
-        accessibilityLabel={view.name}
+        accessibilityLabel={accessibilityLabel}
       >
         <RecipientAvatar
           resolved={view.avatar}
@@ -155,12 +181,12 @@ export default function RecipientRow({
           CustomNumberOfLines={2}
           content={view.name || ''}
         />
-        {view.isBranta ? (
+        {brantaBadge ? (
           <ThemeIcon
             redesign
-            iconName="BadgeCheck"
+            iconName={brantaBadge.icon}
             size={16}
-            colorOverride={tokens.accent}
+            colorOverride={brantaBadge.color}
           />
         ) : null}
         <ThemeIcon
@@ -178,7 +204,7 @@ export default function RecipientRow({
       onPress={handlePress}
       minHeight={72}
       accessibilityRole="button"
-      accessibilityLabel={view.name}
+      accessibilityLabel={accessibilityLabel}
       lead={
         <RecipientAvatar resolved={view.avatar} backgroundColor={tokens.disc} />
       }
@@ -197,18 +223,18 @@ export default function RecipientRow({
           CustomNumberOfLines={2}
           content={view.name || ''}
         />
-        {view.isBranta ? (
+        {brantaBadge ? (
           <View style={styles.verified}>
             <ThemeIcon
               redesign
-              iconName="BadgeCheck"
+              iconName={brantaBadge.icon}
               size={14}
-              colorOverride={tokens.accent}
+              colorOverride={brantaBadge.color}
             />
             <ThemeText
               variant="hint"
-              styles={{ color: tokens.accent }}
-              content={t('wallet.sendPages.reviewParts.verified')}
+              styles={{ color: brantaBadge.color }}
+              content={brantaLabel}
             />
           </View>
         ) : view.sub ? (

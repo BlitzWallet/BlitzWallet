@@ -465,6 +465,7 @@ export default function CustomHalfModal(props) {
             verificationURL={props?.route?.params?.verificationURL}
             address={props?.route?.params?.address}
             addressTitle={props?.route?.params?.addressTitle}
+            verificationStatus={props?.route?.params?.verificationStatus}
             setContentHeight={setContentHeight}
             handleBackPressFunction={handleBackPressFunction}
           />

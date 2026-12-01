@@ -1420,6 +1420,10 @@
         "viewAddress": "Ver dirección",
         "verifiedBody": "Branta ha verificado que esta solicitud de pago proviene realmente de {{merchantName}}, para que sepas a quién estás pagando.",
         "verifiedBodyNoName": "Branta ha verificado que esta solicitud de pago es auténtica, para que sepas a quién estás pagando.",
+        "verificationIncomplete": "Verificación incompleta",
+        "verificationIncompleteBody": "Branta no pudo completar la comprobación, así que no pudimos confirmar a quién estás pagando. Aún puedes enviar.",
+        "addressTampered": "Dirección manipulada",
+        "addressTamperedBody": "No envíes este pago. La dirección de esta solicitud ha sido manipulada, así que ya no pertenece al comercio.",
         "checkAddress": "Comprueba que coincida con la que te dieron.",
         "checkAddress_receive": "Comprueba que coincida con la que compartiste.",
         "splitType": "Tipo de división"

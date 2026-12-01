@@ -1420,6 +1420,10 @@
         "viewAddress": "Visa adress",
         "verifiedBody": "Branta har kontrollerat att denna betalningsbegäran verkligen kommer från {{merchantName}}, så att du vet vem du betalar.",
         "verifiedBodyNoName": "Branta har kontrollerat att denna betalningsbegäran är äkta, så att du vet vem du betalar.",
+        "verificationIncomplete": "Verifieringen slutfördes inte",
+        "verificationIncompleteBody": "Branta kunde inte slutföra kontrollen, så vi kunde inte bekräfta vem du betalar. Du kan fortfarande skicka.",
+        "addressTampered": "Adressen har manipulerats",
+        "addressTamperedBody": "Skicka inte den här betalningen. Adressen i begäran har manipulerats och tillhör inte längre handlaren.",
         "checkAddress": "Kontrollera att den matchar den du fick.",
         "checkAddress_receive": "Kontrollera att den matchar den du delade.",
         "splitType": "Delningstyp"

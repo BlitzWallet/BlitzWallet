@@ -344,15 +344,26 @@ export default async function decodeSendAddress(props) {
       }
 
       const brantaVerificationPromise = shouldRunBrantaVerification
-        ? Promise.race([
-            handleBrantaVerification(btcAdress),
-            new Promise(resolve => setTimeout(() => resolve(null), 2000)),
-          ])
+        ? (() => {
+            let timer;
+            return Promise.race([
+              handleBrantaVerification(btcAdress),
+              new Promise(resolve => {
+                timer = setTimeout(
+                  () => resolve({ status: 'incomplete' }),
+                  5000,
+                );
+              }),
+            ]).finally(() => clearTimeout(timer));
+          })()
         : Promise.resolve(null);
 
       if (shouldRunBrantaVerification) {
         brantaVerificationPromise.then(brantaResult => {
-          if (brantaResult && brantaResult.payments?.length) {
+          if (
+            brantaResult?.status === 'match' &&
+            brantaResult.payments?.length
+          ) {
             const [details] = brantaResult.payments;
             if (details.platformLogoUrl) {
               ExpoImage.prefetch(details.platformLogoUrl).catch(err =>
@@ -410,10 +421,14 @@ export default async function decodeSendAddress(props) {
       };
     }
 
-    if (brantaVerification && brantaVerification.payments?.length) {
+    const isHttpsUrl = val =>
+      typeof val === 'string' && val.startsWith('https://');
+
+    if (
+      brantaVerification?.status === 'match' &&
+      brantaVerification.payments?.length
+    ) {
       const [details] = brantaVerification.payments;
-      const isHttpsUrl = val =>
-        typeof val === 'string' && val.startsWith('https://');
       processedPaymentInfo = {
         ...processedPaymentInfo,
         isUsingBranta: true,
@@ -421,6 +436,22 @@ export default async function decodeSendAddress(props) {
         brantaMerchantLogo: isHttpsUrl(details.platformLogoUrl)
           ? details.platformLogoUrl
           : undefined,
+        verificationURL: isHttpsUrl(brantaVerification.verifyUrl)
+          ? brantaVerification.verifyUrl
+          : undefined,
+      };
+    }
+
+    const brantaStatus = brantaVerification?.status;
+    const flaggedBrantaStatus =
+      brantaStatus === 'tampered' || brantaStatus === 'incomplete'
+        ? brantaStatus
+        : null;
+
+    if (processedPaymentInfo && flaggedBrantaStatus) {
+      processedPaymentInfo = {
+        ...processedPaymentInfo,
+        brantaVerificationStatus: flaggedBrantaStatus,
         verificationURL: isHttpsUrl(brantaVerification.verifyUrl)
           ? brantaVerification.verifyUrl
           : undefined,
