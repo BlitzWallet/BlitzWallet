@@ -3,7 +3,7 @@
   "displayName": "Blitz Wallet",
   "slug": "BlitzWallet",
   "scheme": "BlitzWallet",
-  "version": "4.1.4",
+  "version": "4.1.9",
   "extra": {
     "minWebAppVersion": "0.0.0"
   },
