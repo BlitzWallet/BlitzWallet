@@ -1378,7 +1378,8 @@
         "changeSpeedTitle": "Modifier la vitesse de paiement",
         "fast": "Rapide",
         "medium": "Moyenne",
-        "slow": "Lente"
+        "slow": "Lente",
+        "arrives": "Arrive"
       },
       "selectLRC20Token": {
         "title": "Sélectionner le jeton",

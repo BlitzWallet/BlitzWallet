@@ -1378,7 +1378,8 @@
         "changeSpeedTitle": "Change payment speed",
         "fast": "Fast",
         "medium": "Medium",
-        "slow": "Slow"
+        "slow": "Slow",
+        "arrives": "Arrives"
       },
       "reviewParts": {
         "splitNamesOne": "{{first}}",

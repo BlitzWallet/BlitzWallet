@@ -1378,7 +1378,8 @@
         "changeSpeedTitle": "Ändra betalningshastighet",
         "fast": "Snabb",
         "medium": "Medel",
-        "slow": "Långsam"
+        "slow": "Långsam",
+        "arrives": "Anländer"
       },
       "selectLRC20Token": {
         "title": "Välj Token",

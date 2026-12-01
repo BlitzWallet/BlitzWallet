@@ -1378,7 +1378,8 @@
         "changeSpeedTitle": "Cambia velocità di pagamento",
         "fast": "Veloce",
         "medium": "Media",
-        "slow": "Lenta"
+        "slow": "Lenta",
+        "arrives": "Arriva"
       },
       "selectLRC20Token": {
         "title": "Seleziona Token",

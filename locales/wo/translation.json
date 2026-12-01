@@ -1378,7 +1378,8 @@
         "changeSpeedTitle": "Soppi gaawaayu fey bi",
         "fast": "Gaaw",
         "medium": "Diggu-dóomu",
-        "slow": "Yéex"
+        "slow": "Yéex",
+        "arrives": "Dina agsi"
       },
       "reviewParts": {
         "splitNamesOne": "{{first}}",

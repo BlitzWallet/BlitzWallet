@@ -1378,7 +1378,8 @@
         "changeSpeedTitle": "Zahlungsgeschwindigkeit ändern",
         "fast": "Schnell",
         "medium": "Mittel",
-        "slow": "Langsam"
+        "slow": "Langsam",
+        "arrives": "Kommt an"
       },
       "selectLRC20Token": {
         "title": "Token auswählen",
