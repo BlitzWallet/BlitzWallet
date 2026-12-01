@@ -39,10 +39,7 @@ import BottomActions from '../../../../functions/CustomElements/redesign/BottomA
 import useSendPaymentDetails from './hooks/useSendPaymentDetails';
 import useAmountInputConversion from '../../../../hooks/useAmountInputConversion';
 import { buildNextParams, descriptionAvailable } from './functions/sendFlow';
-import {
-  formatAmountText,
-  formatSecondaryText,
-} from './functions/formatSendText';
+import { formatAmountText } from './functions/formatSendText';
 import { getTokenIcon } from '../../../../functions/lrc20/utils';
 
 // Route SendAmount: typed amount, what pays and the display currency. Next
@@ -449,9 +446,6 @@ export default function SendAmountScreen(props) {
     lockedAmount ? details.displayAmount : draft.sendAmount || 0,
     details,
   );
-  const secondaryText = isEmpty
-    ? ''
-    : formatSecondaryText(convertedSendAmount, details);
   // Pay with for a token send: Bitcoin keeps the shared card, a token gets
   // its own row with the token image and balance.
   const isTokenSelected = showTokenSelector && selectedLRC20Asset !== 'Bitcoin';
@@ -509,12 +503,6 @@ export default function SendAmountScreen(props) {
             formatAmount={false}
             mutedValue={isEmpty}
             amountSize={AMOUNT_HERO_SIZE.primary}
-          />
-          <ThemeText
-            variant="body"
-            CustomNumberOfLines={1}
-            styles={[styles.secondary, { color: tokens.muted }]}
-            content={secondaryText || ' '}
           />
         </CustomScrollView>
 
