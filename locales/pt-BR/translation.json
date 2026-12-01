@@ -3338,7 +3338,7 @@
           "hint_one": "Você criou {{count}} Vale-Blitz. Insira um número de 1 a {{count}}.",
           "hint_other": "Você criou {{count}} Vales-Blitz. Insira um número de 1 a {{count}}.",
           "hintNoCount": "Insira o número do Vale-Blitz que você quer recuperar, começando em 1.",
-          "howItWorks": "Cada Vale-Blitz é uma pequena carteira própria criada a partir da sua, então o dinheiro que sobrar pode voltar para você."
+          "howItWorks": "Cada Vale-Blitz é uma conta própria criada a partir da sua carteira, então o dinheiro que sobrar pode voltar para você."
         },
         "claimPage": {
           "parseError": "Não foi possível ler os detalhes do Vale-Blitz.",
