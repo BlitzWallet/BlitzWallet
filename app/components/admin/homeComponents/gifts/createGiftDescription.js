@@ -21,8 +21,13 @@ export default function CreateGiftDescription(props) {
   const { width } = useWindowDimensions();
   const contentWidth = Math.min(width, MAX_WEB_CONTENT_WIDTH) - 40;
 
-  const { amount, amountValue, dollarAmount, giftDenomination, giftQuantity } =
-    props.route.params || {};
+  const {
+    amount,
+    dollarAmount,
+    giftDenomination,
+    paymentMethod,
+    giftQuantity,
+  } = props.route.params || {};
 
   const [description, setDescription] = useState('');
 
@@ -70,9 +75,9 @@ export default function CreateGiftDescription(props) {
                 keyboardNavigate(() => {
                   navigate.navigate('CreateGiftDuration', {
                     amount,
-                    amountValue,
                     dollarAmount,
                     giftDenomination,
+                    paymentMethod,
                     giftQuantity,
                     description: trimmed,
                   });
@@ -86,9 +91,9 @@ export default function CreateGiftDescription(props) {
                 keyboardNavigate(() => {
                   navigate.navigate('CreateGiftDuration', {
                     amount,
-                    amountValue,
                     dollarAmount,
                     giftDenomination,
+                    paymentMethod,
                     giftQuantity,
                     description: '',
                   });

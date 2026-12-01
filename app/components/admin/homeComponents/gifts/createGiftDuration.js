@@ -41,6 +41,7 @@ import { randomBytes } from 'react-native-quick-crypto';
 import { getPublicKey } from 'nostr-tools';
 import { encriptMessage } from '../../../../functions/messaging/encodingAndDecodingMessages';
 import { createGiftUrl } from '../../../../functions/gift/encodeDecodeSecret';
+import { getGiftFundingError } from '../../../../functions/gift/giftFunding';
 import FullLoadingScreen from '../../../../functions/CustomElements/loadingScreen';
 import { sparkPaymenWrapper } from '../../../../functions/spark/payments';
 import {
@@ -112,15 +113,17 @@ export default function CreateGiftDuration(props) {
   const { width } = useWindowDimensions();
   const contentWidth = Math.min(width, MAX_WEB_CONTENT_WIDTH) - 40;
 
+  // Latest swap simulation (resolves to the simulation or null). createGift
+  // awaits it instead of reading state, which its closure would hold stale.
   const simulationPromiseRef = useRef(null);
-  const [simulationResult, setSimulationResult] = useState(null);
   const [loadingMessage, setLoadingMessage] = useState('');
 
   const {
     amount: convertedSatAmount = 0,
-    amountValue: rawAmountValue = 0,
     dollarAmount = 0,
     giftDenomination = 'BTC',
+    // The balance the user chose to pay with; a swap covers a mismatch.
+    paymentMethod: selectedPaymentMethod = giftDenomination,
     giftQuantity = 1,
     description = '',
   } = props.route.params || {};
@@ -128,7 +131,21 @@ export default function CreateGiftDuration(props) {
   const trueFiatAmount = dollarAmount * Math.pow(10, 6);
   const totalSatAmount = convertedSatAmount * giftQuantity;
   const totalFiatAmount = trueFiatAmount * giftQuantity;
-  const normalizedDollarTokenBalance = dollarBalanceToken * Math.pow(10, 6);
+  const needsSwap = selectedPaymentMethod !== giftDenomination;
+
+  // Re-checked on every render: balances are live and may have moved since
+  // the quantity sheet ran the same check.
+  const fundingError = getGiftFundingError({
+    paymentMethod: selectedPaymentMethod,
+    giftDenomination,
+    totalSats: totalSatAmount,
+    totalDollars: dollarAmount * giftQuantity,
+    bitcoinBalance,
+    dollarBalance: dollarBalanceToken,
+    swapLimits,
+  });
+  const isGiftValid = !!totalSatAmount && !fundingError;
+  const shouldSimulate = needsSwap && isGiftValid;
 
   const currentDerivedGiftIndex = masterInfoObject.currentDerivedGiftIndex || 1;
 
@@ -177,175 +194,32 @@ export default function CreateGiftDuration(props) {
     ];
   }, [t]);
 
+  // Simulation inputs are fixed route params plus the pool, so balance
+  // changes only matter when they flip shouldSimulate.
   useEffect(() => {
-    const calculateSwapSimulation = async () => {
-      if (!convertedSatAmount) {
-        simulationPromiseRef.current = null;
-        setSimulationResult(null);
-        return;
-      }
-
-      const hasBTCBalance = bitcoinBalance >= totalSatAmount;
-      const hasUSDBalance = normalizedDollarTokenBalance >= totalFiatAmount;
-
-      const meetsUSDMinimum =
-        totalFiatAmount / Math.pow(10, 6) >= swapLimits.usd;
-      const meetsBTCMinimum = totalSatAmount >= swapLimits.bitcoin;
-
-      let needsSwap = false;
-      let paymentMethod = null;
-
-      if (giftDenomination === 'BTC') {
-        const canPayBTCtoBTC = hasBTCBalance;
-        const canPayUSDtoBTC = hasUSDBalance && meetsUSDMinimum;
-
-        if (canPayBTCtoBTC) {
-          paymentMethod = 'BTC';
-          needsSwap = false;
-        } else if (canPayUSDtoBTC) {
-          paymentMethod = 'USD';
-          needsSwap = true;
-        }
-      } else {
-        const canPayUSDtoUSD = hasUSDBalance;
-        const canPayBTCtoUSD = hasBTCBalance && meetsBTCMinimum;
-
-        if (canPayUSDtoUSD) {
-          paymentMethod = 'USD';
-          needsSwap = false;
-        } else if (canPayBTCtoUSD) {
-          paymentMethod = 'BTC';
-          needsSwap = true;
-        }
-      }
-
-      if (!needsSwap || !paymentMethod) {
-        simulationPromiseRef.current = null;
-        setSimulationResult(null);
-        return;
-      }
-
-      const swapPromise = simulateSwap(currentWalletMnemoinc, {
-        poolId: poolInfoRef.lpPublicKey,
-        assetInAddress:
-          paymentMethod === 'BTC' ? BTC_ASSET_ADDRESS : USD_ASSET_ADDRESS,
-        assetOutAddress:
-          paymentMethod === 'BTC' ? USD_ASSET_ADDRESS : BTC_ASSET_ADDRESS,
-        amountIn: paymentMethod === 'BTC' ? totalSatAmount : totalFiatAmount,
-      });
-
-      simulationPromiseRef.current = swapPromise;
-
-      try {
-        const swap = await swapPromise;
-        if (swap.didWork) {
-          setSimulationResult({
-            simulation: swap.simulation,
-            paymentMethod,
-          });
-        } else {
-          setSimulationResult(null);
-        }
-      } catch (err) {
+    if (!shouldSimulate) {
+      simulationPromiseRef.current = null;
+      return;
+    }
+    const paysWithBTC = selectedPaymentMethod === 'BTC';
+    simulationPromiseRef.current = simulateSwap(currentWalletMnemoinc, {
+      poolId: poolInfoRef.lpPublicKey,
+      assetInAddress: paysWithBTC ? BTC_ASSET_ADDRESS : USD_ASSET_ADDRESS,
+      assetOutAddress: paysWithBTC ? USD_ASSET_ADDRESS : BTC_ASSET_ADDRESS,
+      amountIn: paysWithBTC ? totalSatAmount : totalFiatAmount,
+    })
+      .then(swap => (swap.didWork ? swap.simulation : null))
+      .catch(err => {
         console.error('Swap simulation error:', err);
-        setSimulationResult(null);
-      }
-    };
-
-    calculateSwapSimulation();
+        return null;
+      });
   }, [
-    convertedSatAmount,
-    giftDenomination,
-    bitcoinBalance,
-    normalizedDollarTokenBalance,
+    shouldSimulate,
+    selectedPaymentMethod,
+    totalSatAmount,
     totalFiatAmount,
-    swapLimits,
     poolInfoRef.currentPriceAInB,
     currentWalletMnemoinc,
-  ]);
-
-  const determinePaymentMethod = useMemo(() => {
-    const hasBTCBalance = bitcoinBalance >= totalSatAmount;
-    const hasUSDBalance = normalizedDollarTokenBalance >= totalFiatAmount;
-
-    const meetsUSDMinimum = totalFiatAmount / Math.pow(10, 6) >= swapLimits.usd;
-    const meetsBTCMinimum = totalSatAmount >= swapLimits.bitcoin;
-
-    if (giftDenomination === 'BTC') {
-      const canPayBTCtoBTC = hasBTCBalance;
-      const canPayUSDtoBTC = hasUSDBalance && meetsUSDMinimum;
-
-      if (canPayBTCtoBTC) return 'BTC';
-
-      if (simulationResult && canPayUSDtoBTC) {
-        return 'USD';
-      }
-
-      return null;
-    } else {
-      const canPayUSDtoUSD = hasUSDBalance;
-      const canPayBTCtoUSD = hasBTCBalance && meetsBTCMinimum;
-
-      if (canPayUSDtoUSD) return 'USD';
-
-      if (simulationResult && canPayBTCtoUSD) {
-        return 'BTC';
-      }
-
-      return null;
-    }
-  }, [
-    giftDenomination,
-    bitcoinBalance,
-    dollarBalanceToken,
-    totalSatAmount,
-    totalFiatAmount,
-    swapLimits,
-    poolInfoRef.currentPriceAInB,
-    simulationResult,
-  ]);
-
-  const isGiftValid = useMemo(() => {
-    if (!totalSatAmount) return false;
-
-    const totalNeeded = totalSatAmount;
-
-    if (
-      bitcoinBalance < totalNeeded &&
-      normalizedDollarTokenBalance < totalFiatAmount
-    ) {
-      return false;
-    }
-
-    const hasBTCBalance = bitcoinBalance >= totalNeeded;
-    const hasUSDBalance = normalizedDollarTokenBalance >= totalFiatAmount;
-
-    const meetsUSDMinimum = totalFiatAmount / Math.pow(10, 6) >= swapLimits.usd;
-    const meetsBTCMinimum = totalNeeded >= swapLimits.bitcoin;
-
-    if (giftDenomination === 'BTC') {
-      const canPayBTCtoBTC = hasBTCBalance;
-      const canPayUSDtoBTC = hasUSDBalance && meetsUSDMinimum;
-
-      if (!canPayBTCtoBTC && !canPayUSDtoBTC) return false;
-    } else {
-      const canPayUSDtoUSD = hasUSDBalance;
-      const canPayBTCtoUSD = hasBTCBalance && meetsBTCMinimum;
-
-      if (!canPayUSDtoUSD && !canPayBTCtoUSD) return false;
-    }
-
-    return true;
-  }, [
-    totalSatAmount,
-    totalFiatAmount,
-    giftQuantity,
-    bitcoinBalance,
-    normalizedDollarTokenBalance,
-    giftDenomination,
-    swapLimits,
-    poolInfoRef.currentPriceAInB,
-    simulationResult,
   ]);
 
   const buildGiftData = async deriveIndex => {
@@ -385,9 +259,14 @@ export default function CreateGiftDuration(props) {
       expireTime: Date.now() + addedMS,
       encryptedText: encryptedMnemonic,
       amount: convertedSatAmount,
-      dollarAmount: convertToDecimals(
-        satsToDollars(convertedSatAmount, poolInfoRef.currentPriceAInB),
-      ),
+      // A USD gift is funded with exactly dollarAmount (trueFiatAmount), so
+      // store that; re-deriving from sats would add the pool spread.
+      dollarAmount:
+        giftDenomination === 'USD'
+          ? dollarAmount
+          : convertToDecimals(
+              satsToDollars(convertedSatAmount, poolInfoRef.currentPriceAInB),
+            ),
       description: description || '',
       createdBy: masterInfoObject?.uuid,
       state: 'Unclaimed',
@@ -407,11 +286,9 @@ export default function CreateGiftDuration(props) {
     };
   };
 
-  const buildSwapQuote = () => {
-    if (!simulationResult || !simulationResult.simulation) return null;
-    const simulation = simulationResult.simulation;
+  const buildSwapQuote = simulation => {
     const satFee =
-      determinePaymentMethod === 'BTC'
+      selectedPaymentMethod === 'BTC'
         ? Math.round(
             dollarsToSats(Number(simulation.feePaidAssetIn) / Math.pow(10, 6)) +
               convertedSatAmount * INTEGRATOR_FEE,
@@ -425,15 +302,11 @@ export default function CreateGiftDuration(props) {
       warn: parseFloat(simulation.priceImpact) > 3,
       poolId: poolInfoRef.lpPublicKey,
       assetInAddress:
-        determinePaymentMethod === 'BTC'
-          ? BTC_ASSET_ADDRESS
-          : USD_ASSET_ADDRESS,
+        selectedPaymentMethod === 'BTC' ? BTC_ASSET_ADDRESS : USD_ASSET_ADDRESS,
       assetOutAddress:
-        determinePaymentMethod === 'BTC'
-          ? USD_ASSET_ADDRESS
-          : BTC_ASSET_ADDRESS,
+        selectedPaymentMethod === 'BTC' ? USD_ASSET_ADDRESS : BTC_ASSET_ADDRESS,
       amountIn:
-        determinePaymentMethod === 'BTC' ? convertedSatAmount : trueFiatAmount,
+        selectedPaymentMethod === 'BTC' ? convertedSatAmount : trueFiatAmount,
       dollarBalanceSat,
       bitcoinBalance,
       satFee,
@@ -450,20 +323,12 @@ export default function CreateGiftDuration(props) {
           t('screens.inAccount.giftPages.createGift.noAmountError'),
         );
 
-      const totalNeeded = convertedSatAmount * giftQuantity;
-      const hasBTCBalance = bitcoinBalance >= totalNeeded;
-      const hasUSDBalance = normalizedDollarTokenBalance >= totalFiatAmount;
-
-      if (!hasBTCBalance && !hasUSDBalance) {
+      // Final check at the execution boundary, on this render's balances.
+      if (fundingError === 'balance') {
         throw new Error(t('wallet.sendPages.acceptButton.balanceError'));
       }
 
-      if (simulationPromiseRef.current) {
-        await simulationPromiseRef.current;
-        await new Promise(res => setTimeout(res, 500));
-      }
-
-      if (!determinePaymentMethod) {
+      if (fundingError === 'swapMinimum') {
         throw new Error(
           t('wallet.sendPages.acceptButton.swapMinimumError', {
             amount: displayCorrectDenomination({
@@ -491,7 +356,12 @@ export default function CreateGiftDuration(props) {
         );
       }
 
-      if (determinePaymentMethod === 'BTC' && giftDenomination === 'BTC') {
+      // A swap needs its quote before anything is saved or reserved.
+      const simulation = needsSwap ? await simulationPromiseRef.current : null;
+      if (needsSwap && !simulation)
+        throw new Error(t('screens.inAccount.giftPages.createGift.swapError'));
+
+      if (selectedPaymentMethod === 'BTC' && giftDenomination === 'BTC') {
         // Each gift is its own Spark transfer, and Spark charges its fee on top.
         const feeResponse = await getSparkPaymentFeeEstimate(
           sparkInformation.sparkAddress,
@@ -502,14 +372,17 @@ export default function CreateGiftDuration(props) {
           throw new Error(
             feeResponse.error || 'Unable to get Spark fee estimation',
           );
-        if (totalNeeded + feeResponse.response * giftQuantity > bitcoinBalance)
+        if (
+          totalSatAmount + feeResponse.response * giftQuantity >
+          bitcoinBalance
+        )
           throw new Error(t('wallet.sendPages.acceptButton.balanceError'));
       }
 
       if (giftQuantity === 1) {
-        await createSingleGift();
+        await createSingleGift(simulation);
       } else {
-        await createBulkGifts();
+        await createBulkGifts(simulation);
       }
     } catch (err) {
       console.log(err);
@@ -518,7 +391,7 @@ export default function CreateGiftDuration(props) {
     }
   };
 
-  const createSingleGift = async () => {
+  const createSingleGift = async simulation => {
     const currentDeriveIndex =
       STARTING_INDEX_FOR_GIFTS_DERIVE + currentDerivedGiftIndex;
 
@@ -536,16 +409,7 @@ export default function CreateGiftDuration(props) {
     if (!didSave)
       throw new Error(t('screens.inAccount.giftPages.createGift.saveError'));
 
-    const needsSwap =
-      (determinePaymentMethod === 'USD' && giftDenomination === 'BTC') ||
-      (determinePaymentMethod === 'BTC' && giftDenomination === 'USD');
-
-    const swapPaymentQuote = needsSwap ? buildSwapQuote() : undefined;
-
-    if (needsSwap && !swapPaymentQuote) {
-      await deleteGiftFromCloudAndLocal(giftData.storageObject.uuid);
-      throw new Error(t('screens.inAccount.giftPages.createGift.swapError'));
-    }
+    const swapPaymentQuote = needsSwap ? buildSwapQuote(simulation) : undefined;
 
     const paymentResponse = await sparkPaymenWrapper({
       address: giftData.sparkAddress,
@@ -556,7 +420,7 @@ export default function CreateGiftDuration(props) {
       userBalance: sparkInformation.userBalance,
       sparkInformation,
       mnemonic: currentWalletMnemoinc,
-      usablePaymentMethod: determinePaymentMethod,
+      usablePaymentMethod: selectedPaymentMethod,
       swapPaymentQuote,
       paymentInfo: {
         data: {
@@ -590,7 +454,7 @@ export default function CreateGiftDuration(props) {
     });
   };
 
-  const createBulkGifts = async () => {
+  const createBulkGifts = async simulation => {
     const N = giftQuantity;
     const savedGiftIds = [];
     const allGiftData = [];
@@ -630,24 +494,15 @@ export default function CreateGiftDuration(props) {
         t('screens.inAccount.giftPages.createGift.startProcess3'),
       );
 
-      const needsSwap =
-        (determinePaymentMethod === 'USD' && giftDenomination === 'BTC') ||
-        (determinePaymentMethod === 'BTC' && giftDenomination === 'USD');
-
       let swapFee = 0;
       let tx = {};
       // ── Block 1: Execute ONE swap for the total gift amount ───────────────────────
       if (needsSwap) {
-        if (!simulationResult?.simulation)
-          throw new Error('Swap simulation not available or failed');
-
-        const simulation = simulationResult.simulation;
-
         // Cap to available balance so we never submit more than we have.
         // If fees push amountIn over the balance, the swap output will fall short
         // and the amountOut guard below will catch it with a clean error.
         const totalAmountIn =
-          determinePaymentMethod === 'BTC'
+          selectedPaymentMethod === 'BTC'
             ? calculateFlashnetAmountIn({
                 // base = target output + explicit pool fee; buffer adds the integrator margin
                 baseAmountIn:
@@ -671,11 +526,11 @@ export default function CreateGiftDuration(props) {
         const executionResponse = await executeSwap(currentWalletMnemoinc, {
           poolId: poolInfoRef.lpPublicKey,
           assetInAddress:
-            determinePaymentMethod === 'BTC'
+            selectedPaymentMethod === 'BTC'
               ? BTC_ASSET_ADDRESS
               : USD_ASSET_ADDRESS,
           assetOutAddress:
-            determinePaymentMethod === 'BTC'
+            selectedPaymentMethod === 'BTC'
               ? USD_ASSET_ADDRESS
               : BTC_ASSET_ADDRESS,
           amountIn: totalAmountIn,
@@ -737,17 +592,10 @@ export default function CreateGiftDuration(props) {
         if (amountOut < totalNeeded)
           throw new Error('Swap output insufficient for all gifts');
 
-        if (determinePaymentMethod === 'USD') {
-          swapFee = dollarsToSats(
-            executionResponse.swap.feeAmount / Math.pow(10, 6),
-            poolInfoRef.currentPriceAInB,
-          );
-        } else {
-          swapFee = dollarsToSats(
-            executionResponse.swap.feeAmount / Math.pow(10, 6),
-            poolInfoRef.currentPriceAInB,
-          );
-        }
+        swapFee = dollarsToSats(
+          executionResponse.swap.feeAmount / Math.pow(10, 6),
+          poolInfoRef.currentPriceAInB,
+        );
       }
 
       // ── Block 2: Bulk payment ─────────────────

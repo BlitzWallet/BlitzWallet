@@ -1,12 +1,24 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { View, StyleSheet, useWindowDimensions } from 'react-native';
-import { GlobalThemeView } from '../../../../functions/CustomElements';
+import {
+  View,
+  StyleSheet,
+  TouchableOpacity,
+  useWindowDimensions,
+} from 'react-native';
+import {
+  GlobalThemeView,
+  ThemeText,
+} from '../../../../functions/CustomElements';
 import {
   AMOUNT_HERO_SIZE,
   CENTER,
   CONTENT_KEYBOARD_OFFSET,
   MAX_WEB_CONTENT_WIDTH,
+  TYPE,
 } from '../../../../constants';
+import { useTheme } from '../../../../../context-store/theme';
+import ThemeIcon from '../../../../functions/CustomElements/themeIcon';
+import CurrencyIcon from '../../../../functions/CustomElements/redesign/CurrencyIcon';
 import CustomButton from '../../../../functions/CustomElements/button';
 import { useGlobalContextProvider } from '../../../../../context-store/context';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
@@ -52,6 +64,11 @@ export default function CreateGift(props) {
     props.route?.params?.selectedPaymentMethod ||
     preSelectedPaymentMethod ||
     'BTC';
+  // What the gift holds; the payment method above is only what pays for it.
+  const [giftDenomination, setGiftDenomination] = useState(
+    determinePaymentMethod,
+  );
+  const { tokens } = useTheme();
   const initialDisplayCurrency = useMemo(
     () =>
       getDefaultDisplayCurrency({
@@ -95,7 +112,7 @@ export default function CreateGift(props) {
   // A USD gift keeps the dollars as typed; going through sats would add the
   // market-vs-pool spread.
   const typedUsdAmount =
-    determinePaymentMethod === 'USD' &&
+    giftDenomination === 'USD' &&
     primaryDisplay.denomination === 'fiat' &&
     primaryDisplay.forceCurrency === 'USD' &&
     Number(amountValue) > 0
@@ -123,6 +140,21 @@ export default function CreateGift(props) {
       fromPage: 'CreateGift',
     });
   }, [navigate, determinePaymentMethod]);
+
+  const openGiftCurrencyPicker = useCallback(() => {
+    navigate.navigate('CustomHalfModal', {
+      wantedContent: 'giftCurrency',
+      sliderHight: 0.45,
+      selectedOption: giftDenomination,
+      onSelectOption: setGiftDenomination,
+    });
+  }, [navigate, giftDenomination]);
+
+  const giftCurrencyLabel = t(
+    giftDenomination === 'USD'
+      ? 'screens.inAccount.giftPages.createGift.dollarGift'
+      : 'screens.inAccount.giftPages.createGift.bitcoinGift',
+  );
 
   return (
     <GlobalThemeView useStandardWidth={true}>
@@ -160,6 +192,27 @@ export default function CreateGift(props) {
                 'USD',
             }}
           />
+          <TouchableOpacity
+            onPress={openGiftCurrencyPicker}
+            accessibilityRole="button"
+            accessibilityLabel={giftCurrencyLabel}
+            accessibilityHint={t(
+              'screens.inAccount.giftPages.createGift.currencyHeader',
+            )}
+            style={[styles.giftCurrencyPill, { backgroundColor: tokens.disc }]}
+          >
+            <CurrencyIcon size={20} isBitcoin={giftDenomination !== 'USD'} />
+            <ThemeText
+              content={giftCurrencyLabel}
+              styles={styles.giftCurrencyLabel}
+            />
+            <ThemeIcon
+              redesign
+              iconName="ChevronDown"
+              size={16}
+              colorOverride={tokens.ink}
+            />
+          </TouchableOpacity>
         </View>
 
         <PaymentMethod
@@ -191,8 +244,8 @@ export default function CreateGift(props) {
               wantedContent: 'addGiftQuantity',
               amount: localSatAmount,
               dollarAmount: convertToDecimals(dollarAmount),
-              amountValue,
-              giftDenomination: determinePaymentMethod,
+              giftDenomination,
+              paymentMethod: determinePaymentMethod,
               displayDenomination: primaryDisplay.denomination,
               displayCurrency: primaryDisplay.forceCurrency,
               displayFiatStats: conversionFiatStats,
@@ -215,6 +268,21 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  giftCurrencyPill: {
+    minHeight: 36,
+    marginTop: 12,
+    paddingLeft: 8,
+    paddingRight: 12,
+    borderRadius: 999,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  giftCurrencyLabel: {
+    ...TYPE.label,
+    includeFontPadding: false,
   },
   selectContainer: { marginBottom: CONTENT_KEYBOARD_OFFSET },
   button: { marginTop: CONTENT_KEYBOARD_OFFSET },

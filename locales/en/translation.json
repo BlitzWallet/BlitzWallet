@@ -3249,6 +3249,9 @@
           "claimNoteMany": "Each shows if it was claimed once it ends."
         },
         "createGift": {
+          "currencyHeader": "What type of gift do you want to create?",
+          "bitcoinGift": "Bitcoin gift",
+          "dollarGift": "Dollar gift",
           "noAmountError": "Please enter an amount to create your gift.",
           "connectError": "We couldn’t set up your gift wallet. Please try again.",
           "addressError": "We couldn’t get the address for your gift wallet.",

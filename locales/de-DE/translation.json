@@ -3249,6 +3249,9 @@
           "claimNoteMany": "Bei jedem wird angezeigt, ob es eingelöst wurde, sobald es endet."
         },
         "createGift": {
+          "currencyHeader": "Welche Art von Geschenk möchten Sie erstellen?",
+          "bitcoinGift": "Bitcoin-Geschenk",
+          "dollarGift": "Dollar-Geschenk",
           "noAmountError": "Bitte geben Sie einen Betrag ein, um Ihr Geschenk zu erstellen.",
           "connectError": "Ihre Geschenk-Wallet konnte nicht eingerichtet werden. Bitte versuchen Sie es erneut.",
           "addressError": "Die Adresse Ihrer Geschenk-Wallet konnte nicht abgerufen werden.",

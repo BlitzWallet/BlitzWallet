@@ -3249,6 +3249,9 @@
           "claimNoteMany": "Cada uno muestra si se reclamó cuando termina."
         },
         "createGift": {
+          "currencyHeader": "¿Qué tipo de regalo quieres crear?",
+          "bitcoinGift": "Regalo de Bitcoin",
+          "dollarGift": "Regalo en dólares",
           "noAmountError": "Ingresa un monto para crear tu regalo.",
           "connectError": "No pudimos configurar tu billetera del regalo. Inténtalo de nuevo.",
           "addressError": "No pudimos obtener la dirección del regalo.",

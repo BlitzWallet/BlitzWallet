@@ -20,6 +20,7 @@ import { dollarsToSats } from '../../../../functions/spark/flashnet';
 import useHandleBackPressNew from '../../../../hooks/useHandleBackPressNew';
 import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
 import { formatGiftAmount } from './giftDisplay';
+import { getGiftFundingError } from '../../../../functions/gift/giftFunding';
 import AnimatedStep, {
   growThenStep,
   useStepSheetHeight,
@@ -32,9 +33,9 @@ const CUSTOM_HEIGHT = 560;
 
 export default function AddGiftQuantityHalfModal({
   amount,
-  amountValue,
   dollarAmount,
   giftDenomination,
+  paymentMethod = giftDenomination,
   displayDenomination,
   displayCurrency,
   displayFiatStats,
@@ -101,11 +102,17 @@ export default function AddGiftQuantityHalfModal({
       return;
     }
 
-    const totalNeeded = amount * clampedQty;
-    const totalNeededUSD = dollarAmount * clampedQty;
-
-    // Fragmentation: neither single balance is sufficent
-    if (bitcoinBalance < totalNeeded && dollarBalanceToken < totalNeededUSD) {
+    const paysWithBTC = paymentMethod === 'BTC';
+    const fundingError = getGiftFundingError({
+      paymentMethod,
+      giftDenomination,
+      totalSats: amount * clampedQty,
+      totalDollars: dollarAmount * clampedQty,
+      bitcoinBalance,
+      dollarBalance: dollarBalanceToken,
+      swapLimits,
+    });
+    if (fundingError === 'balance') {
       navigate.navigate('ErrorScreen', {
         errorMessage: t(
           'screens.inAccount.giftPages.createGift.insufficientBalanceQuantity',
@@ -117,40 +124,23 @@ export default function AddGiftQuantityHalfModal({
       return;
     }
 
-    const hasBTCBalance = bitcoinBalance >= totalNeeded;
-    const hasUSDBalance = dollarBalanceToken >= totalNeededUSD;
-
-    const meetsUSDMinimum = totalNeededUSD >= swapLimits.usd;
-    const meetsBTCMinimum = totalNeeded >= swapLimits.bitcoin;
-
-    if (giftDenomination === 'BTC') {
-      const canPayBTCtoBTC = hasBTCBalance;
-      const canPayUSDtoBTC = hasUSDBalance && meetsUSDMinimum;
-      if (!canPayBTCtoBTC && !canPayUSDtoBTC) {
-        navigate.navigate('ErrorScreen', {
-          errorMessage: t('wallet.sendPages.acceptButton.swapMinimumError', {
-            amount: formatMinimumAmount(
-              dollarsToSats(swapLimits.usd, poolInfoRef.currentPriceAInB),
-            ),
-            currency1: t('constants.dollars_upper'),
-            currency2: t('constants.bitcoin_upper'),
-          }),
-        });
-        return;
-      }
-    } else {
-      const canPayUSDtoUSD = hasUSDBalance;
-      const canPayBTCtoUSD = hasBTCBalance && meetsBTCMinimum;
-      if (!canPayUSDtoUSD && !canPayBTCtoUSD) {
-        navigate.navigate('ErrorScreen', {
-          errorMessage: t('wallet.sendPages.acceptButton.swapMinimumError', {
-            amount: formatMinimumAmount(swapLimits.bitcoin),
-            currency1: t('constants.bitcoin_upper'),
-            currency2: t('constants.dollars_upper'),
-          }),
-        });
-        return;
-      }
+    if (fundingError === 'swapMinimum') {
+      navigate.navigate('ErrorScreen', {
+        errorMessage: t('wallet.sendPages.acceptButton.swapMinimumError', {
+          amount: formatMinimumAmount(
+            paysWithBTC
+              ? swapLimits.bitcoin
+              : dollarsToSats(swapLimits.usd, poolInfoRef.currentPriceAInB),
+          ),
+          currency1: t(
+            paysWithBTC ? 'constants.bitcoin_upper' : 'constants.dollars_upper',
+          ),
+          currency2: t(
+            paysWithBTC ? 'constants.dollars_upper' : 'constants.bitcoin_upper',
+          ),
+        }),
+      });
+      return;
     }
 
     handleBackPressFunction(() =>
@@ -158,9 +148,9 @@ export default function AddGiftQuantityHalfModal({
         screen: 'CreateGiftDescription',
         params: {
           amount,
-          amountValue,
           dollarAmount,
           giftDenomination,
+          paymentMethod,
           giftQuantity: clampedQty,
         },
       }),

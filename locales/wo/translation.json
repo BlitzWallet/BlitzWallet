@@ -3249,6 +3249,9 @@
           "claimNoteMany": "Ku nekk dina wone ndax jël nañu ko su jeexee."
         },
         "createGift": {
+          "currencyHeader": "Ban xeetu kado nga bëgg a sos?",
+          "bitcoinGift": "Kado bu Bitcoin",
+          "dollarGift": "Kado bu dolaar",
           "noAmountError": "Bindal limu xaalis ngir sos sa kado.",
           "connectError": "Mënunu defar kalpe bu kado bi. Jéemaatal.",
           "addressError": "Mënunu am adreesu kalpe bu kado bi.",

@@ -3249,6 +3249,9 @@
           "claimNoteMany": "Var och en visar om den hämtades när den tar slut."
         },
         "createGift": {
+          "currencyHeader": "Vilken typ av gåva vill du skapa?",
+          "bitcoinGift": "Gåva i bitcoin",
+          "dollarGift": "Gåva i dollar",
           "noAmountError": "Ange ett belopp för att skapa din gåva.",
           "connectError": "Vi kunde inte ställa in din presentplånbok. Vänligen försök igen.",
           "addressError": "Vi kunde inte få adressen till din presentplånbok.",

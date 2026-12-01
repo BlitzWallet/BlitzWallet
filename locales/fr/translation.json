@@ -3249,6 +3249,9 @@
           "claimNoteMany": "Chacun indique s'il a été réclamé une fois terminé."
         },
         "createGift": {
+          "currencyHeader": "Quel type de cadeau souhaitez-vous créer ?",
+          "bitcoinGift": "Cadeau en Bitcoin",
+          "dollarGift": "Cadeau en dollars",
           "noAmountError": "Veuillez saisir un montant pour créer votre don.",
           "connectError": "Nous n'avons pas pu configurer votre portefeuille de cadeaux. Veuillez réessayer.",
           "addressError": "Nous n'avons pas pu obtenir l'adresse de votre portefeuille de cadeaux.",

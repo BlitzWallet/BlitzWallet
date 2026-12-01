@@ -68,6 +68,7 @@ import WithdrawFromSavingsHalfModal from '../../components/admin/homeComponents/
 import { SavingsProvider } from '../../../context-store/savingsContext';
 import ClaimGiftHomeHalfModal from '../../components/admin/homeComponents/gifts/claimGiftHomeHalfModal';
 import AddGiftQuantityHalfModal from '../../components/admin/homeComponents/gifts/addGiftQuantityHalfModal';
+import GiftCurrencyHalfModal from '../../components/admin/homeComponents/gifts/giftCurrencyHalfModal';
 import GiftQrHalfModal from '../../components/admin/homeComponents/gifts/giftQrHalfModal';
 import SwapFlowHalfModal from '../../components/admin/homeComponents/swaps/swapFlowHalfModal';
 import POSCurrencySelect from '../../components/admin/homeComponents/settingsContent/posPath/internalComponents/posCurrencySelect';
@@ -519,13 +520,21 @@ export default function CustomHalfModal(props) {
             setContentHeight={setContentHeight}
           />
         );
+      case 'giftCurrency':
+        return (
+          <GiftCurrencyHalfModal
+            selectedOption={props?.route?.params?.selectedOption}
+            onSelectOption={props?.route?.params?.onSelectOption}
+            handleBackPressFunction={handleBackPressFunction}
+          />
+        );
       case 'addGiftQuantity':
         return (
           <AddGiftQuantityHalfModal
             amount={props?.route?.params?.amount}
-            amountValue={props?.route?.params?.amountValue}
             dollarAmount={props?.route?.params?.dollarAmount}
             giftDenomination={props?.route?.params?.giftDenomination}
+            paymentMethod={props?.route?.params?.paymentMethod}
             displayDenomination={props?.route?.params?.displayDenomination}
             displayCurrency={props?.route?.params?.displayCurrency}
             displayFiatStats={props?.route?.params?.displayFiatStats}

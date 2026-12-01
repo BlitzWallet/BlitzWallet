@@ -3249,6 +3249,9 @@
           "claimNoteMany": "Ognuno mostra se è stato riscattato una volta terminato."
         },
         "createGift": {
+          "currencyHeader": "Che tipo di regalo vuoi creare?",
+          "bitcoinGift": "Regalo in Bitcoin",
+          "dollarGift": "Regalo in dollari",
           "noAmountError": "Inserisci un importo per creare il tuo regalo.",
           "connectError": "Non siamo riusciti a configurare il portafoglio del regalo.",
           "addressError": "Non siamo riusciti a ottenere l'indirizzo del regalo.",

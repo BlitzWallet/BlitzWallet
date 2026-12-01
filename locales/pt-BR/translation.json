@@ -3249,6 +3249,9 @@
           "claimNoteMany": "Cada um mostra se foi resgatado quando termina."
         },
         "createGift": {
+          "currencyHeader": "Que tipo de Vale-Blitz você quer criar?",
+          "bitcoinGift": "Vale-Blitz em Bitcoin",
+          "dollarGift": "Vale-Blitz em dólares",
           "noAmountError": "Digite um valor para criar seu Vale-Blitz.",
           "connectError": "Não foi possível configurar a carteira do Vale-Blitz.",
           "addressError": "Não foi possível obter o endereço do Vale-Blitz.",
