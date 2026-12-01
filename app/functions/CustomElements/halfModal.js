@@ -619,6 +619,9 @@ export default function CustomHalfModal(props) {
           <StablecoinAssetPickerHalfModal
             selectedChain={props?.route?.params?.selectedChain}
             address={props?.route?.params?.address}
+            preSelectedPaymentMethod={
+              props?.route?.params?.preSelectedPaymentMethod
+            }
             handleBackPressFunction={handleBackPressFunction}
             setContentHeight={setContentHeight}
           />

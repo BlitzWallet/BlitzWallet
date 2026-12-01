@@ -94,6 +94,8 @@ export default function StablecoinSendScreen() {
     chainLabel,
     asset,
     selectedPaymentMethod,
+    // Set when the send started on the Bitcoin or Dollars balance page.
+    preSelectedPaymentMethod,
     prefillAmount,
   } = route.params;
   const { t } = useTranslation();
@@ -146,7 +148,8 @@ export default function StablecoinSendScreen() {
   balanceRef.current.bitcoin = bitcoinBalance;
   balanceRef.current.dollarToken = dollarBalanceToken;
 
-  const sourceMethod = selectedPaymentMethod || 'BTC';
+  const sourceMethod =
+    selectedPaymentMethod || preSelectedPaymentMethod || 'BTC';
   const initialDisplayCurrency = useMemo(
     () =>
       // A URI amount is in stablecoin (dollar) units, so it is entered as USD.
@@ -973,6 +976,7 @@ export default function StablecoinSendScreen() {
               uiState="EDIT_AMOUNT"
               t={t}
               containerStyles={{ marginTop: 5 }}
+              locked={!!preSelectedPaymentMethod}
             />
 
             {/* EDIT_AMOUNT: keyboard + Review button */}

@@ -86,6 +86,9 @@ export default function ConfirmSplitPayment(props) {
   } = props.route.params;
 
   const isUSDSplit = paymentCurrency === 'USD';
+  // Set when the send started on a Bitcoin or Dollars balance page: the
+  // funding asset is already chosen, so the picker must not offer the other.
+  const isPaymentMethodLocked = !!preSelectedPaymentMethod;
 
   const { poolInfoRef, swapLimits, swapUSDPriceDollars } = useFlashnet();
   const { t } = useTranslation();
@@ -937,6 +940,7 @@ export default function ConfirmSplitPayment(props) {
               t={t}
               showBitcoinCardOnly={!canPayUSD}
               containerStyles={styles.card}
+              locked={isPaymentMethodLocked}
             />
           )}
 

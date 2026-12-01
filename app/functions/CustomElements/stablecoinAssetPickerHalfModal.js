@@ -52,6 +52,7 @@ const ASSETS = [
 export default function StablecoinAssetPickerHalfModal({
   selectedChain,
   address,
+  preSelectedPaymentMethod,
   handleBackPressFunction,
   setContentHeight,
 }) {
@@ -69,6 +70,7 @@ export default function StablecoinAssetPickerHalfModal({
         chain: CHAIN_TO_FLASHNET[selectedChain],
         chainLabel: selectedChain,
         asset,
+        preSelectedPaymentMethod,
       });
     });
   };

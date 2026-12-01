@@ -46,8 +46,12 @@ export default function CreateGift(props) {
   const [amountValue, setAmountValue] = useState('');
   const { width } = useWindowDimensions();
   const contentWidth = Math.min(width, MAX_WEB_CONTENT_WIDTH) - 40;
+  const preSelectedPaymentMethod =
+    props.route?.params?.preSelectedPaymentMethod;
   const determinePaymentMethod =
-    props.route?.params?.selectedPaymentMethod || 'BTC';
+    props.route?.params?.selectedPaymentMethod ||
+    preSelectedPaymentMethod ||
+    'BTC';
   const initialDisplayCurrency = useMemo(
     () =>
       getDefaultDisplayCurrency({
@@ -167,6 +171,7 @@ export default function CreateGift(props) {
           fiatStats={fiatStats}
           t={t}
           containerStyles={styles.selectContainer}
+          locked={!!preSelectedPaymentMethod}
         />
 
         <CustomNumberKeyboard

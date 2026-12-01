@@ -56,6 +56,8 @@ export default function CreateSplitBill(props) {
     selectedContacts = [],
     paymentType,
     paymentCurrency = 'BTC',
+    // Set when the split started on a balance page; pins the funding asset.
+    preSelectedPaymentMethod,
   } = props.route.params || {};
   const { t } = useTranslation();
   const { tokens } = useTheme();
@@ -371,6 +373,7 @@ export default function CreateSplitBill(props) {
           fromPage: 'contacts',
           paymentCurrency,
           selectedPaymentMethod: paymentCurrency,
+          preSelectedPaymentMethod,
         }),
       );
     }

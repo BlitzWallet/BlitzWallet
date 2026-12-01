@@ -309,6 +309,7 @@ export default function SendAndRequestPage(props) {
                             paymentType,
                             selectedContact,
                             paymentCurrency: payment.paymentMethod,
+                            preSelectedPaymentMethod,
                           })
                         }
                       />

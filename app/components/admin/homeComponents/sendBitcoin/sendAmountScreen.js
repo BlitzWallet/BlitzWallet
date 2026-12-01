@@ -547,8 +547,13 @@ export default function SendAmountScreen(props) {
                 !showTokenSelector && !lockedAmount && details.isBTCOnlyPayment
               }
               // Only the BTC/USD switcher is pinned; with a token selector the
-              // row is "Pay with" and must stay tappable.
-              locked={!showTokenSelector && !!preSelectedPaymentMethod}
+              // row is "Pay with" and must stay tappable. If the resolver fell
+              // back to the other asset, leave it switchable.
+              locked={
+                !showTokenSelector &&
+                !!preSelectedPaymentMethod &&
+                resolvedPaymentMethod === preSelectedPaymentMethod
+              }
             />
           )}
 

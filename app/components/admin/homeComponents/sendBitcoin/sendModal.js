@@ -112,7 +112,10 @@ export default function SendModal({
             <TouchableOpacity
               style={styles.button}
               onPress={() =>
-                navigate.navigate('GiftsStack', { screen: 'CreateGift' })
+                navigate.navigate('GiftsStack', {
+                  screen: 'CreateGift',
+                  params: { preSelectedPaymentMethod },
+                })
               }
             >
               <ThemeIcon size={22} redesign iconName={'Gift'} />

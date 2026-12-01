@@ -52,6 +52,8 @@ export default function AddFriendsToSplit(props) {
     paymentType,
     selectedContact,
     paymentCurrency = 'BTC',
+    // Set when the split started on a balance page; pins the funding asset.
+    preSelectedPaymentMethod,
   } = props.route.params || {};
   const navigation = useNavigation();
   const { t } = useTranslation();
@@ -115,8 +117,16 @@ export default function AddFriendsToSplit(props) {
       selectedContacts,
       paymentType,
       paymentCurrency,
+      preSelectedPaymentMethod,
     });
-  }, [navigation, selectedContacts, paymentType, selectedCount]);
+  }, [
+    navigation,
+    selectedContacts,
+    paymentType,
+    selectedCount,
+    paymentCurrency,
+    preSelectedPaymentMethod,
+  ]);
 
   const renderContact = useCallback(
     ({ item: contact }) => {

@@ -89,8 +89,19 @@ export default function useSendPaymentDetails({
   const isLNURLPayment = paymentInfo?.type === InputTypes.LNURL_PAY;
 
   const enabledLRC20 = showTokensInformation;
+  // A send started on the Bitcoin or Dollars balance page starts on that
+  // balance in the token selector. Contact sends also carry
+  // preSelectedPaymentMethod, so they keep the default spend token.
+  const balancePageToken = contactInfo
+    ? undefined
+    : preSelectedPaymentMethod === 'BTC'
+    ? 'Bitcoin'
+    : preSelectedPaymentMethod === 'USD' &&
+      sparkInformation?.tokens?.[USDB_TOKEN_ID]
+    ? USDB_TOKEN_ID
+    : undefined;
   const defaultToken = enabledLRC20
-    ? masterInfoObject?.defaultSpendToken || 'Bitcoin'
+    ? balancePageToken || masterInfoObject?.defaultSpendToken || 'Bitcoin'
     : 'Bitcoin';
 
   const selectedContactInfo = contactInfo || paymentInfo?.blitzContactInfo;

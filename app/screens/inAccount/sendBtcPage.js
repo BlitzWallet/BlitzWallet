@@ -99,6 +99,7 @@ export default function SendPaymentHome({ pageViewPage, from, route }) {
           const { method, screen, params } = resolveExternalChainNavigation(
             response,
             from,
+            preSelectedPaymentMethod,
           );
           navigate[method](screen, params);
           return;
@@ -187,6 +188,7 @@ export default function SendPaymentHome({ pageViewPage, from, route }) {
         const { method, screen, params } = resolveExternalChainNavigation(
           response,
           from,
+          preSelectedPaymentMethod,
         );
         navigate[method](screen, params);
         isPhotoeLibraryOpen.current = false;
