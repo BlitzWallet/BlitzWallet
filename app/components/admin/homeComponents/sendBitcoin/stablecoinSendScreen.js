@@ -14,7 +14,7 @@ import TopBar, {
   TOPBAR_SIDE,
 } from '../../../../functions/CustomElements/redesign/TopBar';
 import AmountHero from '../../../../functions/CustomElements/redesign/AmountHero';
-import CurrencyButton from '../../../../functions/CustomElements/redesign/CurrencyButton';
+import BudgetCurrencyButton from '../../../../functions/CustomElements/redesign/CurrencyButton';
 import PaymentMethod from '../../../../functions/CustomElements/redesign/PaymentMethod';
 import ThemeIcon from '../../../../functions/CustomElements/themeIcon';
 import useContentWidth from '../../../../functions/CustomElements/redesign/useContentWidth';
@@ -769,7 +769,7 @@ export default function StablecoinSendScreen() {
               style={[styles.topBarRight, { opacity: isConfirmMode ? 0 : 1 }]}
             >
               {sourceMethod !== 'USD' && (
-                <CurrencyButton
+                <BudgetCurrencyButton
                   label={
                     // No fresh rate → entry falls back to sats; the chip must say so.
                     currencyCode === 'SATS' ||

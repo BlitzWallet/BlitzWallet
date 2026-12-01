@@ -19,7 +19,7 @@ import TopBar, {
   TOPBAR_SIDE,
 } from '../../../../functions/CustomElements/redesign/TopBar';
 import AmountHero from '../../../../functions/CustomElements/redesign/AmountHero';
-import CurrencyButton from '../../../../functions/CustomElements/redesign/CurrencyButton';
+import BudgetCurrencyButton from '../../../../functions/CustomElements/redesign/CurrencyButton';
 import PaymentMethod from '../../../../functions/CustomElements/redesign/PaymentMethod';
 import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
 import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
@@ -474,14 +474,14 @@ export default function SendAmountScreen(props) {
           title={t('constants.send')}
           right={
             <View
-              pointerEvents={!isUsingLRC20 && !lockedAmount ? 'auto' : 'none'}
-              accessibilityElementsHidden={isUsingLRC20 || !!lockedAmount}
+              pointerEvents={!isUsingLRC20 ? 'auto' : 'none'}
+              accessibilityElementsHidden={isUsingLRC20}
               importantForAccessibility={
-                !isUsingLRC20 && !lockedAmount ? 'auto' : 'no-hide-descendants'
+                !isUsingLRC20 ? 'auto' : 'no-hide-descendants'
               }
-              style={{ opacity: !isUsingLRC20 && !lockedAmount ? 1 : 0 }}
+              style={{ opacity: !isUsingLRC20 ? 1 : 0 }}
             >
-              <CurrencyButton
+              <BudgetCurrencyButton
                 label={
                   // No fresh rate → entry falls back to sats; the chip must say so.
                   currencyCode === 'SATS' ||
