@@ -3174,7 +3174,7 @@
       "viewAllTxPage": {
         "title": "Transações",
         "filterAll": "Todas",
-        "filterLightning": "Blitz",
+        "filterLightning": "Lightning",
         "filterBitcoin": "Bitcoin",
         "filterSpark": "Spark",
         "filterContacts": "Contatos",
