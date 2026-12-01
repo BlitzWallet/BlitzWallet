@@ -3032,7 +3032,7 @@
         "receiveAs_lightning_USD": "Converter para dólares",
         "amount_USD_MIN": "Mín. {{swapAmountSat}}",
         "invoiceDescription_lightningInvoice": "Fatura",
-        "invoiceDescription_lightningAddress": "Endereço Blitz",
+        "invoiceDescription_lightningAddress": "Endereço Lightning",
         "invoiceDescription_bitcoinAddress": "Endereço Bitcoin",
         "invoiceDescription_liquidAddress": "Endereço Liquid",
         "invoiceDescription_sparkAddress": "Endereço Spark",
