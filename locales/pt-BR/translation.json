@@ -3301,7 +3301,7 @@
           "bulkDesc": "Envie cada link para uma pessoa. Cada presente pode ser resgatado uma vez.",
           "bulkRowTitle": "Presente {{number}} · {{amount}}",
           "scanToClaim": "Leia para resgatar",
-          "scanWarning": "Quem escanear primeiro resgata o presente."
+          "scanWarning": "Quem ler primeiro resgata o Vale-Blitz."
         },
         "claimHome": {
           "header": "Insira o link do Vale-Blitz",
@@ -3332,13 +3332,13 @@
           "invalidGiftNum": "Digite um número de Vale-Blitz válido entre 1 e {{currentGiftIndex}}",
           "restoreGiftBTN": "Recuperar valor",
           "advancedWarning": "Este recurso avançado deve ser usado apenas quando o processo padrão de recuperação não funcionar. Se tiver dúvidas, tente primeiro o processo normal de recuperação.",
-          "title": "Restaurar um presente pelo número",
+          "title": "Restaurar um Vale-Blitz pelo número",
           "sub": "Use apenas se Recuperar não funcionou.",
-          "inputLabel": "Número do presente",
-          "hint_one": "Você criou {{count}} presente. Insira um número de 1 a {{count}}.",
-          "hint_other": "Você criou {{count}} presentes. Insira um número de 1 a {{count}}.",
-          "hintNoCount": "Insira o número do presente que você quer recuperar, começando em 1.",
-          "howItWorks": "Cada presente é uma pequena carteira própria criada a partir da sua, então o dinheiro que sobrar pode voltar para você."
+          "inputLabel": "Número do Vale-Blitz",
+          "hint_one": "Você criou {{count}} Vale-Blitz. Insira um número de 1 a {{count}}.",
+          "hint_other": "Você criou {{count}} Vales-Blitz. Insira um número de 1 a {{count}}.",
+          "hintNoCount": "Insira o número do Vale-Blitz que você quer recuperar, começando em 1.",
+          "howItWorks": "Cada Vale-Blitz é uma pequena carteira própria criada a partir da sua, então o dinheiro que sobrar pode voltar para você."
         },
         "claimPage": {
           "parseError": "Não foi possível ler os detalhes do Vale-Blitz.",
@@ -3370,12 +3370,12 @@
           "giftBalanceMessage": "Confirmando o saldo do Vale-Blitz...",
           "claimingGiftMessage4": "Resgatando o Vale-Blitz...",
           "reclaimFeeWarning": "Este valor, menos as taxas de rede, retorna ao seu saldo.",
-          "expertGiftLabel": "Presente nº {{number}}",
-          "claimingTitle": "Resgatando seu presente…",
+          "expertGiftLabel": "Vale-Blitz nº {{number}}",
+          "claimingTitle": "Resgatando Vale-Blitz…",
           "reclaimingTitle": "Devolvendo seus fundos…",
           "stayInApp": "Permaneça no app.",
-          "claimedTitle": "Presente resgatado",
-          "reclaimedTitle": "Presente recuperado",
+          "claimedTitle": "Vale-Blitz resgatado",
+          "reclaimedTitle": "Vale-Blitz recuperado",
           "claimedSub": "Aparecerá no seu saldo em breve."
         }
       },
