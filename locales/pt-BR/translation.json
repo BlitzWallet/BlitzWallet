@@ -3175,7 +3175,7 @@
         "title": "Transações",
         "filterAll": "Todas",
         "filterLightning": "Lightning",
-        "filterBitcoin": "Bitcoin",
+        "filterBitcoin": "On-chain",
         "filterSpark": "Spark",
         "filterContacts": "Contatos",
         "filterGifts": "Vales-Blitz",
