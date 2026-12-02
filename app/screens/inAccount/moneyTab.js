@@ -47,9 +47,11 @@ import {
   getSavingsGoals,
 } from '../../functions/savings/savingsStorage';
 import {
-  computeGoalBalanceMicros,
   microsToDollars,
+  SAVINGS_BALANCE_CACHE_KEY,
+  splitGoalBalancesMicros,
 } from '../../components/admin/homeComponents/savings/utils';
+import { getLocalStorageItem } from '../../functions/localStorage';
 import { getAllLocalPools } from '../../functions/pools/poolsStorage';
 import { getAllLocalGifts } from '../../functions/gift/giftsStorage';
 import {
@@ -77,18 +79,20 @@ async function loadWeeklySpent(identityPubKey, priceAInB) {
 }
 
 async function loadRowValues(uuid) {
-  const [goals, savingsTxs, pools, gifts] = await Promise.all([
+  const [goals, savingsTxs, savingsBalance, pools, gifts] = await Promise.all([
     getSavingsGoals(),
     getAllSavingsTransactions(),
+    getLocalStorageItem(SAVINGS_BALANCE_CACHE_KEY),
     getAllLocalPools(),
     getAllLocalGifts(),
   ]);
   const now = Date.now();
   return {
-    goalsCurrent: goals.reduce(
-      (sum, goal) => sum + computeGoalBalanceMicros(goal.id, savingsTxs),
-      0,
-    ),
+    goalsCurrent: splitGoalBalancesMicros(
+      goals,
+      savingsTxs,
+      savingsBalance == null ? null : Number(savingsBalance),
+    ).reduce((sum, micros) => sum + micros, 0),
     goalsTarget: goals.reduce(
       (sum, goal) => sum + (goal.targetAmountMicros || 0),
       0,

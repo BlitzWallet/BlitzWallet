@@ -16,7 +16,7 @@ import {
   TYPE,
 } from '../../../../constants';
 import useHandleBackPressNew from '../../../../hooks/useHandleBackPressNew';
-import { fromMicros, microsToDollars } from './utils';
+import { computeGoalBalanceMicros, microsToDollars } from './utils';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import { useGlobalContextProvider } from '../../../../../context-store/context';
 import { useFlashnet } from '../../../../../context-store/flashnetContext';
@@ -122,6 +122,7 @@ export default function WithdrawFromSavingsHalfModal({
     getGoalBalanceMicros,
     walletBalanceMicros,
     totalGoalsBalance,
+    transactions,
     savingsBalance,
     savingsWallet,
     walletBitcoinBalanceSats,
@@ -157,7 +158,7 @@ export default function WithdrawFromSavingsHalfModal({
   );
   // Tracks savings wallet init progress for the balanceType page
   // 'idle' | 'loading' | 'ready' | 'error' — does NOT trigger FullLoadingScreen
-  const [sparkInitStatus, setSparkInitStatus] = useState('idle');
+  const [sparkInitStatus, setSparkInitStatus] = useState('loading');
   const [balanceReady, setBalanceReady] = useState(false);
   const [loadingStep, setLoadingStep] = useState('processing');
   const [skeletonLayout, setSkeletonLayout] = useState({
@@ -198,7 +199,6 @@ export default function WithdrawFromSavingsHalfModal({
   // initialising, or it's initialised but the first balance event hasn't landed
   // yet. Drives the full-screen loader below.
   const isLoadingBalances =
-    currentPage === 'balanceType' &&
     sparkInitStatus !== 'error' &&
     (sparkInitStatus === 'idle' ||
       sparkInitStatus === 'loading' ||
@@ -326,7 +326,7 @@ export default function WithdrawFromSavingsHalfModal({
   const availableBalanceMicros =
     !selectedGoalId || selectedGoalId === UNALLOCATED_GOAL_ID
       ? Math.max(0, totalWithdrawMicros - totalGoalsMicros)
-      : getGoalBalanceMicros(selectedGoalId);
+      : Math.min(getGoalBalanceMicros(selectedGoalId), totalWithdrawMicros);
 
   const balanceUsd = availableBalanceMicros / 1_000_000;
 
@@ -722,10 +722,13 @@ export default function WithdrawFromSavingsHalfModal({
 
       // Record withdrawal(s) in savings database.
       if (isWithdrawAll) {
-        // Record a withdrawal for each named goal that has a non-zero balance.
+        // Drain each goal's full ledger amount (not the SDK-capped one shown),
+        // so nothing stale reappears after the next deposit.
+        let ledgerGoalsMicros = 0;
         for (const goal of savingsGoals) {
-          const goalMicros = getGoalBalanceMicros(goal.id);
+          const goalMicros = computeGoalBalanceMicros(goal.id, transactions);
           if (goalMicros > 0) {
+            ledgerGoalsMicros += goalMicros;
             await withdrawMoney({
               amount: goalMicros / 1_000_000,
               goalId: goal.id,
@@ -733,9 +736,7 @@ export default function WithdrawFromSavingsHalfModal({
           }
         }
         // Record the unallocated portion if any remains.
-        const unallocatedMicros =
-          totalWithdrawMicros -
-          Math.round(Number(totalGoalsBalance || 0) * 1_000_000);
+        const unallocatedMicros = totalWithdrawMicros - ledgerGoalsMicros;
         if (unallocatedMicros > 0) {
           await withdrawMoney({
             amount: unallocatedMicros / 1_000_000,
@@ -955,10 +956,8 @@ export default function WithdrawFromSavingsHalfModal({
 
   // ─── chooseGoal: which goal to withdraw from ──────────────────────────────
   const renderChooseGoal = () => {
-    const shouldShowWithdrawlAll =
-      fromMicros(totalWithdrawMicros) !== savingsBalance - totalGoalsBalance;
-    // Exact micros: savingsBalance / totalGoalsBalance are 2-decimal strings
-    // (fromMicros) and would hide dust.
+    // With nothing in goals, General savings already is the whole balance.
+    const shouldShowWithdrawlAll = totalGoalsBalance > 0;
     const generalSavingsUsd = microsToDollars(
       Math.max(0, totalWithdrawMicros - totalGoalsMicros),
     );
@@ -1043,6 +1042,28 @@ export default function WithdrawFromSavingsHalfModal({
 
   // ─── amount ───────────────────────────────────────────────────────────────
   const renderAmount = () => {
+    // While the wallet connects and the first balance event settles, show a
+    // loader with state-driven status copy.
+    if (isLoadingBalances) {
+      return (
+        <View style={styles.loading}>
+          <StepProgress title={loadingBalancesMessage} />
+        </View>
+      );
+    }
+
+    // Wallet failed to initialise — prompt the user to retry.
+    if (sparkInitStatus === 'error') {
+      return (
+        <SheetEmpty
+          icon="CircleAlert"
+          title={t('savings.withdraw.balanceTypeTitle')}
+          sub={t('savings.withdraw.balanceLoadError')}
+          buttonText={t('constants.back')}
+          onPress={() => handleBackPressFunction()}
+        />
+      );
+    }
     if (hasNothingToWithdraw) {
       return (
         <SheetEmpty

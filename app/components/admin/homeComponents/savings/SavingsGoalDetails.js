@@ -33,7 +33,7 @@ export default function SavingsGoalDetails(props) {
     savingsGoals,
     allSavingsTransactions,
     getGoalBalanceMicros,
-    refreshSavings,
+    initializeSavings,
   } = useSavings();
   const { masterInfoObject } = useGlobalContextProvider();
   const { fiatStats } = useNodeContext();
@@ -61,8 +61,9 @@ export default function SavingsGoalDetails(props) {
   useFocusEffect(
     useCallback(() => {
       if (!isReady) return;
-      refreshSavings();
-    }, [refreshSavings, isReady]),
+      // Re-reads the SDK balance too: focus returns here after a deposit.
+      initializeSavings({ force: true });
+    }, [initializeSavings, isReady]),
   );
 
   if (!selectedGoal) {
@@ -129,7 +130,7 @@ export default function SavingsGoalDetails(props) {
 
           <SavingsActionButtons
             selectedGoalUUID={selectedGoal.id}
-            savingsBalance={goalBalanceMicros}
+            savingsBalance={microsToDollars(goalBalanceMicros)}
           />
           <ListCard style={styles.updateCard}>
             <ListRow
