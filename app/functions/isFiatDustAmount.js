@@ -4,7 +4,7 @@ import { isUsableRate } from './money';
 // Fiat displays round to two decimals, so a non-zero balance under one cent
 // reads "0.00" (USDB has 6 decimals). Callers show "<0.01"
 // instead. `amount` is in sats unless convertAmount is false, matching
-// displayCorrectDenomination.
+// displayCorrectDenomination. The prefix itself is DUST_PREFIX in app/constants.
 export default function isFiatDustAmount({
   amount,
   denomination,

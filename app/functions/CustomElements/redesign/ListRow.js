@@ -1,11 +1,11 @@
 import { Platform, StyleSheet, TouchableOpacity, View } from 'react-native';
-import { FONT, TYPE } from '../../../constants';
+import { DUST_PREFIX, FONT, TYPE } from '../../../constants';
 import { useTheme } from '../../../../context-store/theme';
 import ThemeText from '../textTheme';
 import ThemeIcon from '../themeIcon';
 import CustomToggleSwitch from '../switch';
 import { HIDDEN_OPACITY } from '../../../constants/theme';
-import { DUST_PREFIX, DustText } from './DustChevron';
+import { DustText } from './DustChevron';
 
 // Row: lead · title/sub (wrap) · trailing. The trailing value drops under
 // the title when both don't fit (rule 2). Self-contained, so it can be a

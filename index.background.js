@@ -12,18 +12,25 @@ import {
 } from '@react-native-firebase/messaging';
 import * as TaskManager from 'expo-task-manager';
 import { formatBalanceAmount, getLocalStorageItem } from './app/functions';
-import displayCorrectDenomination from './app/functions/displayCorrectDenomination';
+import displayCorrectDenomination, {
+  displayDenominationWithDust,
+} from './app/functions/displayCorrectDenomination';
+import isFiatDustAmount from './app/functions/isFiatDustAmount';
 import { pushInstantNotification } from './app/functions/notifications';
 import handleNWCBackgroundEvent from './app/functions/nwc/backgroundNofifications';
-import { CUSTODY_ACCOUNT_NAMES_KEY, MAIN_ACCOUNT_UUID } from './app/constants';
+import {
+  CUSTODY_ACCOUNT_NAMES_KEY,
+  DUST_PREFIX,
+  MAIN_ACCOUNT_UUID,
+} from './app/constants';
 import i18next from 'i18next';
 import { registerTaskAsync } from 'expo-notifications';
 console.log('INITIALIZING BACKGROUND NOTIFIACTIONS');
 
 const firebaseMessaging = getMessaging();
 
-// Background notification formatting function
-async function formatPushNotification(data) {
+// Background notification formatting function. Exported for tests.
+export async function formatPushNotification(data) {
   try {
     const [selectedLanguage, satDisplay, thousandsSeperator] =
       await Promise.all([
@@ -45,15 +52,24 @@ async function formatPushNotification(data) {
 
     let message = '';
     let formattedAmount;
+    // Sub-cent fiat reads "<0.01" instead of "0.00", same as in-app displays.
+    let isDust = false;
 
     if (
       data.notificationType === 'contacts' &&
       data.paymentDenomination === 'USD'
     ) {
+      isDust = isFiatDustAmount({
+        amount: data.amountDollars,
+        denomination: 'fiat',
+        convertAmount: false,
+      });
       formattedAmount = displayCorrectDenomination({
-        amount: formatBalanceAmount(data.amountDollars, false, {
-          thousandsSeperator,
-        }),
+        amount: formatBalanceAmount(
+          isDust ? '0.01' : data.amountDollars,
+          false,
+          { thousandsSeperator },
+        ),
         masterInfoObject: {
           userBalanceDenomination: 'fiat',
           satDisplay: satDisplay,
@@ -77,8 +93,8 @@ async function formatPushNotification(data) {
         ? storedDenomination
         : 'sats';
 
-      formattedAmount = data.amountSat
-        ? displayCorrectDenomination({
+      const converted = data.amountSat
+        ? displayDenominationWithDust({
             amount: data.amountSat,
             masterInfoObject: {
               userBalanceDenomination: userBalanceDenomination,
@@ -88,8 +104,12 @@ async function formatPushNotification(data) {
             },
             fiatStats: bitcoinPrice,
           })
-        : '';
+        : { text: '', isDust: false };
+      formattedAmount = converted.text;
+      isDust = converted.isDust;
     }
+
+    if (isDust) formattedAmount = `${DUST_PREFIX}${formattedAmount}`;
 
     if (data.notificationType === 'POS') {
       message = i18next.t('pushNotifications.POS', {

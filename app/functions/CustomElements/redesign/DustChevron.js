@@ -1,10 +1,6 @@
 import { StyleSheet } from 'react-native';
 import ThemeText from '../textTheme';
-
-// The "<" glyph in our Poppins files is redrawn as a Lucide-style chevron (see
-// scripts/add-dust-chevron-glyph.py), so the "less than" marker before a
-// sub-cent amount (shown as 0.01) is plain text and must render in Poppins.
-export const DUST_PREFIX = '<';
+import { DUST_PREFIX } from '../../../constants';
 
 // Puts DUST_PREFIX right before `amount` wherever the locale put it in `text`,
 // or at the start when `amount` is missing or not found.

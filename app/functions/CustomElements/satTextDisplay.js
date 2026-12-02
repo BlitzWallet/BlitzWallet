@@ -4,6 +4,7 @@ import {
   BITCOIN_SAT_TEXT,
   BITCOIN_SATS_ICON,
   CUSTOM_TOKEN_CURRENCY_OPTIONS,
+  DUST_PREFIX,
   HIDDEN_BALANCE_CLOSE,
 } from '../../constants';
 import ThemeText from './textTheme';
@@ -15,7 +16,6 @@ import numberConverter from '../numberConverter';
 import { useMemo } from 'react';
 import truncateToTwoDecimals from '../truncateNumber';
 import isFiatDustAmount from '../isFiatDustAmount';
-import { DUST_PREFIX } from './redesign/DustChevron';
 import { isUsableRate } from '../money';
 
 export default function FormattedSatText({

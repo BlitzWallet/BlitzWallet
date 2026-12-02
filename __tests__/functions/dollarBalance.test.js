@@ -291,9 +291,9 @@ describe('redesign dust props (ListRow, KeyValueRow, Note)', () => {
 
 describe('withDustPrefix', () => {
   const {
-    DUST_PREFIX,
     withDustPrefix,
   } = require('../../app/functions/CustomElements/redesign/DustChevron');
+  const { DUST_PREFIX } = require('../../app/constants/index');
 
   it('is a plain "<"', () => {
     expect(DUST_PREFIX).toBe('<');
