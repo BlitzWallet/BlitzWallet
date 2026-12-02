@@ -44,12 +44,15 @@ function clamp01(x) {
 
 function outCubic(x) {
   'worklet';
-  return 1 - Math.pow(1 - x, 3);
+  const u = 1 - x;
+  return 1 - u * u * u;
 }
 
 function inOutCubic(x) {
   'worklet';
-  return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+  if (x < 0.5) return 4 * x * x * x;
+  const u = -2 * x + 2;
+  return 1 - (u * u * u) / 2;
 }
 
 // kb: burst progress (home → local cloud), ke: spread progress (→ whole screen).
@@ -185,6 +188,56 @@ export function condenseEndMs(particles) {
   let max = 0;
   for (const p of particles) if (p.d > max) max = p.d;
   return max * DUST.CONDENSE_DELAY_SCALE + DUST.CONDENSE_MS;
+}
+
+// Flat Float32Array layout per grain for the UI-thread render loop: avoids
+// copying thousands of JS objects across worklet runtimes and eliminates
+// per-grain trig calls via angle-addition identities.
+//  0: hx, 1: hy, 2: ux, 3: uy, 4: r1, 5: dr (r2 - r1),
+//  6: d, 7: tExpand (d + SCATTER_MS + EXPAND_DELAY + e),
+//  8: dCondense (d * CONDENSE_DELAY_SCALE), 9: sHalf (s * 0.5),
+// 10: cosPh, 11: sinPh, 12: cosPh17, 13: sinPh17
+export const PARTICLE_STRIDE = 14;
+
+export function packParticles(particles) {
+  const count = particles.length;
+  const buf = new Float32Array(count * PARTICLE_STRIDE);
+  if (!count) {
+    return { buf, count: 0, minD: 0, maxD: 0, minDCondense: 0, endMs: 0 };
+  }
+  let minD = Infinity;
+  let maxD = -Infinity;
+  const baseExpand = DUST.SCATTER_MS + DUST.EXPAND_DELAY;
+  for (let i = 0; i < count; i++) {
+    const p = particles[i];
+    const o = i * PARTICLE_STRIDE;
+    const d = p.d;
+    if (d < minD) minD = d;
+    if (d > maxD) maxD = d;
+    buf[o] = p.hx;
+    buf[o + 1] = p.hy;
+    buf[o + 2] = p.ux;
+    buf[o + 3] = p.uy;
+    buf[o + 4] = p.r1;
+    buf[o + 5] = p.r2 - p.r1;
+    buf[o + 6] = d;
+    buf[o + 7] = d + baseExpand + p.e;
+    buf[o + 8] = d * DUST.CONDENSE_DELAY_SCALE;
+    buf[o + 9] = p.s * 0.5;
+    buf[o + 10] = Math.cos(p.ph);
+    buf[o + 11] = Math.sin(p.ph);
+    const ph17 = p.ph * 1.7;
+    buf[o + 12] = Math.cos(ph17);
+    buf[o + 13] = Math.sin(ph17);
+  }
+  return {
+    buf,
+    count,
+    minD,
+    maxD,
+    minDCondense: minD * DUST.CONDENSE_DELAY_SCALE,
+    endMs: maxD * DUST.CONDENSE_DELAY_SCALE + DUST.CONDENSE_MS,
+  };
 }
 
 // One-shot hand-off of the sent amount from the confirm screen to the Sent
