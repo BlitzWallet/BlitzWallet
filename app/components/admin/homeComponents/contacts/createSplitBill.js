@@ -1,44 +1,51 @@
-import {
-  StyleSheet,
-  TouchableOpacity,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import { StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 import CustomScrollView from '../../../../functions/CustomElements/scrollView';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
+import { KeyboardController } from 'react-native-keyboard-controller';
 import {
   CustomKeyboardAvoidingView,
   ThemeText,
 } from '../../../../functions/CustomElements';
 import CustomButton from '../../../../functions/CustomElements/button';
+import EmojiQuickBar from '../../../../functions/CustomElements/emojiBar';
 import { useTheme } from '../../../../../context-store/theme';
 import { useGlobalContacts } from '../../../../../context-store/globalContacts';
 import { useGlobalContextProvider } from '../../../../../context-store/context';
 import { useKeysContext } from '../../../../../context-store/keys';
 import { useServerTimeOnly } from '../../../../../context-store/serverTime';
-import { FONT } from '../../../../constants/theme';
+import { useSparkWallet } from '../../../../../context-store/sparkContext';
+import { useGlobalInsets } from '../../../../../context-store/insetsProvider';
 import { bulkPaymentRequest } from '../../../../functions/spark/bulkPaymentFunctions';
 import { getDocsByIds } from '../../../../../db';
 import {
-  AMOUNT_HERO_SIZE,
   CENTER,
   CONTENT_KEYBOARD_OFFSET,
+  FONT,
   MAX_WEB_CONTENT_WIDTH,
   TYPE,
+  USDB_TOKEN_ID,
 } from '../../../../constants';
-import FormattedSatText from '../../../../functions/CustomElements/satTextDisplay';
+import { HIDDEN_OPACITY } from '../../../../constants/theme';
 import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
-import TopBar from '../../../../functions/CustomElements/redesign/TopBar';
-import AmountHero from '../../../../functions/CustomElements/redesign/AmountHero';
-import Segmented from '../../../../functions/CustomElements/redesign/Segmented';
+import formatBalanceAmount from '../../../../functions/formatNumber';
+import TopBar, {
+  TOPBAR_SIDE,
+} from '../../../../functions/CustomElements/redesign/TopBar';
+import AnimatedStep, {
+  PAGE_DURATION,
+} from '../../../../functions/CustomElements/redesign/AnimatedStep';
 import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
 import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
-import SectionHeader from '../../../../functions/CustomElements/redesign/SectionHeader';
-import UserInput from '../../../../functions/CustomElements/redesign/UserInput';
+import PaymentMethod from '../../../../functions/CustomElements/redesign/PaymentMethod';
+import BudgetCurrencyButton from '../../../../functions/CustomElements/redesign/CurrencyButton';
 import { dollarsToSats } from '../../../../functions/spark/flashnet';
-import { validateSplitPayment } from '../../../../functions/payments/validateSplitPayment';
+import {
+  splitEvenly,
+  usdbBalanceCents,
+  validateSplitPayment,
+} from '../../../../functions/payments/validateSplitPayment';
 import { matchSplitRecipientsToUsers } from '../../../../functions/payments/matchSplitRecipientsToUsers';
 import { useFlashnet } from '../../../../../context-store/flashnetContext';
 import { useUserBalanceContext } from '../../../../../context-store/userBalanceContext';
@@ -46,19 +53,42 @@ import { keyboardNavigate } from '../../../../functions/customNavigation';
 import ContactAvatarDisc from './internalComponents/contactAvatar';
 import { useImageCache } from '../../../../../context-store/imageCache';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
+import useDisplayUsdRate from '../../../../hooks/useDisplayUsdRate';
+import useDisplayCurrencyController from '../../../../hooks/useDisplayCurrencyController';
+import useCurrencyDisplay from '../../../../hooks/useCurrencyDisplay';
+import useHandleBackPressNew from '../../../../hooks/useHandleBackPressNew';
+import {
+  getDefaultDisplayCurrency,
+  normalizeDisplayCurrency,
+  SATS_DISPLAY_CURRENCY,
+} from '../../../../functions/displayCurrency';
+import { formatAmountText } from '../sendBitcoin/functions/formatSendText';
+import {
+  SplitAvatars,
+  formatSplitNames,
+} from '../sendBitcoin/components/splitRecipients';
 import BottomActions from '../../../../functions/CustomElements/redesign/BottomActions';
 import { FADE } from '../../../../functions/CustomElements/redesign/BottomFade';
 import { FADE_TOP } from '../../../../functions/CustomElements/redesign/TopFade';
 
+// Amount-sheet return key for the Total row (person rows use their uuid).
+const TOTAL_KEY = '__splitTotal__';
+
+// One route, two steps (amount, then description), like SendAndRequestPage.
+// The split currency is the funding currency: BTC splits spend Bitcoin, USD
+// splits spend Dollars. It only changes when the user picks another one.
 export default function CreateSplitBill(props) {
   const navigate = useNavigation();
   const {
     selectedContacts = [],
     paymentType,
-    paymentCurrency = 'BTC',
+    paymentCurrency: routeCurrency = 'BTC',
+    // Set when the split started on a balance page; pins the currency.
+    preSelectedPaymentMethod,
   } = props.route.params || {};
   const { t } = useTranslation();
   const { tokens } = useTheme();
+  const { bottomPadding } = useGlobalInsets();
   const { width } = useWindowDimensions();
   const contentWidth = Math.min(width, MAX_WEB_CONTENT_WIDTH) - 40;
   const { globalContactsInformation } = useGlobalContacts();
@@ -66,293 +96,376 @@ export default function CreateSplitBill(props) {
   const { contactsPrivateKey } = useKeysContext();
   const { cache } = useImageCache();
   const { fiatStats } = useNodeContext();
+  const usdFiatStats = useDisplayUsdRate();
   const getServerTime = useServerTimeOnly();
-  const { poolInfoRef, poolInfo, swapLimits, swapUSDPriceDollars } =
-    useFlashnet();
-  const { bitcoinBalance, dollarBalanceSat } = useUserBalanceContext();
+  const { sparkInformation } = useSparkWallet();
+  const { poolInfoRef } = useFlashnet();
+  const { bitcoinBalance, dollarBalanceToken } = useUserBalanceContext();
 
+  const isSend = paymentType === 'send';
+  const [paymentCurrency, setPaymentCurrency] = useState(
+    routeCurrency === 'USD' ? 'USD' : 'BTC',
+  );
+  const isUSD = paymentCurrency === 'USD';
   const [memo, setMemo] = useState('');
-  const [totalSats, setTotalSats] = useState(0); //BTC
-  const [totalCents, setTotalCents] = useState(0); //USD
-  const [splitMode, setSplitMode] = useState('even'); // 'even' | 'custom'
-  const [isKeyboardActive, setIsKeyboardActive] = useState(false);
-  const [customAmounts, setCustomAmounts] = useState({});
+  // Both in the split's own unit: sats (BTC) or cents (USD).
+  const [totalTarget, setTotalTarget] = useState(0);
+  const [lockedShares, setLockedShares] = useState({}); // uuid -> typed share
+  const [step, setStep] = useState('amount');
+  const [direction, setDirection] = useState(1);
+  const [isNoteFocused, setIsNoteFocused] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  // Sync latch: isLoading is stale within a frame, so a double tap could
+  // send duplicate requests.
+  const isSubmittingRef = useRef(false);
 
   const n = selectedContacts.length;
-  const isUSD = paymentCurrency === 'USD';
+  const recipientsForNames = useMemo(
+    () => selectedContacts.map(contact => ({ contact })),
+    [selectedContacts],
+  );
+  const namesText = formatSplitNames(recipientsForNames, t);
 
+  // ── Amount entry (same hooks as every other amount screen) ─────────────────
+  const btcDefaultDisplay = useCallback(
+    () =>
+      getDefaultDisplayCurrency({
+        paymentMode: 'BTC',
+        masterInfoObject,
+        fiatStats,
+      }),
+    [masterInfoObject, fiatStats],
+  );
+  const initialDisplayCurrency = useMemo(
+    () => (isUSD ? 'USD' : btcDefaultDisplay()),
+    [], // mount value
+  );
+  const { displayCurrency, currencyRates, isLoadingRate, selectCurrency } =
+    useDisplayCurrencyController({
+      initialCurrency: initialDisplayCurrency,
+      fiatStats,
+      usdFiatStats,
+      masterInfoObject,
+    });
+  const { primaryDisplay, conversionFiatStats, convertSatsToDisplay } =
+    useCurrencyDisplay({
+      displayCurrency,
+      fiatStats,
+      usdFiatStats,
+      currencyRates,
+      masterInfoObject,
+    });
+
+  // Typed shares stay fixed; whatever is left of the total is split evenly
+  // between everyone else. Typing the total clears typed shares (even split).
+  const shares = useMemo(() => {
+    const lockedSum = selectedContacts.reduce(
+      (sum, c) => sum + (lockedShares[c.uuid] || 0),
+      0,
+    );
+    const freeCount = selectedContacts.filter(
+      c => !lockedShares[c.uuid],
+    ).length;
+    const even = splitEvenly(Math.max(totalTarget - lockedSum, 0), freeCount);
+    let i = 0;
+    return selectedContacts.map(c => lockedShares[c.uuid] || even[i++]);
+  }, [selectedContacts, lockedShares, totalTarget]);
+  const total = useMemo(() => shares.reduce((a, b) => a + b, 0), [shares]);
+  const isCustomSplit = Object.keys(lockedShares).length > 0;
+  const everyoneHasShare = n > 0 && shares.every(s => s > 0);
+
+  // ── Balance: only the selected currency counts ─────────────────────────────
+  const dollarBalanceCents = usdbBalanceCents(
+    sparkInformation?.tokens?.[USDB_TOKEN_ID],
+  );
+  const balanceCheck = useMemo(
+    () =>
+      isSend && total > 0
+        ? validateSplitPayment({
+            paymentCurrency,
+            total,
+            bitcoinBalance,
+            dollarBalanceCents,
+          })
+        : null,
+    [isSend, total, paymentCurrency, bitcoinBalance, dollarBalanceCents],
+  );
+  const isShort = balanceCheck?.reason === 'insufficient';
+  const canContinue =
+    total > 0 && everyoneHasShare && (!balanceCheck || balanceCheck.canPay);
+
+  // ── Formatting ─────────────────────────────────────────────────────────────
+  const currencyName = t(
+    isUSD ? 'constants.dollars_upper' : 'constants.bitcoin_upper',
+  );
+  const formatUSD = useCallback(
+    cents =>
+      displayCorrectDenomination({
+        amount: formatBalanceAmount(
+          (cents / 100).toFixed(2),
+          false,
+          masterInfoObject,
+        ),
+        masterInfoObject: {
+          ...masterInfoObject,
+          userBalanceDenomination: 'fiat',
+        },
+        forceCurrency: 'USD',
+        convertAmount: false,
+        fiatStats,
+      }),
+    [masterInfoObject, fiatStats],
+  );
+  // A share in the unit the total is typed in.
+  const formatShare = useCallback(
+    value =>
+      isUSD
+        ? formatUSD(value)
+        : formatAmountText(convertSatsToDisplay(value), {
+            masterInfoObject,
+            primaryDisplay,
+            conversionFiatStats,
+          }),
+    [
+      isUSD,
+      formatUSD,
+      convertSatsToDisplay,
+      masterInfoObject,
+      primaryDisplay,
+      conversionFiatStats,
+    ],
+  );
+  // Balance errors always use the paying asset's own unit.
+  const formatNative = useCallback(
+    value =>
+      isUSD
+        ? formatUSD(value)
+        : displayCorrectDenomination({
+            amount: value,
+            masterInfoObject: {
+              ...masterInfoObject,
+              userBalanceDenomination: 'sats',
+            },
+            fiatStats,
+          }),
+    [isUSD, formatUSD, masterInfoObject, fiatStats],
+  );
+
+  // ── Total / share returned from the amount sheet ───────────────────────────
   useEffect(() => {
-    const {
-      amount: returnedAmount,
-      type: returnedType,
-      amountValue: returnedDollarValue,
-    } = props.route.params || {};
-
-    if (returnedType) {
-      if (isUSD) {
-        const cents = Math.round(parseFloat(returnedDollarValue || '0') * 100);
-        setCustomAmounts(prev => ({ ...prev, [returnedType]: cents }));
-      } else {
-        setCustomAmounts(prev => ({
-          ...prev,
-          [returnedType]: parseInt(returnedAmount || 0, 10),
-        }));
-      }
-      navigate.setParams({ type: undefined });
-    } else if (returnedAmount !== undefined && returnedAmount !== totalSats) {
-      // Total amount input returned
-      if (isUSD) {
-        const cents = Math.round(parseFloat(returnedDollarValue || '0') * 100);
-        setTotalCents(cents);
-      } else {
-        setTotalSats(parseInt(returnedAmount, 10) || 0);
-      }
+    const { amount, type, amountValue: dollars } = props.route.params || {};
+    if (!type) return;
+    const parsed = isUSD
+      ? Math.round(parseFloat(dollars || '0') * 100)
+      : parseInt(amount || 0, 10);
+    const value = Number.isSafeInteger(parsed) && parsed > 0 ? parsed : 0;
+    if (type === TOTAL_KEY) {
+      setTotalTarget(value);
+      setLockedShares({});
+    } else {
+      setLockedShares(prev => {
+        const next = { ...prev };
+        if (value) next[type] = value;
+        else delete next[type]; // 0 hands the person back to the even split
+        return next;
+      });
     }
+    navigate.setParams({ type: undefined });
   }, [
     props.route.params?.type,
     props.route.params?.amount,
     props.route.params?.amountValue,
   ]);
 
-  useEffect(() => {
-    if (splitMode === 'even') {
-      navigate.setParams({ amount: undefined, amountValue: undefined });
-      setTotalSats(0);
-      setCustomAmounts({});
-      setTotalCents(0);
-    }
-  }, [splitMode]);
+  // ── Currency ───────────────────────────────────────────────────────────────
+  const changePaymentCurrency = useCallback(
+    next => {
+      if (next !== 'BTC' && next !== 'USD') return;
+      if (next === paymentCurrency) return;
+      setPaymentCurrency(next);
+      // Amounts were in the old unit (sats vs cents); start over.
+      setTotalTarget(0);
+      setLockedShares({});
+      selectCurrency(next === 'USD' ? 'USD' : btcDefaultDisplay());
+    },
+    [paymentCurrency, selectCurrency, btcDefaultDisplay],
+  );
 
-  // Even -> Custom keeps the typed total: seed each share with the even split
-  // (last person takes the remainder, as buildRecipients does).
-  const handleModeChange = mode => {
-    if (mode === 'custom' && splitMode === 'even') {
-      const total = isUSD ? totalCentsInt : totalSatsInt;
-      const per = n > 0 ? Math.floor(total / n) : 0;
-      setCustomAmounts(prev => {
-        const next = { ...prev };
-        selectedContacts.forEach((c, i) => {
-          if (next[c.uuid] == null)
-            next[c.uuid] = i === n - 1 ? total - per * (n - 1) : per;
-        });
-        return next;
+  const openPaymentCurrencyPicker = useCallback(() => {
+    navigate.navigate('CustomHalfModal', {
+      ...(isSend
+        ? {
+            wantedContent: 'SelectPaymentMethod',
+            selectedPaymentMethod: paymentCurrency,
+          }
+        : {
+            wantedContent: 'SelectContactRequestCurrency',
+            selectedRecieveOption: paymentCurrency,
+          }),
+      onSelectMethod: changePaymentCurrency,
+    });
+  }, [navigate, isSend, paymentCurrency, changePaymentCurrency]);
+
+  const openDisplayCurrencyPicker = useCallback(() => {
+    navigate.navigate('CustomHalfModal', {
+      wantedContent: 'displayCurrencySelect',
+      sliderHight: 0.6,
+      currentCurrency: displayCurrency,
+      onSelectCurrency: selectCurrency,
+    });
+  }, [navigate, displayCurrency, selectCurrency]);
+
+  const openAmountEditor = useCallback(
+    (type, title) => {
+      keyboardNavigate(() =>
+        navigate.navigate('CustomHalfModal', {
+          wantedContent: 'customInputText',
+          returnLocation: 'CreateSplitBill',
+          sliderHight: 0.5,
+          type,
+          title,
+          forceUSD: isUSD,
+        }),
+      );
+    },
+    [navigate, isUSD],
+  );
+
+  // ── Steps and back navigation ──────────────────────────────────────────────
+  const backToPeople = useCallback(() => {
+    navigate.popTo(
+      'AddFriendsToSplit',
+      {
+        paymentCurrency,
+      },
+      { merge: true },
+    );
+  }, [navigate, paymentCurrency]);
+
+  const goToNote = useCallback(() => {
+    if (!canContinue) {
+      if (total <= 0) return;
+      navigate.navigate('ErrorScreen', {
+        errorMessage: isShort
+          ? t('contacts.splitBill.errors.insufficientBalance', {
+              currency: currencyName,
+              required: formatNative(balanceCheck.required),
+              available: formatNative(balanceCheck.available),
+            })
+          : t('contacts.splitBill.errors.noAmount', { context: 'custom' }),
       });
+      return;
     }
-    setSplitMode(mode);
-  };
-
-  const totalSatsInt = useMemo(() => parseInt(totalSats, 10) || 0, [totalSats]);
-  const totalCentsInt = useMemo(
-    () => parseInt(totalCents, 10) || 0,
-    [totalCents],
-  );
-  const customTotal = useMemo(
-    () =>
-      Object.values(customAmounts).reduce(
-        (sum, v) => sum + (typeof v === 'number' ? v : parseInt(v, 10) || 0),
-        0,
-      ),
-    [customAmounts],
-  );
-
-  const totalNative =
-    splitMode === 'even' ? (isUSD ? totalCentsInt : totalSatsInt) : customTotal;
-
-  const perPersonNative = useMemo(
-    () => (n > 0 ? Math.floor(totalNative / n) : 0),
-    [totalNative, n],
-  );
-
-  const price = poolInfo?.currentPriceAInB ?? 0;
-
-  const totalAmountSats = useMemo(() => {
-    if (!isUSD) return totalNative;
-    if (price <= 0) return 0;
-    return Math.round(dollarsToSats(totalNative / 100, price));
-  }, [isUSD, totalNative, price]);
-
-  const {
-    canPayBTC,
-    canPayUSD,
-    errorMessage: balanceErrorMessage,
-  } = useMemo(() => {
-    if (paymentType !== 'send' || totalAmountSats <= 0) {
-      return { canPayBTC: true, canPayUSD: true, errorMessage: null };
-    }
-    return validateSplitPayment({
-      totalSats: totalAmountSats,
-      paymentCurrency,
-      bitcoinBalance,
-      dollarBalanceSat,
-      swapLimits,
-      price,
-      masterInfoObject,
-      swapUSDPriceDollars,
-      t,
-    });
+    setDirection(1);
+    setStep('note');
   }, [
-    paymentType,
-    totalAmountSats,
-    paymentCurrency,
-    bitcoinBalance,
-    dollarBalanceSat,
-    swapLimits,
-    price,
-    masterInfoObject,
-    swapUSDPriceDollars,
+    canContinue,
+    total,
+    isShort,
+    navigate,
     t,
+    currencyName,
+    formatNative,
+    balanceCheck,
   ]);
 
-  const canConfirm = useMemo(() => {
-    if (totalNative <= 0) return false;
-    if (!memo.trim()) return false;
-    if (paymentType === 'send' && !canPayBTC && !canPayUSD) return false;
-    if (splitMode === 'even') return perPersonNative > 0;
-    // custom: every contact must have a valid positive integer and sum must equal total
-    const allSet = selectedContacts.every(c => {
-      const v = customAmounts[c.uuid];
-      return (typeof v === 'number' ? v : parseInt(v || '0', 10)) > 0;
-    });
-    return allSet && customTotal === totalNative;
-  }, [
-    totalSatsInt,
-    memo,
-    splitMode,
-    perPersonNative,
-    selectedContacts,
-    customAmounts,
-    customTotal,
-    paymentType,
-    canPayBTC,
-    canPayUSD,
-  ]);
+  const goToAmount = useCallback(() => {
+    KeyboardController.dismiss();
+    setDirection(-1);
+    setStep('amount');
+  }, []);
 
-  const buildRecipients = useCallback(() => {
-    return selectedContacts.map((contact, index) => {
-      const isLast = index === selectedContacts.length - 1;
+  const handleHardwareBack = useCallback(() => {
+    if (step === 'note') goToAmount();
+    else backToPeople();
+    return true;
+  }, [step, goToAmount, backToPeople]);
+  useHandleBackPressNew(handleHardwareBack);
 
-      if (isUSD) {
-        let amountCents;
-        if (splitMode === 'even') {
-          amountCents = isLast
-            ? totalNative - perPersonNative * (selectedContacts.length - 1)
-            : perPersonNative;
-        } else {
-          amountCents = parseInt(customAmounts[contact.uuid] || '0', 10);
+  // iOS swipe-back would leave the route from the note step.
+  useEffect(() => {
+    navigate.setOptions({ gestureEnabled: step === 'amount' });
+  }, [navigate, step]);
+
+  // Both steps stay mounted, so focus the note once its slide-in ends.
+  const noteInputRef = useRef(null);
+  useEffect(() => {
+    if (step !== 'note') return;
+    const id = setTimeout(() => noteInputRef.current?.focus(), PAGE_DURATION);
+    return () => clearTimeout(id);
+  }, [step]);
+
+  // ── Submit ─────────────────────────────────────────────────────────────────
+  const buildRecipients = useCallback(
+    () =>
+      selectedContacts.map((contact, i) => {
+        const share = shares[i];
+        const proportion = total > 0 ? share / total : 0;
+        if (isUSD) {
+          return {
+            contact,
+            amountCents: share,
+            // Display/notification only; USD shares are sent as cents.
+            amountSats:
+              Math.round(
+                dollarsToSats(share / 100, poolInfoRef.currentPriceAInB),
+              ) || 0,
+            currency: 'USD',
+            proportion,
+          };
         }
-        const proportion = totalNative > 0 ? amountCents / totalNative : 0;
-        const amountSat = dollarsToSats(
-          amountCents / 100,
-          poolInfoRef.currentPriceAInB,
-        );
         return {
           contact,
-          amountSats: amountSat,
-          amountCents,
-          currency: 'USD',
+          amountSats: share,
+          amountCents: null,
+          currency: 'BTC',
           proportion,
         };
-      }
-
-      let amountSats;
-      if (splitMode === 'even') {
-        amountSats = isLast
-          ? totalNative - perPersonNative * (selectedContacts.length - 1)
-          : perPersonNative;
-      } else {
-        amountSats = parseInt(customAmounts[contact.uuid] || '0', 10);
-      }
-      const proportion = totalNative > 0 ? amountSats / totalNative : 0;
-      return {
-        contact,
-        amountSats,
-        amountCents: null,
-        currency: 'BTC',
-        proportion,
-      };
-    });
-  }, [
-    selectedContacts,
-    isUSD,
-    splitMode,
-    perPersonNative,
-    totalNative,
-    customAmounts,
-  ]);
+      }),
+    [selectedContacts, shares, total, isUSD, poolInfoRef],
+  );
 
   const handleConfirm = useCallback(async () => {
-    if (totalNative <= 0) {
-      navigate.navigate('ErrorScreen', {
-        errorMessage: t('contacts.splitBill.errors.noAmount', {
-          context: splitMode,
-        }),
-      });
-      return;
-    }
-    if (!memo.trim()) {
-      navigate.navigate('ErrorScreen', {
-        errorMessage: t('contacts.splitBill.errors.noDescription'),
-      });
-      return;
-    }
-    if ((splitMode === 'custom' && !canConfirm) || perPersonNative <= 0) {
-      navigate.navigate('ErrorScreen', {
-        errorMessage: t('contacts.splitBill.errors.noAmount', {
-          context: 'custom',
-        }),
-      });
-      return;
-    }
-    if (isLoading) return;
-
+    if (isSubmittingRef.current || !canContinue) return;
+    isSubmittingRef.current = true;
     const recipients = buildRecipients();
-
-    if (paymentType === 'request') {
-      setIsLoading(true);
-      try {
-        const senderInfo = {
+    const description = memo.trim();
+    setIsLoading(true);
+    try {
+      if (!isSend) {
+        const result = await bulkPaymentRequest(recipients, description, {
           globalContactsInformation,
           privateKey: contactsPrivateKey,
           masterInfoObject,
           currentTime: getServerTime(),
-        };
-        const result = await bulkPaymentRequest(
-          recipients,
-          memo.trim(),
-          senderInfo,
-        );
-
+        });
+        if (!result?.successful?.length) {
+          throw new Error(t('errormessages.genericError'));
+        }
         keyboardNavigate(() =>
           navigate.navigate('ConfirmTxPage', {
             isSplitPayment: true,
             isRequest: true,
             splitRecipients: recipients,
-            displayAmount: isUSD ? (totalNative / 100).toFixed(2) : totalNative,
+            displayAmount: isUSD ? (total / 100).toFixed(2) : total,
             paymentDisplay: isUSD
               ? { denomination: 'fiat', forceCurrency: 'USD' }
               : { denomination: 'sats' },
           }),
         );
-      } catch (err) {
-        console.log('CreateSplitBill: request error', err);
-      } finally {
-        setIsLoading(false);
-      }
-    } else {
-      if (balanceErrorMessage) {
-        navigate.navigate('ErrorScreen', { errorMessage: balanceErrorMessage });
         return;
       }
 
-      const docIds = recipients.map(r => r.contact.uuid);
-      const users = await getDocsByIds('blitzWalletUsers', docIds);
-
+      const users = await getDocsByIds(
+        'blitzWalletUsers',
+        recipients.map(r => r.contact.uuid),
+      );
       // Join docs to recipients by uuid — an index-based join after dropping
       // missing docs pairs payments with the wrong contact's spark address.
-      const { matched: recipientsWithAddress, missing } =
-        matchSplitRecipientsToUsers(recipients, users);
-
+      const { matched, missing } = matchSplitRecipientsToUsers(
+        recipients,
+        users,
+      );
       if (missing.length > 0) {
         navigate.navigate('ErrorScreen', {
           errorMessage: t('contacts.splitBill.errors.contactLookupFailed'),
@@ -362,87 +475,80 @@ export default function CreateSplitBill(props) {
 
       keyboardNavigate(() =>
         navigate.navigate('ConfirmSplitPayment', {
-          splitRecipients: recipientsWithAddress,
+          splitRecipients: matched,
           enteredPaymentInfo: {
-            amount: isUSD ? totalCentsInt : totalSatsInt,
-            description: memo.trim(),
+            amount: total,
+            description,
             fromContacts: true,
           },
           fromPage: 'contacts',
           paymentCurrency,
-          selectedPaymentMethod: paymentCurrency,
         }),
       );
+    } catch (err) {
+      console.log('CreateSplitBill: submit error', err);
+      navigate.navigate('ErrorScreen', {
+        errorMessage: err?.message || t('errormessages.genericError'),
+      });
+    } finally {
+      isSubmittingRef.current = false;
+      setIsLoading(false);
     }
   }, [
-    isLoading,
+    canContinue,
     buildRecipients,
-    paymentType,
+    memo,
+    isSend,
     globalContactsInformation,
     contactsPrivateKey,
     masterInfoObject,
     getServerTime,
-    memo,
     navigate,
     t,
-    totalSatsInt,
-    totalCentsInt,
-    splitMode,
-    canConfirm,
-    balanceErrorMessage,
-    perPersonNative,
     isUSD,
-    totalNative,
+    total,
+    paymentCurrency,
   ]);
 
-  const formatNative = useCallback(
-    value =>
-      isUSD
-        ? `$${(value / 100).toFixed(2)}`
-        : displayCorrectDenomination({
-            amount: value,
-            masterInfoObject,
-            fiatStats,
-          }),
-    [isUSD, masterInfoObject, fiatStats],
+  // ── Render ─────────────────────────────────────────────────────────────────
+  const amountPill = value => (
+    <View style={[styles.amountPill, { backgroundColor: tokens.ground }]}>
+      <ThemeText
+        variant="body"
+        CustomNumberOfLines={1}
+        styles={[styles.amountText, value <= 0 && { color: tokens.muted }]}
+        content={formatShare(value)}
+      />
+    </View>
   );
 
-  const contactElements = useMemo(() => {
-    return selectedContacts.map((contact, index) => {
-      const uniqueName = contact.uniqueName || '';
-      const contactName =
-        contact.name || uniqueName || t('contacts.splitBill.noName') || '';
-      const contactAmount =
-        splitMode === 'even'
-          ? index === selectedContacts.length - 1
-            ? totalNative - perPersonNative * (selectedContacts.length - 1)
-            : perPersonNative
-          : typeof customAmounts[contact.uuid] === 'number'
-          ? customAmounts[contact.uuid]
-          : parseInt(customAmounts[contact.uuid] || '0', 10);
+  const totalTitle = t('constants.total');
+  const totalRow = (
+    <ListCard style={styles.row}>
+      <ListRow
+        minHeight={64}
+        paddingVertical={4}
+        title={totalTitle}
+        onPress={() => openAmountEditor(TOTAL_KEY, totalTitle)}
+        trailing={amountPill(total)}
+      />
+    </ListCard>
+  );
 
-      const amountChip = isUSD ? (
-        <ThemeText
-          variant="body"
-          styles={styles.amountText}
-          content={
-            contactAmount > 0 ? `$${(contactAmount / 100).toFixed(2)}` : '$0.00'
-          }
-        />
-      ) : (
-        <FormattedSatText
-          autoAdjustFontSize
-          styles={styles.amountText}
-          balance={contactAmount}
-          neverHideBalance={true}
-        />
-      );
-
-      return (
+  const participantRows = selectedContacts.map((contact, index) => {
+    const uniqueName = contact.uniqueName || '';
+    const contactName =
+      contact.name || uniqueName || t('contacts.splitBill.noName') || '';
+    const shareTitle = t('contacts.splitBill.personShare', {
+      name: contactName,
+    });
+    return (
+      <ListCard key={contact.uuid} style={styles.row}>
         <ListRow
-          key={contact.uuid}
           minHeight={64}
           paddingVertical={4}
+          onPress={() => openAmountEditor(contact.uuid, shareTitle)}
+          accessibilityLabel={shareTitle}
           lead={
             <ContactAvatarDisc
               name={contactName}
@@ -457,159 +563,169 @@ export default function CreateSplitBill(props) {
           sub={uniqueName ? `@${uniqueName}` : undefined}
           titleLines={1}
           subLines={1}
-          trailing={
-            splitMode === 'custom' ? (
-              <TouchableOpacity
-                accessibilityRole="button"
-                style={[styles.amountPill, { backgroundColor: tokens.ground }]}
-                onPress={() => {
-                  keyboardNavigate(() =>
-                    navigate.navigate('CustomHalfModal', {
-                      wantedContent: 'customInputText',
-                      returnLocation: 'CreateSplitBill',
-                      sliderHight: 0.5,
-                      type: contact.uuid,
-                      title: t('contacts.splitBill.personShare', {
-                        name: contactName,
-                      }),
-                      forceUSD: isUSD,
-                    }),
-                  );
-                }}
-              >
-                {amountChip}
-              </TouchableOpacity>
-            ) : (
-              amountChip
-            )
-          }
+          trailing={amountPill(shares[index] || 0)}
         />
-      );
-    });
-  }, [
-    selectedContacts,
-    splitMode,
-    perPersonNative,
-    totalNative,
-    customAmounts,
-    cache,
-    isUSD,
-    t,
-    tokens,
-  ]);
+      </ListCard>
+    );
+  });
 
-  const totalHeroAmount = useMemo(() => {
-    if (!isUSD) return totalNative;
-    const [whole, cents] = (totalNative / 100).toFixed(2).split('.');
-    return [
-      `$${whole}`,
-      <ThemeText
-        key="cents"
-        content={`.${cents}`}
-        styles={[styles.heroCents, { color: tokens.muted }]}
-      />,
-    ];
-  }, [isUSD, totalNative, tokens.muted]);
+  const normalizedDisplayCurrency = normalizeDisplayCurrency(displayCurrency);
+  const isSats =
+    normalizedDisplayCurrency === SATS_DISPLAY_CURRENCY ||
+    primaryDisplay?.denomination === 'sats';
+  const keyboardStyle = {
+    paddingBottom:
+      step === 'note' && isNoteFocused
+        ? CONTENT_KEYBOARD_OFFSET
+        : bottomPadding,
+  };
 
   return (
     <CustomKeyboardAvoidingView
-      useLocalPadding={true}
-      isKeyboardActive={isKeyboardActive}
       useStandardWidth={true}
+      globalThemeViewStyles={keyboardStyle}
     >
       <View style={[styles.container, { width: contentWidth }]}>
-        <TopBar fade title={t('contacts.splitBill.createBillTitle')} />
-        <CustomScrollView
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.scrollContent}
-        >
-          <View style={styles.hero}>
-            <ThemeText
-              variant="body"
-              styles={[styles.muted, { color: tokens.muted }]}
-              content={t('contacts.splitBill.totalAmountLabel')}
-            />
-            {/* Tappable in even; in custom the total follows the sum. */}
-            <TouchableOpacity
-              onPress={() => {
-                navigate.navigate('CustomHalfModal', {
-                  wantedContent: 'customInputText',
-                  returnLocation: 'CreateSplitBill',
-                  sliderHight: 0.5,
-                  forceUSD: isUSD,
-                });
-              }}
-              disabled={splitMode === 'custom' || isKeyboardActive}
-              activeOpacity={splitMode === 'custom' ? 1 : 0.7}
-              style={styles.heroButton}
-            >
-              <AmountHero
-                amount={isUSD ? totalHeroAmount : totalNative}
-                formatAmount={!isUSD}
-                splitCents={!isUSD}
-                amountSize={AMOUNT_HERO_SIZE.sheet}
-                mutedValue={totalNative <= 0}
+        <TopBar
+          sideWidth={TOPBAR_SIDE.pill}
+          fade
+          title={t('contacts.splitBill.createBillTitle')}
+          onBack={step === 'note' ? goToAmount : backToPeople}
+          shouldDismissKeyboard={step === 'note'}
+          right={
+            // USD splits are always typed in dollars; BTC can be typed in
+            // any display currency and is converted to sats.
+            !isUSD && step === 'amount' ? (
+              <BudgetCurrencyButton
+                label={isSats ? 'SAT' : normalizedDisplayCurrency}
+                onPress={openDisplayCurrencyPicker}
+                disabled={isLoadingRate}
+                accessibilityLabel={t(
+                  'settings.nwc.createNWCAmount.changeCurrency',
+                )}
               />
-            </TouchableOpacity>
-            {/* Custom: the hero already is the total, so no repeat. */}
-            {splitMode === 'even' && (
-              <ThemeText
-                variant="body"
-                styles={[styles.muted, { color: tokens.muted }]}
-                content={t('contacts.splitBill.perPerson', {
-                  amount: formatNative(perPersonNative),
-                })}
-              />
-            )}
-            <View style={styles.segmented}>
-              <Segmented
-                fit
-                value={splitMode}
-                onChange={handleModeChange}
-                options={[
-                  { value: 'even', label: t('contacts.splitBill.evenSplit') },
-                  {
-                    value: 'custom',
-                    label: t('contacts.splitBill.customSplit'),
-                  },
-                ]}
-              />
+            ) : null
+          }
+        />
+        <View style={styles.steps}>
+          <AnimatedStep active={step === 'amount'} direction={direction}>
+            <View style={styles.step}>
+              <CustomScrollView
+                style={styles.scroll}
+                contentContainerStyle={styles.scrollContent}
+              >
+                {totalRow}
+                <View
+                  style={[
+                    styles.separator,
+                    { backgroundColor: tokens.divider },
+                  ]}
+                />
+                {participantRows}
+              </CustomScrollView>
+
+              <BottomActions>
+                <PaymentMethod
+                  determinePaymentMethod={paymentCurrency}
+                  handleSelectPaymentMethod={openPaymentCurrencyPicker}
+                  bitcoinBalance={bitcoinBalance}
+                  dollarBalanceToken={dollarBalanceToken}
+                  masterInfoObject={masterInfoObject}
+                  fiatStats={fiatStats}
+                  t={t}
+                  isSend={isSend}
+                  locked={!!preSelectedPaymentMethod}
+                  containerStyles={styles.method}
+                />
+                <CustomButton
+                  size="regular"
+                  buttonStyles={{
+                    marginTop: CONTENT_KEYBOARD_OFFSET,
+                    opacity: canContinue ? 1 : HIDDEN_OPACITY,
+                  }}
+                  actionFunction={goToNote}
+                  textContent={t('constants.next')}
+                />
+              </BottomActions>
             </View>
-          </View>
+          </AnimatedStep>
 
-          <View style={styles.people}>
-            <ListCard>{contactElements}</ListCard>
-          </View>
+          <AnimatedStep
+            active={step === 'note'}
+            direction={direction}
+            exitsBack
+          >
+            <View style={styles.step}>
+              <CustomScrollView
+                style={styles.scroll}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={styles.noteContent}
+              >
+                <View style={styles.headline}>
+                  <ThemeText
+                    styles={styles.headlineText}
+                    content={
+                      isSend ? t('constants.pay') : t('constants.request')
+                    }
+                  />
+                  <SplitAvatars contacts={recipientsForNames} size={32} />
+                  <ThemeText
+                    styles={[styles.headlineText, styles.headlineName]}
+                    content={namesText}
+                  />
+                </View>
+                <View style={styles.noteRow}>
+                  <ThemeText
+                    styles={styles.noteText}
+                    content={formatShare(total)}
+                  />
+                  <ThemeText
+                    styles={[styles.noteText, { color: tokens.muted }]}
+                    content={t('contacts.sendAndRequestPage.noteFor')}
+                  />
+                  <TextInput
+                    ref={noteInputRef}
+                    multiline
+                    maxLength={100}
+                    value={memo}
+                    onChangeText={setMemo}
+                    onFocus={() => setIsNoteFocused(true)}
+                    onBlur={() => setIsNoteFocused(false)}
+                    placeholder={t(
+                      'contacts.sendAndRequestPage.notePlaceholder',
+                    )}
+                    placeholderTextColor={tokens.muted}
+                    selectionColor={tokens.accent}
+                    style={[styles.noteInput, { color: tokens.ink }]}
+                  />
+                </View>
+              </CustomScrollView>
 
-          <SectionHeader title={t('contacts.splitBill.memoLabel')} />
-          <UserInput
-            placeholder={t('contacts.splitBill.memoPlaceholder')}
-            value={memo}
-            onChangeText={setMemo}
-            maxLength={100}
-            showTextCount
-            onFocus={() => setIsKeyboardActive(true)}
-            onBlur={() => setIsKeyboardActive(false)}
-          />
-        </CustomScrollView>
-
-        <BottomActions>
-          <CustomButton
-            buttonStyles={[
-              styles.confirmButton,
-              { opacity: canConfirm ? 1 : 0.5 },
-            ]}
-            actionFunction={handleConfirm}
-            disabled={isLoading}
-            useLoading={isLoading}
-            size="regular"
-            textContent={
-              paymentType === 'request'
-                ? t('constants.request')
-                : t('constants.review')
-            }
-          />
-        </BottomActions>
+              <BottomActions>
+                <View style={styles.noteBar}>
+                  <View style={styles.emojiBar}>
+                    <EmojiQuickBar
+                      description={memo}
+                      onEmojiSelect={setMemo}
+                      maxLength={100}
+                      removeMargin
+                      pill
+                    />
+                  </View>
+                  <CustomButton
+                    size="fit"
+                    tone="primary"
+                    useLoading={isLoading}
+                    actionFunction={handleConfirm}
+                    textContent={
+                      isSend ? t('constants.review') : t('constants.request')
+                    }
+                  />
+                </View>
+              </BottomActions>
+            </View>
+          </AnimatedStep>
+        </View>
       </View>
     </CustomKeyboardAvoidingView>
   );
@@ -617,13 +733,17 @@ export default function CreateSplitBill(props) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, ...CENTER },
+  steps: { flex: 1 },
+  step: { flex: 1 },
+  scroll: { flex: 1, minHeight: 0 },
   scrollContent: { paddingTop: FADE_TOP, paddingBottom: FADE },
-  hero: { marginTop: 0, alignItems: 'center' },
-  heroButton: { marginTop: 2, maxWidth: '100%' },
-  heroCents: { fontFamily: FONT.Title_Regular, letterSpacing: 0 },
-  muted: { textAlign: 'center' },
-  segmented: { marginTop: 16 },
-  people: { marginTop: 16 },
+  row: { marginBottom: 8 },
+  separator: {
+    height: 1,
+    marginHorizontal: 24,
+    marginTop: 8,
+    marginBottom: 16,
+  },
   amountText: {
     ...TYPE.body,
     includeFontPadding: false,
@@ -637,5 +757,53 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  confirmButton: { marginTop: CONTENT_KEYBOARD_OFFSET },
+  // method: { marginBottom: CONTENT_KEYBOARD_OFFSET },
+  noteContent: {
+    flexGrow: 1,
+    paddingTop: FADE_TOP,
+    paddingBottom: FADE,
+  },
+  headline: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+  },
+  headlineText: {
+    fontFamily: FONT.Title_Medium,
+    fontSize: 28,
+    lineHeight: 36,
+    includeFontPadding: false,
+  },
+  headlineName: { flexShrink: 1 },
+  noteRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    marginTop: 4,
+  },
+  noteText: {
+    fontSize: 28,
+    lineHeight: 36,
+    includeFontPadding: false,
+  },
+  noteInput: {
+    flex: 1,
+    minWidth: 0,
+    padding: 0,
+    margin: 0,
+    fontFamily: FONT.Title_Regular,
+    fontSize: 28,
+    lineHeight: 36,
+    includeFontPadding: false,
+    textAlignVertical: 'top',
+  },
+  noteSummary: { ...TYPE.body, marginTop: 16 },
+  noteBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: CONTENT_KEYBOARD_OFFSET,
+  },
+  emojiBar: { flex: 1, minWidth: 0, borderRadius: 25 },
 });

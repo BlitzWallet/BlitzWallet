@@ -14,7 +14,7 @@ import TopBar, {
   TOPBAR_SIDE,
 } from '../../../../functions/CustomElements/redesign/TopBar';
 import AmountHero from '../../../../functions/CustomElements/redesign/AmountHero';
-import CurrencyButton from '../../../../functions/CustomElements/redesign/CurrencyButton';
+import BudgetCurrencyButton from '../../../../functions/CustomElements/redesign/CurrencyButton';
 import PaymentMethod from '../../../../functions/CustomElements/redesign/PaymentMethod';
 import ThemeIcon from '../../../../functions/CustomElements/themeIcon';
 import useContentWidth from '../../../../functions/CustomElements/redesign/useContentWidth';
@@ -94,6 +94,8 @@ export default function StablecoinSendScreen() {
     chainLabel,
     asset,
     selectedPaymentMethod,
+    // Set when the send started on the Bitcoin or Dollars balance page.
+    preSelectedPaymentMethod,
     prefillAmount,
   } = route.params;
   const { t } = useTranslation();
@@ -146,7 +148,8 @@ export default function StablecoinSendScreen() {
   balanceRef.current.bitcoin = bitcoinBalance;
   balanceRef.current.dollarToken = dollarBalanceToken;
 
-  const sourceMethod = selectedPaymentMethod || 'BTC';
+  const sourceMethod =
+    selectedPaymentMethod || preSelectedPaymentMethod || 'BTC';
   const initialDisplayCurrency = useMemo(
     () =>
       // A URI amount is in stablecoin (dollar) units, so it is entered as USD.
@@ -766,7 +769,7 @@ export default function StablecoinSendScreen() {
               style={[styles.topBarRight, { opacity: isConfirmMode ? 0 : 1 }]}
             >
               {sourceMethod !== 'USD' && (
-                <CurrencyButton
+                <BudgetCurrencyButton
                   label={
                     // No fresh rate → entry falls back to sats; the chip must say so.
                     currencyCode === 'SATS' ||
@@ -973,6 +976,7 @@ export default function StablecoinSendScreen() {
               uiState="EDIT_AMOUNT"
               t={t}
               containerStyles={{ marginTop: 5 }}
+              locked={!!preSelectedPaymentMethod}
             />
 
             {/* EDIT_AMOUNT: keyboard + Review button */}

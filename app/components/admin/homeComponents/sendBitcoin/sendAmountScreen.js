@@ -19,7 +19,7 @@ import TopBar, {
   TOPBAR_SIDE,
 } from '../../../../functions/CustomElements/redesign/TopBar';
 import AmountHero from '../../../../functions/CustomElements/redesign/AmountHero';
-import CurrencyButton from '../../../../functions/CustomElements/redesign/CurrencyButton';
+import BudgetCurrencyButton from '../../../../functions/CustomElements/redesign/CurrencyButton';
 import PaymentMethod from '../../../../functions/CustomElements/redesign/PaymentMethod';
 import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
 import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
@@ -39,10 +39,7 @@ import BottomActions from '../../../../functions/CustomElements/redesign/BottomA
 import useSendPaymentDetails from './hooks/useSendPaymentDetails';
 import useAmountInputConversion from '../../../../hooks/useAmountInputConversion';
 import { buildNextParams, descriptionAvailable } from './functions/sendFlow';
-import {
-  formatAmountText,
-  formatSecondaryText,
-} from './functions/formatSendText';
+import { formatAmountText } from './functions/formatSendText';
 import { getTokenIcon } from '../../../../functions/lrc20/utils';
 
 // Route SendAmount: typed amount, what pays and the display currency. Next
@@ -58,6 +55,7 @@ export default function SendAmountScreen(props) {
     enteredPaymentInfo = {},
     masterTokenInfo = {},
     selectedPaymentMethod = '',
+    preSelectedPaymentMethod,
     contactInfo,
     paymentDisplayCurrency,
     paymentDisplayFiatStats,
@@ -449,9 +447,6 @@ export default function SendAmountScreen(props) {
     lockedAmount ? details.displayAmount : draft.sendAmount || 0,
     details,
   );
-  const secondaryText = isEmpty
-    ? ''
-    : formatSecondaryText(convertedSendAmount, details);
   // Pay with for a token send: Bitcoin keeps the shared card, a token gets
   // its own row with the token image and balance.
   const isTokenSelected = showTokenSelector && selectedLRC20Asset !== 'Bitcoin';
@@ -479,14 +474,14 @@ export default function SendAmountScreen(props) {
           title={t('constants.send')}
           right={
             <View
-              pointerEvents={!isUsingLRC20 && !lockedAmount ? 'auto' : 'none'}
-              accessibilityElementsHidden={isUsingLRC20 || !!lockedAmount}
+              pointerEvents={!isUsingLRC20 ? 'auto' : 'none'}
+              accessibilityElementsHidden={isUsingLRC20}
               importantForAccessibility={
-                !isUsingLRC20 && !lockedAmount ? 'auto' : 'no-hide-descendants'
+                !isUsingLRC20 ? 'auto' : 'no-hide-descendants'
               }
-              style={{ opacity: !isUsingLRC20 && !lockedAmount ? 1 : 0 }}
+              style={{ opacity: !isUsingLRC20 ? 1 : 0 }}
             >
-              <CurrencyButton
+              <BudgetCurrencyButton
                 label={
                   // No fresh rate → entry falls back to sats; the chip must say so.
                   currencyCode === 'SATS' ||
@@ -509,12 +504,6 @@ export default function SendAmountScreen(props) {
             formatAmount={false}
             mutedValue={isEmpty}
             amountSize={AMOUNT_HERO_SIZE.primary}
-          />
-          <ThemeText
-            variant="body"
-            CustomNumberOfLines={1}
-            styles={[styles.secondary, { color: tokens.muted }]}
-            content={secondaryText || ' '}
           />
         </CustomScrollView>
 
@@ -556,6 +545,14 @@ export default function SendAmountScreen(props) {
               t={t}
               showBitcoinCardOnly={
                 !showTokenSelector && !lockedAmount && details.isBTCOnlyPayment
+              }
+              // Only the BTC/USD switcher is pinned; with a token selector the
+              // row is "Pay with" and must stay tappable. If the resolver fell
+              // back to the other asset, leave it switchable.
+              locked={
+                !showTokenSelector &&
+                !!preSelectedPaymentMethod &&
+                resolvedPaymentMethod === preSelectedPaymentMethod
               }
             />
           )}

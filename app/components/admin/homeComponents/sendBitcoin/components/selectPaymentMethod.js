@@ -67,10 +67,7 @@ export default function SelectPaymentMethod({
     );
   };
 
-  const headerText =
-    fromPage === 'CreateGift'
-      ? t('screens.inAccount.giftPages.balanceDenominationHeader')
-      : t('wallet.sendPages.selectPaymentMethod.header');
+  const headerText = t('wallet.sendPages.selectPaymentMethod.header');
 
   return (
     <View style={styles.innerContainer}>

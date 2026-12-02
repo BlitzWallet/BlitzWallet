@@ -1378,7 +1378,8 @@
         "changeSpeedTitle": "Ändra betalningshastighet",
         "fast": "Snabb",
         "medium": "Medel",
-        "slow": "Långsam"
+        "slow": "Långsam",
+        "arrives": "Anländer"
       },
       "selectLRC20Token": {
         "title": "Välj Token",
@@ -1419,6 +1420,10 @@
         "viewAddress": "Visa adress",
         "verifiedBody": "Branta har kontrollerat att denna betalningsbegäran verkligen kommer från {{merchantName}}, så att du vet vem du betalar.",
         "verifiedBodyNoName": "Branta har kontrollerat att denna betalningsbegäran är äkta, så att du vet vem du betalar.",
+        "verificationIncomplete": "Verifieringen slutfördes inte",
+        "verificationIncompleteBody": "Branta kunde inte slutföra kontrollen, så vi kunde inte bekräfta vem du betalar. Du kan fortfarande skicka.",
+        "addressTampered": "Adressen har manipulerats",
+        "addressTamperedBody": "Skicka inte den här betalningen. Adressen i begäran har manipulerats och tillhör inte längre handlaren.",
         "checkAddress": "Kontrollera att den matchar den du fick.",
         "checkAddress_receive": "Kontrollera att den matchar den du delade.",
         "splitType": "Delningstyp"
@@ -1746,9 +1751,20 @@
         "noAmount_custom": "Se till att alla har ett belopp.",
         "noDescription": "Lägg till en beskrivning.",
         "noContactsSelected": "Välj minst en kontakt",
-        "contactLookupFailed": "Det gick inte att läsa in betalningsinformation för en eller flera kontakter. Försök igen."
+        "contactLookupFailed": "Det gick inte att läsa in betalningsinformation för en eller flera kontakter. Försök igen.",
+        "insufficientBalance": "Du har inte tillräckligt med {{currency}}. Den här uppdelningen kräver {{required}} och du har {{available}}.",
+        "invalidSplit": "Den här uppdelningen är inaktuell. Gå tillbaka och konfigurera den igen."
       },
-      "totalSub": "{{amount}} totalt"
+      "totalSub": "{{amount}} totalt",
+      "splitWith": "Dela med {{names}}",
+      "evenHint": "Dela jämnt mellan {{count}} personer",
+      "customHint": "Tryck på ett belopp för att ändra någons andel",
+      "tooSmall": "Beloppet är för litet för att delas mellan alla",
+      "editPeople": "Lägg till eller ta bort personer",
+      "notEnough": "Inte tillräckligt med {{currency}} för den här uppdelningen",
+      "noteSummary": "{{amount}} · i {{currency}}",
+      "perPersonAbout": "Cirka {{amount}} / person",
+      "approxValue": "Ungefärligt värde i {{currency}}"
     },
     "editProfileFieldPage": {
       "nameDescription": "Ditt visningsnamn är hur andra ser dig. Det kan ändras när som helst.",
@@ -3249,6 +3265,9 @@
           "claimNoteMany": "Var och en visar om den hämtades när den tar slut."
         },
         "createGift": {
+          "currencyHeader": "Vilken typ av gåva vill du skapa?",
+          "bitcoinGift": "Gåva i bitcoin",
+          "dollarGift": "Gåva i dollar",
           "noAmountError": "Ange ett belopp för att skapa din gåva.",
           "connectError": "Vi kunde inte ställa in din presentplånbok. Vänligen försök igen.",
           "addressError": "Vi kunde inte få adressen till din presentplånbok.",

@@ -76,7 +76,9 @@ jest.mock('../../../app/functions/branta/index', () => ({
 jest.mock('../../../app/functions/crashlyticsLogs', () => ({
   crashlyticsLogReport: jest.fn(),
 }));
-jest.mock('expo-image', () => ({ Image: { prefetch: jest.fn() } }));
+jest.mock('expo-image', () => ({
+  Image: { prefetch: jest.fn(async () => true) },
+}));
 
 const decodeSendAddress =
   require('../../../app/components/admin/homeComponents/sendBitcoin/functions/decodeSendAdress').default;
@@ -256,5 +258,139 @@ describe('existing Blitz paths still work', () => {
     expect(mockParseInput).toHaveBeenCalledWith(
       expect.stringMatching(/^254717252303@/),
     );
+  });
+});
+
+// Branta `verify()` statuses beyond `match`. `tampered` and `incomplete` must
+// reach the review screen so it can warn the user; `unknown` is deliberately not
+// flagged, because the SDK also returns it for any input without Branta rails
+// and we verify every bolt11 invoice.
+describe('Branta verification status', () => {
+  const verifyUrl = 'https://guardrail.branta.pro/v2/verify/example';
+  const {
+    handleBrantaVerification,
+  } = require('../../../app/functions/branta/index');
+
+  const statusOf = setPaymentInfo =>
+    setPaymentInfo.mock.calls[0][0].brantaVerificationStatus ?? null;
+
+  beforeEach(() => {
+    mockParseInput.mockResolvedValue({
+      type: 'bolt11',
+      data: { address: 'lnbc2500n1pjexample' },
+    });
+  });
+
+  it('flags a tampered bolt11', async () => {
+    handleBrantaVerification.mockResolvedValueOnce({
+      status: 'tampered',
+      verifyUrl,
+    });
+
+    const { setPaymentInfo } = await run('lnbc2500n1pjexample');
+
+    expect(statusOf(setPaymentInfo)).toBe('tampered');
+  });
+
+  it('flags an incomplete bolt11', async () => {
+    handleBrantaVerification.mockResolvedValueOnce({
+      status: 'incomplete',
+      verifyUrl,
+    });
+
+    const { setPaymentInfo } = await run('lnbc2500n1pjexample');
+
+    expect(statusOf(setPaymentInfo)).toBe('incomplete');
+  });
+
+  it('does not flag unknown, the SDK status for non-Branta inputs', async () => {
+    handleBrantaVerification.mockResolvedValueOnce({
+      status: 'unknown',
+      verifyUrl,
+    });
+
+    const { setPaymentInfo } = await run('lnbc2500n1pjexample');
+
+    expect(statusOf(setPaymentInfo)).toBe(null);
+  });
+
+  it('keeps a matched verification verified', async () => {
+    handleBrantaVerification.mockResolvedValueOnce({
+      status: 'match',
+      verifyUrl,
+      payments: [{ platform: 'Acme' }],
+      matchedDestinations: [{ value: 'LNBC2500N1PJEXAMPLE' }],
+    });
+
+    const { setPaymentInfo } = await run('lnbc2500n1pjexample');
+    const info = setPaymentInfo.mock.calls[0][0];
+
+    expect(info.brantaVerificationStatus).toBeUndefined();
+    expect(info.isUsingBranta).toBe(true);
+    expect(info.brantaMerchantName).toBe('Acme');
+  });
+
+  it('names the brand, not the shared-key platform', async () => {
+    handleBrantaVerification.mockResolvedValueOnce({
+      status: 'match',
+      verifyUrl,
+      payments: [
+        {
+          platform: 'Processor',
+          platformLogoUrl: 'https://guardrail.branta.pro/processor.png',
+          brand: {
+            name: 'Acme',
+            logoUrl: 'https://guardrail.branta.pro/acme.png',
+          },
+        },
+      ],
+      matchedDestinations: [{ value: 'lnbc2500n1pjexample' }],
+    });
+
+    const { setPaymentInfo } = await run('lnbc2500n1pjexample');
+    const info = setPaymentInfo.mock.calls[0][0];
+
+    expect(info.brantaMerchantName).toBe('Acme');
+    expect(info.brantaMerchantLogo).toBe(
+      'https://guardrail.branta.pro/acme.png',
+    );
+  });
+
+  it('flags a match that did not bind the payee as tampered', async () => {
+    // Same check guards on-chain BIP-21 `address=` overrides; bolt11 keeps the
+    // test on the already-stubbed path.
+    mockParseInput.mockResolvedValueOnce({
+      type: 'bolt11',
+      data: { address: 'lnbc1attacker' },
+    });
+    handleBrantaVerification.mockResolvedValueOnce({
+      status: 'match',
+      verifyUrl,
+      payments: [{ platform: 'Acme' }],
+      matchedDestinations: [{ value: 'lnbc2500n1pjexample' }],
+    });
+
+    const { setPaymentInfo } = await run('lnbc2500n1pjexample');
+    const info = setPaymentInfo.mock.calls[0][0];
+
+    expect(info.brantaVerificationStatus).toBe('tampered');
+    expect(info.isUsingBranta).toBeUndefined();
+  });
+
+  it('does not hold the send for a slow lookup: flags it incomplete', async () => {
+    jest.useFakeTimers();
+    try {
+      handleBrantaVerification.mockImplementationOnce(
+        () => new Promise(() => {}),
+      );
+
+      const pending = run('lnbc2500n1pjexample');
+      await jest.advanceTimersByTimeAsync(5000);
+      const { setPaymentInfo } = await pending;
+
+      expect(statusOf(setPaymentInfo)).toBe('incomplete');
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

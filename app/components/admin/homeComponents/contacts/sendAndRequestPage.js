@@ -53,6 +53,7 @@ export default function SendAndRequestPage(props) {
   const {
     selectedRequestMethod = 'BTC',
     selectedPaymentMethod = 'BTC',
+    preSelectedPaymentMethod,
     endReceiveType = 'BTC',
     selectedContact,
     paymentType,
@@ -308,6 +309,7 @@ export default function SendAndRequestPage(props) {
                             paymentType,
                             selectedContact,
                             paymentCurrency: payment.paymentMethod,
+                            preSelectedPaymentMethod,
                           })
                         }
                       />
@@ -348,6 +350,7 @@ export default function SendAndRequestPage(props) {
                   t={t}
                   containerStyles={styles.selectContainer}
                   isSend={paymentType === 'send'}
+                  locked={!!preSelectedPaymentMethod}
                 />
 
                 <CustomNumberKeyboard

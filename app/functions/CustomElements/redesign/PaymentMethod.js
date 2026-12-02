@@ -17,6 +17,9 @@ export default function PaymentMethod({
   uiState,
   t,
   showBitcoinCardOnly = false,
+  // The method was already picked before this page (e.g. the Bitcoin or
+  // Dollars balance page): show it, but don't let it be changed here.
+  locked = false,
   containerStyles = {},
   hideBalance = false,
   isSend = true,
@@ -62,7 +65,9 @@ export default function PaymentMethod({
       ]}
     >
       <ListRow
-        onPress={!showBitcoinCardOnly && handleSelectPaymentMethod}
+        onPress={
+          !showBitcoinCardOnly && !locked ? handleSelectPaymentMethod : undefined
+        }
         lead={<CurrencyIcon size={40} isBitcoin={isBitcoin} />}
         title={
           title ?? (isSend ? t('constants.payWith') : t('constants.receiveAs'))
@@ -84,7 +89,7 @@ export default function PaymentMethod({
               )}${' · ' + balance}`
         }
         subStyle={{ ...styles.subStyles, color: tokens.ink }}
-        showChevron={!showBitcoinCardOnly}
+        showChevron={!showBitcoinCardOnly && !locked}
       />
     </ListCard>
   );

@@ -1378,7 +1378,8 @@
         "changeSpeedTitle": "Zahlungsgeschwindigkeit ändern",
         "fast": "Schnell",
         "medium": "Mittel",
-        "slow": "Langsam"
+        "slow": "Langsam",
+        "arrives": "Kommt an"
       },
       "selectLRC20Token": {
         "title": "Token auswählen",
@@ -1419,6 +1420,10 @@
         "viewAddress": "Adresse anzeigen",
         "verifiedBody": "Branta hat geprüft, dass diese Zahlungsanforderung wirklich von {{merchantName}} stammt, damit Sie wissen, an wen Sie zahlen.",
         "verifiedBodyNoName": "Branta hat geprüft, dass diese Zahlungsanforderung echt ist, damit Sie wissen, an wen Sie zahlen.",
+        "verificationIncomplete": "Verifizierung unvollständig",
+        "verificationIncompleteBody": "Branta konnte die Prüfung nicht abschließen, daher konnten wir nicht bestätigen, an wen Sie zahlen. Sie können trotzdem senden.",
+        "addressTampered": "Adresse manipuliert",
+        "addressTamperedBody": "Senden Sie diese Zahlung nicht. Die Adresse in dieser Anforderung wurde manipuliert und gehört nicht mehr dem Händler.",
         "checkAddress": "Prüfen Sie, ob sie mit der Ihnen gegebenen übereinstimmt.",
         "checkAddress_receive": "Prüfen Sie, ob sie mit der von Ihnen geteilten übereinstimmt.",
         "splitType": "Aufteilungstyp"
@@ -1746,9 +1751,20 @@
         "noAmount_custom": "Bitte stellen Sie sicher, dass jeder einen Betrag hat.",
         "noDescription": "Bitte fügen Sie eine Beschreibung hinzu.",
         "noContactsSelected": "Bitte wählen Sie mindestens einen weiteren Kontakt aus",
-        "contactLookupFailed": "Die Zahlungsinformationen eines oder mehrerer Kontakte konnten nicht geladen werden. Bitte versuchen Sie es erneut."
+        "contactLookupFailed": "Die Zahlungsinformationen eines oder mehrerer Kontakte konnten nicht geladen werden. Bitte versuchen Sie es erneut.",
+        "insufficientBalance": "Nicht genug {{currency}}. Diese Aufteilung benötigt {{required}}, verfügbar sind {{available}}.",
+        "invalidSplit": "Diese Aufteilung ist nicht mehr aktuell. Gehen Sie zurück und richten Sie sie erneut ein."
       },
-      "totalSub": "{{amount}} gesamt"
+      "totalSub": "{{amount}} gesamt",
+      "splitWith": "Teilen mit {{names}}",
+      "evenHint": "Gleichmäßig auf {{count}} Personen aufteilen",
+      "customHint": "Tippen Sie auf einen Betrag, um den Anteil einer Person zu ändern",
+      "tooSmall": "Der Betrag ist zu klein, um ihn unter allen aufzuteilen",
+      "editPeople": "Personen hinzufügen oder entfernen",
+      "notEnough": "Nicht genug {{currency}} für diese Aufteilung",
+      "noteSummary": "{{amount}} · in {{currency}}",
+      "perPersonAbout": "Etwa {{amount}} / Person",
+      "approxValue": "Ungefährer {{currency}}-Wert"
     },
     "editProfileFieldPage": {
       "nameDescription": "Ihr Anzeigename ist der Name, unter dem andere Sie sehen. Er kann jederzeit geändert werden.",
@@ -3249,6 +3265,9 @@
           "claimNoteMany": "Bei jedem wird angezeigt, ob es eingelöst wurde, sobald es endet."
         },
         "createGift": {
+          "currencyHeader": "Welche Art von Geschenk möchten Sie erstellen?",
+          "bitcoinGift": "Bitcoin-Geschenk",
+          "dollarGift": "Dollar-Geschenk",
           "noAmountError": "Bitte geben Sie einen Betrag ein, um Ihr Geschenk zu erstellen.",
           "connectError": "Ihre Geschenk-Wallet konnte nicht eingerichtet werden. Bitte versuchen Sie es erneut.",
           "addressError": "Die Adresse Ihrer Geschenk-Wallet konnte nicht abgerufen werden.",

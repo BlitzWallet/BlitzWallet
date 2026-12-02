@@ -1378,7 +1378,8 @@
         "changeSpeedTitle": "Change payment speed",
         "fast": "Fast",
         "medium": "Medium",
-        "slow": "Slow"
+        "slow": "Slow",
+        "arrives": "Arrives"
       },
       "reviewParts": {
         "splitNamesOne": "{{first}}",
@@ -1396,6 +1397,10 @@
         "viewAddress": "View address",
         "verifiedBody": "Branta checked that this payment request really comes from {{merchantName}}, so you know who you're paying.",
         "verifiedBodyNoName": "Branta checked that this payment request is genuine, so you know who you're paying.",
+        "verificationIncomplete": "Verification incomplete",
+        "verificationIncompleteBody": "Branta couldn't complete the check, so we couldn't confirm who you're paying. You can still send.",
+        "addressTampered": "Address tampered with",
+        "addressTamperedBody": "Do not send this payment. The address in this request has been tampered with, so it no longer belongs to the merchant.",
         "checkAddress": "Check it matches the one you were given.",
         "checkAddress_receive": "Check it matches the one you shared.",
         "splitType": "Split type"
@@ -1747,8 +1752,19 @@
         "noAmount_custom": "Please make sure everyone has an amount.",
         "noDescription": "Please add a description for this split.",
         "noContactsSelected": "Please select at least one other contact to continue",
-        "contactLookupFailed": "Couldn't load the payment info for one or more contacts. Please try again."
-      }
+        "contactLookupFailed": "Couldn't load the payment info for one or more contacts. Please try again.",
+        "insufficientBalance": "Not enough {{currency}}. This split needs {{required}} and you have {{available}}.",
+        "invalidSplit": "This split is out of date. Go back and set it up again."
+      },
+      "splitWith": "Split with {{names}}",
+      "evenHint": "Split evenly between {{count}} people",
+      "customHint": "Tap an amount to change someone's share",
+      "tooSmall": "Too small to split between everyone",
+      "editPeople": "Add or remove people",
+      "notEnough": "Not enough {{currency}} for this split",
+      "noteSummary": "{{amount}} · in {{currency}}",
+      "perPersonAbout": "About {{amount}} / person",
+      "approxValue": "Approx. {{currency}} value"
     },
     "editProfileFieldPage": {
       "nameDescription": "Your display name is how others see you. It can be changed anytime.",
@@ -3249,6 +3265,9 @@
           "claimNoteMany": "Each shows if it was claimed once it ends."
         },
         "createGift": {
+          "currencyHeader": "What type of gift do you want to create?",
+          "bitcoinGift": "Bitcoin gift",
+          "dollarGift": "Dollar gift",
           "noAmountError": "Please enter an amount to create your gift.",
           "connectError": "We couldn’t set up your gift wallet. Please try again.",
           "addressError": "We couldn’t get the address for your gift wallet.",

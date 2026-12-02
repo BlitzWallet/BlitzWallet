@@ -23,6 +23,7 @@ import useDisplayCurrencyController from '../../../../../hooks/useDisplayCurrenc
 import useCurrencyDisplay from '../../../../../hooks/useCurrencyDisplay';
 import useAmountInputConversion from '../../../../../hooks/useAmountInputConversion';
 import useDebounce from '../../../../../hooks/useDebounce';
+import { satsToFiat } from '../../../../../functions/money';
 import useHandleBackPressNew from '../../../../../hooks/useHandleBackPressNew';
 import useAccountBalancePreviews from '../../../../../hooks/useAccountBalancePreviews';
 
@@ -362,14 +363,17 @@ export default function AccountTransferHalfModal({
 
   useHandleBackPressNew(handleBackPress);
 
+  // USD defaults to typing dollars; BTC to sats or the device currency.
   const initialDisplayCurrency = useMemo(
     () =>
-      getDefaultDisplayCurrency({
-        paymentMode: 'BTC',
-        masterInfoObject,
-        fiatStats,
-      }),
-    [masterInfoObject, fiatStats],
+      asset === 'USD'
+        ? 'USD'
+        : getDefaultDisplayCurrency({
+            paymentMode: 'BTC',
+            masterInfoObject,
+            fiatStats,
+          }),
+    [asset, masterInfoObject, fiatStats],
   );
 
   const { displayCurrency, selectCurrency, currencyRates, isLoadingRate } =
@@ -396,27 +400,26 @@ export default function AccountTransferHalfModal({
     masterInfoObject,
   });
 
-  // USD moves dollars, so the entry is locked to USD fiat; the currency
-  // switcher is hidden. BTC keeps the user's display currency (and switcher).
   const isUsdAsset = asset === 'USD';
-  const effectivePrimaryDisplay = isUsdAsset
-    ? {
-        denomination: 'fiat',
-        forceCurrency: 'USD',
-        forceFiatStats: usdFiatStats,
-      }
-    : primaryDisplay;
-  const effectiveFiatStats = isUsdAsset ? usdFiatStats : conversionFiatStats;
   const { exactSats } = useAmountInputConversion({
     amount: amountValue,
     setAmount: setAmountValue,
-    primaryDisplay: effectivePrimaryDisplay,
-    conversionFiatStats: effectiveFiatStats,
+    primaryDisplay,
+    conversionFiatStats,
   });
 
   const btcAmountSats = exactSats ?? convertDisplayToSats(amountValue);
+  // USD moves dollar micros: typed USD is exact; any other entry currency
+  // goes through sats at the USD rate.
+  const isTypingUsd =
+    primaryDisplay.denomination === 'fiat' &&
+    normalizedDisplayCurrency === 'USD';
   const amountOut = isUsdAsset
-    ? Math.round(Number(amountValue) * 1e6)
+    ? Math.round(
+        (isTypingUsd
+          ? Number(amountValue)
+          : satsToFiat(btcAmountSats, usdFiatStats) || 0) * 1e6,
+      )
     : btcAmountSats;
 
   const openCurrencyPicker = useCallback(
@@ -746,33 +749,31 @@ export default function AccountTransferHalfModal({
           title={sheetTitle}
           onBack={handleBackPress}
           right={
-            isUsdAsset ? undefined : (
-              <BudgetCurrencyButton
-                label={
-                  isSats || rateUnavailable ? 'SAT' : normalizedDisplayCurrency
-                }
-                onPress={openCurrencyPicker}
-                disabled={isLoadingRate}
-                accessibilityLabel={t(
-                  'settings.nwc.createNWCAmount.changeCurrency',
-                )}
-              />
-            )
+            <BudgetCurrencyButton
+              label={
+                isSats || rateUnavailable ? 'SAT' : normalizedDisplayCurrency
+              }
+              onPress={openCurrencyPicker}
+              disabled={isLoadingRate}
+              accessibilityLabel={t(
+                'settings.nwc.createNWCAmount.changeCurrency',
+              )}
+            />
           }
         />
         <View style={styles.amountBlock}>
           <AmountHero
             amount={
-              effectivePrimaryDisplay.denomination === 'fiat'
+              primaryDisplay.denomination === 'fiat'
                 ? Number(amountValue || 0).toFixed(2)
                 : amountValue || 0
             }
-            fiatStats={effectivePrimaryDisplay.forceFiatStats}
+            fiatStats={primaryDisplay.forceFiatStats}
             masterInfoObject={{
               ...masterInfoObject,
-              userBalanceDenomination: effectivePrimaryDisplay.denomination,
+              userBalanceDenomination: primaryDisplay.denomination,
             }}
-            forceCurrency={effectivePrimaryDisplay.forceCurrency}
+            forceCurrency={primaryDisplay.forceCurrency}
             convertAmount={false}
             amountSize={AMOUNT_HERO_SIZE.sheet}
             mutedValue={!Number(amountValue)}
@@ -808,11 +809,11 @@ export default function AccountTransferHalfModal({
 
         <CustomNumberKeyboard
           redesign
-          showDot={effectivePrimaryDisplay.denomination === 'fiat'}
+          showDot={primaryDisplay.denomination === 'fiat'}
           frompage="accountsPayments"
           setInputValue={setAmountValue}
           usingForBalance={true}
-          fiatStats={effectiveFiatStats}
+          fiatStats={conversionFiatStats}
         />
 
         <CustomButton

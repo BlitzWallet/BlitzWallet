@@ -81,6 +81,7 @@ export default function SendList() {
             paymentType: 'send',
             imageData: cache[contact.uuid],
             selectedPaymentMethod: preSelectedPaymentMethod,
+            preSelectedPaymentMethod,
           })
         }
         showChevron

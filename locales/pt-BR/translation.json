@@ -1378,7 +1378,8 @@
         "changeSpeedTitle": "Alterar velocidade do pagamento",
         "fast": "Rápida",
         "medium": "Média",
-        "slow": "Lenta"
+        "slow": "Lenta",
+        "arrives": "Recebimento"
       },
       "selectLRC20Token": {
         "title": "Selecionar token",
@@ -1412,13 +1413,17 @@
         "splitDifferent": "Valores diferentes",
         "splitEven": "Mesmo valor",
         "sending": "Enviando",
-        "to": "to",
-        "fiatAmount": "{{currency}} amount",
+        "to": "para",
+        "fiatAmount": "{{currency}} quantia",
         "slideToSend": "Deslize para enviar",
         "verified": "Verificado",
         "viewAddress": "Ver endereço",
         "verifiedBody": "A Branta verificou que esta solicitação de pagamento realmente vem de {{merchantName}}, para você saber para quem está pagando.",
         "verifiedBodyNoName": "A Branta verificou que esta solicitação de pagamento é autêntica, para você saber para quem está pagando.",
+        "verificationIncomplete": "Verificação incompleta",
+        "verificationIncompleteBody": "A Branta não conseguiu concluir a verificação, então não pudemos confirmar para quem você está pagando. Você ainda pode enviar.",
+        "addressTampered": "Endereço adulterado",
+        "addressTamperedBody": "Não envie este pagamento. O endereço desta solicitação foi adulterado e não pertence mais ao comerciante.",
         "checkAddress": "Confira o endereço.",
         "checkAddress_receive": "Confira o endereço.",
         "splitType": "Tipo de divisão"
@@ -1595,7 +1600,7 @@
       "invalidReceiveAddressError": "Digite um endereço de pagamento válido (ex.: usuario@dominio.com)",
       "aboutYou": "Sobre você",
       "receiveCurrencyPreference": "Preferência de moeda",
-      "lightningAddress": "Endereço Blitz",
+      "lightningAddress": "Endereço de pagamento",
       "addContactLightningAddress": "Endereço de pagamento",
       "deleteContact": "Excluir contato",
       "deleteContactTitle": "Excluir {{name}}?",
@@ -1746,9 +1751,20 @@
         "noAmount_custom": "Certifique-se de que todos tenham um valor.",
         "noDescription": "Adicione uma descrição.",
         "noContactsSelected": "Selecione pelo menos um contato",
-        "contactLookupFailed": "Não foi possível carregar as informações de pagamento de um ou mais contatos. Tente novamente."
+        "contactLookupFailed": "Não foi possível carregar as informações de pagamento de um ou mais contatos. Tente novamente.",
+        "insufficientBalance": "Saldo insuficiente em {{currency}}. Esta divisão precisa de {{required}} e você tem {{available}}.",
+        "invalidSplit": "Esta divisão está desatualizada. Volte e configure-a novamente."
       },
-      "totalSub": "{{amount}} no total"
+      "totalSub": "{{amount}} no total",
+      "splitWith": "Dividir com {{names}}",
+      "evenHint": "Dividir igualmente entre {{count}} pessoas",
+      "customHint": "Toque em um valor para alterar a parte de alguém",
+      "tooSmall": "O valor é muito baixo para dividir entre todos",
+      "editPeople": "Adicionar ou remover pessoas",
+      "notEnough": "Saldo insuficiente em {{currency}} para esta divisão",
+      "noteSummary": "{{amount}} · em {{currency}}",
+      "perPersonAbout": "Cerca de {{amount}} / pessoa",
+      "approxValue": "Valor aproximado em {{currency}}"
     },
     "editProfileFieldPage": {
       "nameDescription": "Seu nome de exibição é como as outras pessoas veem você. Ele pode ser alterado a qualquer momento.",
@@ -2591,9 +2607,9 @@
       "shareError": "Não foi possível compartilhar seus registros. Tente novamente."
     },
     "unilateralExit": {
-      "title": "Recuperação da carteira",
-      "needFeesPlain": "Um pouco de bitcoin de outra carteira para pagar as taxas de rede",
-      "needTimePlain": "Alguns dias. A Blitz vai te lembrar de abrir o app",
+      "title": "Recuperar fundos",
+      "needFeesPlain": "É necessário um pouco de bitcoins de outra carteira para pagar as taxas de rede",
+      "needTimePlain": "O processo leva alguns dias. A Blitz vai te lembrar de abrir o app",
       "unlockFirst": "Abra sua carteira primeiro e tente novamente.",
       "startButton": "Iniciar recuperação",
       "takesDays": "De alguns dias a um mês",
@@ -2640,12 +2656,12 @@
       "leaves": "Folhas",
       "leavesValue": "{{cooperative}} cooperativa · {{unilateral}} unilateral",
       "skipped": "Não recuperável",
-      "homeTitle": "Tire seu dinheiro você mesmo",
+      "homeTitle": "Mova seus fundos unilateralmente",
       "homeSub": "Mova seu saldo on-chain sem os operadores da Spark.",
       "lastResort": "Use apenas se a Spark parar de funcionar. É um último recurso e pode levar dias para terminar.",
       "whatYouNeed": "O que você precisa",
-      "needAddress": "Um endereço Bitcoin para receber os fundos",
-      "consent": "Entendo que este é um último recurso que pode levar dias, pode precisar de fundos externos para taxas e não pode ser desfeito depois de iniciado.",
+      "needAddress": "Precisa de um endereço Bitcoin para receber os fundos",
+      "consent": "Entendo que este processo pode levar dias, pode precisar de fundos externos para taxas e não pode ser desfeito depois de iniciado.",
       "advanced": "Avançado",
       "saveTitle": "Salvar dados de saída",
       "saveSub": "Compartilhe uma cópia que uma ferramenta de recuperação possa usar",
@@ -3221,7 +3237,7 @@
           "title": "Vales-Blitz",
           "desc": "Presenteie amigos e familiares com bitcoins ou dólares"
         },
-        "balanceDenominationHeader": "Selecione a moeda para o seu Vale-Blitz",
+        "balanceDenominationHeader": "Selecione a moeda do Vale-Blitz",
         "giftsOverview": {
           "noGiftsHead": "Nenhum Vale-Blitz ainda",
           "noGiftsDesc": "Crie seu primeiro Vale-Blitz para presentear amigos e familiares com bitcoin ou dólares",
@@ -3249,6 +3265,9 @@
           "claimNoteMany": "Cada um mostra se foi resgatado quando termina."
         },
         "createGift": {
+          "currencyHeader": "Que tipo de Vale-Blitz você quer criar?",
+          "bitcoinGift": "Vale-Blitz em Bitcoin",
+          "dollarGift": "Vale-Blitz em dólares",
           "noAmountError": "Digite um valor para criar seu Vale-Blitz.",
           "connectError": "Não foi possível configurar a carteira do Vale-Blitz.",
           "addressError": "Não foi possível obter o endereço do Vale-Blitz.",
@@ -3301,7 +3320,7 @@
           "bulkDesc": "Envie cada link para uma pessoa. Cada presente pode ser resgatado uma vez.",
           "bulkRowTitle": "Presente {{number}} · {{amount}}",
           "scanToClaim": "Leia para resgatar",
-          "scanWarning": "Quem escanear primeiro resgata o presente."
+          "scanWarning": "Quem ler primeiro resgata o Vale-Blitz."
         },
         "claimHome": {
           "header": "Insira o link do Vale-Blitz",
@@ -3332,13 +3351,13 @@
           "invalidGiftNum": "Digite um número de Vale-Blitz válido entre 1 e {{currentGiftIndex}}",
           "restoreGiftBTN": "Recuperar valor",
           "advancedWarning": "Este recurso avançado deve ser usado apenas quando o processo padrão de recuperação não funcionar. Se tiver dúvidas, tente primeiro o processo normal de recuperação.",
-          "title": "Restaurar um presente pelo número",
+          "title": "Restaurar um Vale-Blitz pelo número",
           "sub": "Use apenas se Recuperar não funcionou.",
-          "inputLabel": "Número do presente",
-          "hint_one": "Você criou {{count}} presente. Insira um número de 1 a {{count}}.",
-          "hint_other": "Você criou {{count}} presentes. Insira um número de 1 a {{count}}.",
-          "hintNoCount": "Insira o número do presente que você quer recuperar, começando em 1.",
-          "howItWorks": "Cada presente é uma pequena carteira própria criada a partir da sua, então o dinheiro que sobrar pode voltar para você."
+          "inputLabel": "Número do Vale-Blitz",
+          "hint_one": "Você criou {{count}} Vale-Blitz. Insira um número de 1 a {{count}}.",
+          "hint_other": "Você criou {{count}} Vales-Blitz. Insira um número de 1 a {{count}}.",
+          "hintNoCount": "Insira o número do Vale-Blitz que você quer recuperar, começando em 1.",
+          "howItWorks": "Cada Vale-Blitz é uma conta própria criada a partir da sua carteira, então o dinheiro que não for resgatado pode voltar para você."
         },
         "claimPage": {
           "parseError": "Não foi possível ler os detalhes do Vale-Blitz.",
@@ -3370,12 +3389,12 @@
           "giftBalanceMessage": "Confirmando o saldo do Vale-Blitz...",
           "claimingGiftMessage4": "Resgatando o Vale-Blitz...",
           "reclaimFeeWarning": "Este valor, menos as taxas de rede, retorna ao seu saldo.",
-          "expertGiftLabel": "Presente nº {{number}}",
-          "claimingTitle": "Resgatando seu presente…",
+          "expertGiftLabel": "Vale-Blitz nº {{number}}",
+          "claimingTitle": "Resgatando Vale-Blitz…",
           "reclaimingTitle": "Devolvendo seus fundos…",
           "stayInApp": "Permaneça no app.",
-          "claimedTitle": "Presente resgatado",
-          "reclaimedTitle": "Presente recuperado",
+          "claimedTitle": "Vale-Blitz resgatado",
+          "reclaimedTitle": "Vale-Blitz recuperado",
           "claimedSub": "Aparecerá no seu saldo em breve."
         }
       },

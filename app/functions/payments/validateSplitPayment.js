@@ -1,102 +1,55 @@
-import displayCorrectDenomination from '../displayCorrectDenomination';
-import { dollarsToSats, satsToDollars } from '../spark/flashnet';
-
 /**
- * Determines whether a split payment can be funded from BTC balance, USD balance,
- * or neither. Used in both createSplitBill (to block navigation) and
- * confirmSplitPayment (to derive valid sending options).
+ * A split is paid in the currency it was created in: BTC splits spend the
+ * Bitcoin balance, USD splits spend the Dollars (USDB) balance. There is no
+ * swap and no fallback to the other balance. Used by createSplitBill (to block
+ * Next) and confirmSplitPayment (to block the slider and again at send time).
  *
  * @param {object} params
- * @param {number} params.totalSats   - Total payment amount in sats
- * @param {string} params.paymentCurrency - 'BTC' | 'USD' — what recipients receive
- * @param {number} params.bitcoinBalance  - User's BTC balance in sats
- * @param {number} params.dollarBalanceSat - User's USD balance expressed in sats
- * @param {{usd: number, bitcoin: number}} params.swapLimits - Min swap amounts
- * @param {number} params.price - poolInfo.currentPriceAInB (sats per dollar)
- * @param {function} params.t - i18n translation function
- * @returns {{ canPayBTC: boolean, canPayUSD: boolean, errorMessage: string|null }}
+ * @param {'BTC'|'USD'} params.paymentCurrency
+ * @param {number} params.total - Integer sats (BTC) or cents (USD)
+ * @param {number} params.bitcoinBalance - Sats
+ * @param {number} params.dollarBalanceCents - Cents, from usdbBalanceCents
+ * @returns {{canPay: boolean, reason: null|'invalidCurrency'|'invalidAmount'|'insufficient', required: number, available: number}}
  */
 export function validateSplitPayment({
-  totalSats,
   paymentCurrency,
+  total,
   bitcoinBalance,
-  dollarBalanceSat,
-  swapLimits,
-  price,
-  masterInfoObject,
-  swapUSDPriceDollars,
-  t,
+  dollarBalanceCents,
 }) {
-  const isUSD = paymentCurrency === 'USD';
-  const minUsdSwapSats =
-    price > 0 ? Math.round(dollarsToSats(swapLimits.usd, price)) : Infinity;
-  const minBtcSwapSats = swapLimits.bitcoin;
+  const isKnown = paymentCurrency === 'BTC' || paymentCurrency === 'USD';
+  const available = !isKnown
+    ? 0
+    : (paymentCurrency === 'USD' ? dollarBalanceCents : bitcoinBalance) || 0;
+  const reason = !isKnown
+    ? 'invalidCurrency'
+    : !Number.isSafeInteger(total) || total <= 0
+    ? 'invalidAmount'
+    : available < total
+    ? 'insufficient'
+    : null;
+  return { canPay: !reason, reason, required: total, available };
+}
 
-  // Compare in integer USD cents to avoid fiat→sats round-trip rounding errors.
-  // Both user amount and limits are expressed at the same display precision (2 dp).
-  const totalCents =
-    price > 0 ? Math.round(satsToDollars(totalSats, price) * 100) : 0;
-  const minBtcSwapCents =
-    price > 0
-      ? Math.round(satsToDollars(minBtcSwapSats, price) * 100)
-      : Infinity;
-  const minUsdSwapCents = Math.round(swapLimits.usd * 100);
+// Even shares in integer units; the last person absorbs the remainder so the
+// shares always sum to the total.
+export function splitEvenly(total, n) {
+  if (n <= 0) return [];
+  const per = Math.floor(total / n);
+  return Array.from({ length: n }, (_, i) =>
+    i === n - 1 ? total - per * (n - 1) : per,
+  );
+}
 
-  const hasBtcForAmount = bitcoinBalance >= totalSats;
-  const hasUsdForAmount = dollarBalanceSat >= totalSats;
-  const aboveBtcSwapMin = totalCents >= minBtcSwapCents;
-  const aboveUsdSwapMin = totalCents >= minUsdSwapCents;
-
-  let canPayBTC, canPayUSD;
-  if (isUSD) {
-    // Recipients receive USD tokens: direct USD or BTC→USD swap
-    canPayUSD = hasUsdForAmount;
-    canPayBTC = hasBtcForAmount && aboveBtcSwapMin;
-  } else {
-    // Recipients receive BTC: direct BTC or USD→BTC swap
-    canPayBTC = hasBtcForAmount;
-    canPayUSD = hasUsdForAmount && aboveUsdSwapMin;
+// USDB balance in whole cents, floored, straight from the token's base units
+// (no float formatting, so a short balance is never rounded up).
+export function usdbBalanceCents(tokenInfo) {
+  const decimals = tokenInfo?.tokenMetadata?.decimals;
+  if (tokenInfo?.balance == null || decimals == null) return 0;
+  try {
+    const shift = BigInt(Number(decimals) - 2);
+    return Number(BigInt(tokenInfo.balance) / 10n ** shift);
+  } catch {
+    return 0;
   }
-
-  let errorMessage = null;
-  if (!canPayBTC && !canPayUSD) {
-    if (isUSD && hasBtcForAmount && !aboveBtcSwapMin) {
-      errorMessage = t('wallet.sendPages.acceptButton.swapMinimumError', {
-        currency1: t('constants.bitcoin_upper'),
-        currency2: t('constants.dollars_upper'),
-        amount: displayCorrectDenomination({
-          amount: minBtcSwapSats,
-          masterInfoObject: {
-            ...masterInfoObject,
-            userBalanceDenomination: 'fiat',
-          },
-          fiatStats: {
-            value: swapUSDPriceDollars,
-            coin: 'USD',
-          },
-          forceCurrency: 'USD',
-        }),
-      });
-    } else if (!isUSD && hasUsdForAmount && !aboveUsdSwapMin) {
-      errorMessage = t('wallet.sendPages.acceptButton.swapMinimumError', {
-        currency1: t('constants.dollars_upper'),
-        currency2: t('constants.bitcoin_upper'),
-        amount: displayCorrectDenomination({
-          amount: minUsdSwapSats,
-          masterInfoObject: {
-            ...masterInfoObject,
-            userBalanceDenomination: 'sats',
-          },
-          fiatStats: {
-            value: swapUSDPriceDollars,
-            coin: 'USD',
-          },
-        }),
-      });
-    } else {
-      errorMessage = t('wallet.sendPages.acceptButton.balanceError');
-    }
-  }
-
-  return { canPayBTC, canPayUSD, errorMessage };
 }

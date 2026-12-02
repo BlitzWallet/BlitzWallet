@@ -1378,7 +1378,8 @@
         "changeSpeedTitle": "Modifier la vitesse de paiement",
         "fast": "Rapide",
         "medium": "Moyenne",
-        "slow": "Lente"
+        "slow": "Lente",
+        "arrives": "Arrive"
       },
       "selectLRC20Token": {
         "title": "Sélectionner le jeton",
@@ -1419,6 +1420,10 @@
         "viewAddress": "Voir l'adresse",
         "verifiedBody": "Branta a vérifié que cette demande de paiement provient bien de {{merchantName}}, pour que vous sachiez à qui vous payez.",
         "verifiedBodyNoName": "Branta a vérifié que cette demande de paiement est authentique, pour que vous sachiez à qui vous payez.",
+        "verificationIncomplete": "Vérification incomplète",
+        "verificationIncompleteBody": "Branta n'a pas pu terminer la vérification, nous n'avons donc pas pu confirmer à qui vous payez. Vous pouvez quand même envoyer.",
+        "addressTampered": "Adresse falsifiée",
+        "addressTamperedBody": "N'envoyez pas ce paiement. L'adresse de cette demande a été falsifiée et n'appartient plus au commerçant.",
         "checkAddress": "Vérifiez qu'elle correspond à celle qu'on vous a donnée.",
         "checkAddress_receive": "Vérifiez qu'elle correspond à celle que vous avez partagée.",
         "splitType": "Type de partage"
@@ -1746,9 +1751,20 @@
         "noAmount_custom": "Assurez-vous que chacun a un montant.",
         "noDescription": "Veuillez ajouter une description.",
         "noContactsSelected": "Veuillez sélectionner au moins un contact",
-        "contactLookupFailed": "Impossible de charger les informations de paiement d'un ou plusieurs contacts. Veuillez réessayer."
+        "contactLookupFailed": "Impossible de charger les informations de paiement d'un ou plusieurs contacts. Veuillez réessayer.",
+        "insufficientBalance": "Solde insuffisant en {{currency}}. Ce partage nécessite {{required}} et vous avez {{available}}.",
+        "invalidSplit": "Ce partage n'est plus à jour. Revenez en arrière et configurez-le à nouveau."
       },
-      "totalSub": "{{amount}} au total"
+      "totalSub": "{{amount}} au total",
+      "splitWith": "Partager avec {{names}}",
+      "evenHint": "Répartir équitablement entre {{count}} personnes",
+      "customHint": "Touchez un montant pour modifier la part d'une personne",
+      "tooSmall": "Le montant est trop faible pour être réparti entre tout le monde",
+      "editPeople": "Ajouter ou retirer des personnes",
+      "notEnough": "Pas assez de {{currency}} pour ce partage",
+      "noteSummary": "{{amount}} · en {{currency}}",
+      "perPersonAbout": "Environ {{amount}} / personne",
+      "approxValue": "Valeur approximative en {{currency}}"
     },
     "editProfileFieldPage": {
       "nameDescription": "Votre nom d’affichage est la façon dont les autres vous voient. Vous pouvez le modifier à tout moment.",
@@ -3249,6 +3265,9 @@
           "claimNoteMany": "Chacun indique s'il a été réclamé une fois terminé."
         },
         "createGift": {
+          "currencyHeader": "Quel type de cadeau souhaitez-vous créer ?",
+          "bitcoinGift": "Cadeau en Bitcoin",
+          "dollarGift": "Cadeau en dollars",
           "noAmountError": "Veuillez saisir un montant pour créer votre don.",
           "connectError": "Nous n'avons pas pu configurer votre portefeuille de cadeaux. Veuillez réessayer.",
           "addressError": "Nous n'avons pas pu obtenir l'adresse de votre portefeuille de cadeaux.",

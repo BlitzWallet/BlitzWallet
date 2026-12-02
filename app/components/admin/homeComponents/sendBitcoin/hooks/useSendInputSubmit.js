@@ -138,6 +138,7 @@ export default function useSendInputSubmit(preSelectedPaymentMethod) {
         const { method, screen, params } = resolveExternalChainNavigation(
           parsed,
           'home',
+          preSelectedPaymentMethod,
         );
         navigate[method](screen, params);
         return;

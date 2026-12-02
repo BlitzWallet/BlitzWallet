@@ -24,6 +24,7 @@ import { isBlitzLNURLAddress } from '../../../../../functions/lnurl';
 import normalizeLNURLAddress from '../../../../../functions/lnurl/normalizeLNURLAddress';
 import { isNWCAuthRequestURL } from '../../../../../functions/nwc/walletAuth';
 import { handleBrantaVerification } from '../../../../../functions/branta/index';
+import { brantaMatchCoversPayable } from '../../../../../functions/branta/matchCoversPayable';
 import { Image as ExpoImage } from 'expo-image';
 import getPhonePaymentAddress, {
   getPhonePaymentCandidates,
@@ -344,15 +345,26 @@ export default async function decodeSendAddress(props) {
       }
 
       const brantaVerificationPromise = shouldRunBrantaVerification
-        ? Promise.race([
-            handleBrantaVerification(btcAdress),
-            new Promise(resolve => setTimeout(() => resolve(null), 2000)),
-          ])
+        ? (() => {
+            let timer;
+            return Promise.race([
+              handleBrantaVerification(btcAdress),
+              new Promise(resolve => {
+                timer = setTimeout(
+                  () => resolve({ status: 'incomplete' }),
+                  5000,
+                );
+              }),
+            ]).finally(() => clearTimeout(timer));
+          })()
         : Promise.resolve(null);
 
       if (shouldRunBrantaVerification) {
         brantaVerificationPromise.then(brantaResult => {
-          if (brantaResult && brantaResult.payments?.length) {
+          if (
+            brantaResult?.status === 'match' &&
+            brantaResult.payments?.length
+          ) {
             const [details] = brantaResult.payments;
             if (details.platformLogoUrl) {
               ExpoImage.prefetch(details.platformLogoUrl).catch(err =>
@@ -410,17 +422,47 @@ export default async function decodeSendAddress(props) {
       };
     }
 
-    if (brantaVerification && brantaVerification.payments?.length) {
+    const isHttpsUrl = val =>
+      typeof val === 'string' && val.startsWith('https://');
+
+    // BOLT11 and on-chain parses both keep the payee in `data.address`.
+    if (
+      brantaVerification?.status === 'match' &&
+      !brantaMatchCoversPayable(brantaVerification, input.data?.address)
+    ) {
+      brantaVerification = { ...brantaVerification, status: 'tampered' };
+    }
+
+    if (
+      brantaVerification?.status === 'match' &&
+      brantaVerification.payments?.length
+    ) {
       const [details] = brantaVerification.payments;
-      const isHttpsUrl = val =>
-        typeof val === 'string' && val.startsWith('https://');
+      // `brand` is the merchant the user recognizes; `platform`/`platformLogoUrl`
+      // are the shared-key processor behind it.
+      const brandName = details.brand?.name || details.platform;
+      const brandLogo = details.brand?.logoUrl || details.platformLogoUrl;
       processedPaymentInfo = {
         ...processedPaymentInfo,
         isUsingBranta: true,
-        brantaMerchantName: details.platform,
-        brantaMerchantLogo: isHttpsUrl(details.platformLogoUrl)
-          ? details.platformLogoUrl
+        brantaMerchantName: brandName,
+        brantaMerchantLogo: isHttpsUrl(brandLogo) ? brandLogo : undefined,
+        verificationURL: isHttpsUrl(brantaVerification.verifyUrl)
+          ? brantaVerification.verifyUrl
           : undefined,
+      };
+    }
+
+    const brantaStatus = brantaVerification?.status;
+    const flaggedBrantaStatus =
+      brantaStatus === 'tampered' || brantaStatus === 'incomplete'
+        ? brantaStatus
+        : null;
+
+    if (processedPaymentInfo && flaggedBrantaStatus) {
+      processedPaymentInfo = {
+        ...processedPaymentInfo,
+        brantaVerificationStatus: flaggedBrantaStatus,
         verificationURL: isHttpsUrl(brantaVerification.verifyUrl)
           ? brantaVerification.verifyUrl
           : undefined,

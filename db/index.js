@@ -380,14 +380,26 @@ export async function getSingleContact(
 ) {
   try {
     crashlyticsLogReport('Getting single contact');
+    const key = String(wantedName || '').toLowerCase();
+
+    const id = normalizePairingName(key);
+    const reservation = id ? await getDoc(doc(db, 'usernames', id)) : null;
+    if (reservation?.exists()) {
+      const owner = await getDoc(
+        doc(db, collectionName, reservation.data().uid),
+      );
+      const ownerName = owner.exists()
+        ? owner.data()?.contacts?.myProfile?.uniqueNameLower
+        : '';
+      return normalizePairingName(ownerName) === id ? [owner.data()] : [];
+    }
+
+    // Legacy unreserved name: only an unambiguous single holder resolves.
     const usersRef = collection(db, collectionName);
     const q = query(
       usersRef,
-      where(
-        'contacts.myProfile.uniqueNameLower',
-        '==',
-        wantedName.toLowerCase(),
-      ),
+      where('contacts.myProfile.uniqueNameLower', '==', key),
+      limit(2),
     );
     const querySnapshot = await getDocs(q);
     if (querySnapshot.size > 1) {

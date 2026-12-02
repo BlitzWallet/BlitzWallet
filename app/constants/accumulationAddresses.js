@@ -28,7 +28,7 @@ export const getChainExpandHeight = chainId => {
   return chain.assets.length * CHAIN_ASSET_ROW_HEIGHT + CHAIN_EXPAND_PADDING;
 };
 
-export const MAX_ADDRESSES_PER_OPTION_FREE = 5;
+export const MAX_ADDRESSES_PER_OPTION_FREE = 2;
 export const MAX_ADDRESSES_PER_OPTION_PREMIUM = 20;
 
 // ponytail: premium flag not built yet; reads a future masterInfoObject field.

@@ -21,6 +21,5 @@ export default function isFiatDustAmount({
   const fiatAmount = convertAmount
     ? (numericAmount * fiatStats.value) / SATSPERBITCOIN
     : numericAmount;
-
-  return fiatAmount > 0 && fiatAmount < 0.01;
+  return fiatAmount > 0 && fiatAmount < 0.008;
 }

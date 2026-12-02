@@ -126,8 +126,17 @@ function formatStablecoinAmount(rawAmount, decimals = 2, pow = 6) {
   return value.toFixed(decimals);
 }
 
-function resolveExternalChainNavigation(parsedResult, from) {
+function resolveExternalChainNavigation(
+  parsedResult,
+  from,
+  preSelectedPaymentMethod,
+) {
   const method = from === 'home' ? 'navigate' : 'replace';
+  // Carried only when the send started from a balance page, so downstream
+  // stablecoin pages can pin the funding asset the user already chose.
+  const preselectedParams = preSelectedPaymentMethod
+    ? { preSelectedPaymentMethod }
+    : {};
 
   if (parsedResult.resolvedToken) {
     return {
@@ -141,6 +150,7 @@ function resolveExternalChainNavigation(parsedResult, from) {
         ...(parsedResult.prefillAmount != null
           ? { prefillAmount: parsedResult.prefillAmount }
           : {}),
+        ...preselectedParams,
       },
     };
   }
@@ -153,6 +163,7 @@ function resolveExternalChainNavigation(parsedResult, from) {
         address: parsedResult.address,
         chainFamily: parsedResult.chainFamily,
         unsupportedTokenMessage: i18next.t('errormessages.usdcUsdtTokensOnly'),
+        ...preselectedParams,
       },
     };
   }
@@ -163,6 +174,7 @@ function resolveExternalChainNavigation(parsedResult, from) {
     params: {
       address: parsedResult.address,
       chainFamily: parsedResult.chainFamily,
+      ...preselectedParams,
     },
   };
 }

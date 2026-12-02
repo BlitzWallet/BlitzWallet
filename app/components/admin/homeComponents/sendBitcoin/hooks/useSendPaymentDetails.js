@@ -14,7 +14,10 @@ import { useFlashnet } from '../../../../../../context-store/flashnetContext';
 import { dollarsToSats } from '../../../../../functions/spark/flashnet';
 import useCurrencyDisplay from '../../../../../hooks/useCurrencyDisplay';
 import useDisplayCurrencyController from '../../../../../hooks/useDisplayCurrencyController';
-import { getDefaultDisplayCurrency } from '../../../../../functions/displayCurrency';
+import {
+  getDefaultDisplayCurrency,
+  normalizeDisplayCurrency,
+} from '../../../../../functions/displayCurrency';
 import usePaymentValidation from '../functions/paymentValidation';
 import decodeSendAddress from '../functions/decodeSendAdress';
 import { resolvePaymentMethod } from '../functions/sendFlow';
@@ -89,8 +92,19 @@ export default function useSendPaymentDetails({
   const isLNURLPayment = paymentInfo?.type === InputTypes.LNURL_PAY;
 
   const enabledLRC20 = showTokensInformation;
+  // A send started on the Bitcoin or Dollars balance page starts on that
+  // balance in the token selector. Contact sends also carry
+  // preSelectedPaymentMethod, so they keep the default spend token.
+  const balancePageToken = contactInfo
+    ? undefined
+    : preSelectedPaymentMethod === 'BTC'
+    ? 'Bitcoin'
+    : preSelectedPaymentMethod === 'USD' &&
+      sparkInformation?.tokens?.[USDB_TOKEN_ID]
+    ? USDB_TOKEN_ID
+    : undefined;
   const defaultToken = enabledLRC20
-    ? masterInfoObject?.defaultSpendToken || 'Bitcoin'
+    ? balancePageToken || masterInfoObject?.defaultSpendToken || 'Bitcoin'
     : 'Bitcoin';
 
   const selectedContactInfo = contactInfo || paymentInfo?.blitzContactInfo;
@@ -240,13 +254,14 @@ export default function useSendPaymentDetails({
   // Prefer the user's verbatim entered string (display-truth) when we carried it across
   // the accept/contact handoff and it was entered in the denomination we're now showing.
   // Only genuine fixed-from-invoice amounts (no entry) fall back to reconversion.
-  // Guard keys on denomination only (fiat vs sats), not the specific currency: the contact
-  // handoff pins paymentDisplayCurrency/paymentDisplayFiatStats and the confirm view hides the
-  // currency switcher, so a same-denomination/different-currency mismatch cannot occur here.
+  // The entered string is in the entry currency (initialDisplayCurrency); once the user
+  // switches currency (a locked amount still offers the switcher) it reconverts from sats.
   const hasEnteredDisplay =
     paymentInfo?.enteredDisplayAmount != null &&
     paymentInfo?.enteredDisplayAmount !== '' &&
-    paymentInfo?.enteredDisplayDenomination === primaryDisplay.denomination;
+    paymentInfo?.enteredDisplayDenomination === primaryDisplay.denomination &&
+    normalizeDisplayCurrency(displayController.displayCurrency) ===
+      normalizeDisplayCurrency(initialDisplayCurrency);
 
   const displayAmount = canEditAmount
     ? sendingAmount

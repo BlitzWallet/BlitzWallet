@@ -15,6 +15,8 @@ import {
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { CENTER, MAX_WEB_CONTENT_WIDTH } from '../../../../constants';
 import useBlockSendDuringExit from '../../../../functions/unilateralExit/useBlockSendDuringExit';
+import { useGlobalContactsInfo } from '../../../../../context-store/globalContacts';
+import { getDataFromCollection } from '../../../../../db';
 
 const EMPTY_PAYMENT_INFO = {};
 
@@ -30,7 +32,9 @@ export default function SendPaymentScreen(props) {
   const { btcAdress, errorMessage, enteredPaymentInfo = {} } = params;
   const preSelectedPaymentMethod = params.preSelectedPaymentMethod;
 
+  const { decodedAddedContacts } = useGlobalContactsInfo();
   const [resolved, setResolved] = useState(null);
+  const [resolvedContact, setResolvedContact] = useState(null);
   const [decodeError, setDecodeError] = useState('');
   const details = useSendPaymentDetails({
     paymentInfo: resolved || EMPTY_PAYMENT_INFO,
@@ -62,6 +66,7 @@ export default function SendPaymentScreen(props) {
 
     const requestId = ++requestIdRef.current;
     setResolved(null);
+    setResolvedContact(null);
     setDecodeError('');
     requestAnimationFrame(async () => {
       crashlyticsLogReport('Starting decode address');
@@ -75,14 +80,34 @@ export default function SendPaymentScreen(props) {
         setLoadingMessage,
       });
       if (!isMountedRef.current || requestId !== requestIdRef.current) return;
-      if (error) setDecodeError(error);
-      else if (decoded) setResolved(decoded);
+      if (error) {
+        setDecodeError(error);
+        return;
+      }
+      if (!decoded) return;
+
+      const uuid = decoded.blitzContactInfo?.uuid;
+      const addedContact = uuid
+        ? decodedAddedContacts.find(contact => contact.uuid === uuid)
+        : undefined;
+      const retrivedContact = addedContact
+        ? await getDataFromCollection('blitzWalletUsers', addedContact.uuid)
+        : null;
+      if (!isMountedRef.current || requestId !== requestIdRef.current) return;
+
+      setResolvedContact(
+        addedContact && retrivedContact
+          ? { addedContact, retrivedContact }
+          : null,
+      );
+      setResolved(decoded);
     });
   }, [
     btcAdress,
     errorMessage,
     sparkInformation.didConnect,
     sparkInformation.identityPubKey,
+    decodedAddedContacts,
   ]);
 
   useEffect(() => {
@@ -106,9 +131,17 @@ export default function SendPaymentScreen(props) {
       buildNextParams(params, {
         paymentInfo: resolved,
         lockedAmount: !resolved.canEditPayment,
+        ...(resolvedContact
+          ? {
+              contactInfo: resolved.blitzContactInfo,
+              selectedContact: resolvedContact.addedContact,
+              retrivedContact: resolvedContact.retrivedContact,
+              fromPage: 'contacts',
+            }
+          : {}),
       }),
     );
-  }, [resolved]);
+  }, [resolved, resolvedContact]);
 
   // A bad address returns to the page it came from, so it can be corrected.
   const handleDecodeErrorContinue = useCallback(() => {
@@ -129,7 +162,7 @@ export default function SendPaymentScreen(props) {
     <GlobalThemeView useStandardWidth={true}>
       <View style={[styles.container, { width: contentWidth }]}>
         <TopBar />
-        <FullLoadingScreen text={loadingMessage} />
+        <FullLoadingScreen showText={false} />
       </View>
     </GlobalThemeView>
   );

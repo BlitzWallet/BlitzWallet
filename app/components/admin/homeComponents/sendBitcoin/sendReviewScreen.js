@@ -851,7 +851,7 @@ export default function SendReviewScreen(props) {
                     <ThemeText
                       variant="body"
                       styles={{ color: tokens.muted }}
-                      content={t('receive.arrives')}
+                      content={t('wallet.sendPages.feeInfo.arrives')}
                     />
                     <View style={styles.arrives}>
                       <ThemeText

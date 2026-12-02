@@ -1378,7 +1378,8 @@
         "changeSpeedTitle": "Cambia velocità di pagamento",
         "fast": "Veloce",
         "medium": "Media",
-        "slow": "Lenta"
+        "slow": "Lenta",
+        "arrives": "Arriva"
       },
       "selectLRC20Token": {
         "title": "Seleziona Token",
@@ -1419,6 +1420,10 @@
         "viewAddress": "Visualizza indirizzo",
         "verifiedBody": "Branta ha verificato che questa richiesta di pagamento proviene davvero da {{merchantName}}, così sai a chi stai pagando.",
         "verifiedBodyNoName": "Branta ha verificato che questa richiesta di pagamento è autentica, così sai a chi stai pagando.",
+        "verificationIncomplete": "Verifica incompleta",
+        "verificationIncompleteBody": "Branta non è riuscita a completare il controllo, quindi non abbiamo potuto confermare a chi stai pagando. Puoi comunque inviare.",
+        "addressTampered": "Indirizzo manomesso",
+        "addressTamperedBody": "Non inviare questo pagamento. L'indirizzo di questa richiesta è stato manomesso e non appartiene più al commerciante.",
         "checkAddress": "Controlla che corrisponda a quella che ti è stata fornita.",
         "checkAddress_receive": "Controlla che corrisponda a quella che hai condiviso.",
         "splitType": "Tipo di divisione"
@@ -1746,9 +1751,20 @@
         "noAmount_custom": "Assicurati che tutti abbiano un importo.",
         "noDescription": "Aggiungi una descrizione.",
         "noContactsSelected": "Seleziona almeno un contatto",
-        "contactLookupFailed": "Impossibile caricare le informazioni di pagamento di uno o più contatti. Riprova."
+        "contactLookupFailed": "Impossibile caricare le informazioni di pagamento di uno o più contatti. Riprova.",
+        "insufficientBalance": "{{currency}} insufficiente. Questa divisione richiede {{required}} e hai {{available}}.",
+        "invalidSplit": "Questa divisione non è più aggiornata. Torna indietro e impostala di nuovo."
       },
-      "totalSub": "{{amount}} in totale"
+      "totalSub": "{{amount}} in totale",
+      "splitWith": "Dividi con {{names}}",
+      "evenHint": "Dividi equamente tra {{count}} persone",
+      "customHint": "Tocca un importo per modificare la quota di qualcuno",
+      "tooSmall": "L'importo è troppo piccolo per essere diviso tra tutti",
+      "editPeople": "Aggiungi o rimuovi persone",
+      "notEnough": "{{currency}} insufficienti per questa divisione",
+      "noteSummary": "{{amount}} · in {{currency}}",
+      "perPersonAbout": "Circa {{amount}} / persona",
+      "approxValue": "Valore approssimativo in {{currency}}"
     },
     "editProfileFieldPage": {
       "nameDescription": "Il tuo nome visualizzato è il modo in cui gli altri ti vedono. Può essere modificato in qualsiasi momento.",
@@ -3249,6 +3265,9 @@
           "claimNoteMany": "Ognuno mostra se è stato riscattato una volta terminato."
         },
         "createGift": {
+          "currencyHeader": "Che tipo di regalo vuoi creare?",
+          "bitcoinGift": "Regalo in Bitcoin",
+          "dollarGift": "Regalo in dollari",
           "noAmountError": "Inserisci un importo per creare il tuo regalo.",
           "connectError": "Non siamo riusciti a configurare il portafoglio del regalo.",
           "addressError": "Non siamo riusciti a ottenere l'indirizzo del regalo.",

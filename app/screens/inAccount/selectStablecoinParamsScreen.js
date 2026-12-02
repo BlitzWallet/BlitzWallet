@@ -37,6 +37,8 @@ export default function SelectStablecoinParamsScreen() {
   const navigate = useNavigation();
   const route = useRoute();
   const { address, chainFamily, unsupportedTokenMessage } = route.params;
+  // Set when the send started on the Bitcoin or Dollars balance page.
+  const preSelectedPaymentMethod = route.params?.preSelectedPaymentMethod;
   const { t } = useTranslation();
   const { tokens } = GetThemeColors();
   const contentWidth = useContentWidth();
@@ -53,8 +55,9 @@ export default function SelectStablecoinParamsScreen() {
       selectedChain,
       address,
       sliderHight: 0.5,
+      preSelectedPaymentMethod,
     });
-  }, [navigate, address, selectedChain]);
+  }, [navigate, address, selectedChain, preSelectedPaymentMethod]);
 
   const handleNonEvmAssetSelect = useCallback(
     asset => {
@@ -63,9 +66,10 @@ export default function SelectStablecoinParamsScreen() {
         chain: chainFamily.toLowerCase(),
         chainLabel: chainFamily,
         asset,
+        preSelectedPaymentMethod,
       });
     },
-    [navigate, address],
+    [navigate, address, chainFamily, preSelectedPaymentMethod],
   );
 
   const isNonEvm = isTron || isSolana;

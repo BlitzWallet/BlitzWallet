@@ -132,12 +132,10 @@ jest.mock('../app/functions/displayCurrency', () => ({
 
 jest.mock('../app/hooks/useDisplayCurrencyController', () => ({
   __esModule: true,
-  default: () => ({
-    displayCurrency: {
-      denomination: 'sats',
-      forceCurrency: null,
-      forceFiatStats: null,
-    },
+  // The modal seeds the controller with `initialCurrency`: sats for BTC and
+  // USD for the dollar asset (so the amount step types dollars).
+  default: ({ initialCurrency }) => ({
+    displayCurrency: initialCurrency === 'USD' ? 'USD' : 'sats',
     selectCurrency: jest.fn(),
     currencyRates: {},
   }),
@@ -145,12 +143,19 @@ jest.mock('../app/hooks/useDisplayCurrencyController', () => ({
 
 jest.mock('../app/hooks/useCurrencyDisplay', () => ({
   __esModule: true,
-  default: () => ({
-    primaryDisplay: {
-      denomination: 'sats',
-      forceCurrency: null,
-      forceFiatStats: null,
-    },
+  default: ({ displayCurrency }) => ({
+    primaryDisplay:
+      displayCurrency === 'USD'
+        ? {
+            denomination: 'fiat',
+            forceCurrency: 'USD',
+            forceFiatStats: { coin: 'USD', value: 1 },
+          }
+        : {
+            denomination: 'sats',
+            forceCurrency: null,
+            forceFiatStats: null,
+          },
     conversionFiatStats: {},
     convertDisplayToSats: mockConvertDisplayToSats,
   }),
