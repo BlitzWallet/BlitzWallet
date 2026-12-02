@@ -76,7 +76,9 @@ jest.mock('../../../app/functions/branta/index', () => ({
 jest.mock('../../../app/functions/crashlyticsLogs', () => ({
   crashlyticsLogReport: jest.fn(),
 }));
-jest.mock('expo-image', () => ({ Image: { prefetch: jest.fn() } }));
+jest.mock('expo-image', () => ({
+  Image: { prefetch: jest.fn(async () => true) },
+}));
 
 const decodeSendAddress =
   require('../../../app/components/admin/homeComponents/sendBitcoin/functions/decodeSendAdress').default;

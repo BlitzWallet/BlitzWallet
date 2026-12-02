@@ -6,16 +6,16 @@ import {
 } from '../../app/constants/accumulationAddresses';
 
 describe('getAccumulationAddressLimit', () => {
-  it('returns 5 for undefined', () => {
-    expect(getAccumulationAddressLimit(undefined)).toBe(5);
+  it('returns 2 for undefined', () => {
+    expect(getAccumulationAddressLimit(undefined)).toBe(2);
   });
 
-  it('returns 5 for an empty object', () => {
-    expect(getAccumulationAddressLimit({})).toBe(5);
+  it('returns 2 for an empty object', () => {
+    expect(getAccumulationAddressLimit({})).toBe(2);
   });
 
-  it('returns 5 when isPremium is false', () => {
-    expect(getAccumulationAddressLimit({ isPremium: false })).toBe(5);
+  it('returns 2 when isPremium is false', () => {
+    expect(getAccumulationAddressLimit({ isPremium: false })).toBe(2);
   });
 
   it('returns 20 when isPremium is true', () => {
@@ -25,7 +25,7 @@ describe('getAccumulationAddressLimit', () => {
 
 describe('address cap constants', () => {
   it('exposes the free and premium caps', () => {
-    expect(MAX_ADDRESSES_PER_OPTION_FREE).toBe(5);
+    expect(MAX_ADDRESSES_PER_OPTION_FREE).toBe(2);
     expect(MAX_ADDRESSES_PER_OPTION_PREMIUM).toBe(20);
   });
 });

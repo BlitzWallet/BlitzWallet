@@ -438,13 +438,15 @@ export default async function decodeSendAddress(props) {
       brantaVerification.payments?.length
     ) {
       const [details] = brantaVerification.payments;
+      // `brand` is the merchant the user recognizes; `platform`/`platformLogoUrl`
+      // are the shared-key processor behind it.
+      const brandName = details.brand?.name || details.platform;
+      const brandLogo = details.brand?.logoUrl || details.platformLogoUrl;
       processedPaymentInfo = {
         ...processedPaymentInfo,
         isUsingBranta: true,
-        brantaMerchantName: details.platform,
-        brantaMerchantLogo: isHttpsUrl(details.platformLogoUrl)
-          ? details.platformLogoUrl
-          : undefined,
+        brantaMerchantName: brandName,
+        brantaMerchantLogo: isHttpsUrl(brandLogo) ? brandLogo : undefined,
         verificationURL: isHttpsUrl(brantaVerification.verifyUrl)
           ? brantaVerification.verifyUrl
           : undefined,
