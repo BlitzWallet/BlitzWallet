@@ -2988,7 +2988,7 @@
         "claimError": "Erro ao reivindicar o pagamento.",
         "valueWhenSent": "Valor no envio",
         "valueWhenReceived": "Valor no recebimento",
-        "rateAtTime": "Cotação no recebimento",
+        "rateAtTime": "Cotação",
         "valueToday": "Valor hoje"
       },
       "explorePage": {
