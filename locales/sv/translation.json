@@ -4156,7 +4156,6 @@
     "chartLabel": "Dagliga utgifter i {{month}}",
     "weeklyChartLabel": "Veckovisa utgifter i {{month}}",
     "savingsGoals": "Dollarmål",
-    "goalProgress": "{{current}} av {{target}}",
     "poolsCollecting": "{{count}} samlar in",
     "giftsUnclaimed": "{{count}} ej hämtade",
     "connections_one": "{{count}} anslutning",

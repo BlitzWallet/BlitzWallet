@@ -1,5 +1,5 @@
 /* eslint-env jest */
-// Shared by savings pages and the Money tab so goal totals cannot disagree.
+// Goals can never add up to more than the SDK says the savings wallet holds.
 
 jest.mock('../../app/constants', () => ({ DEFAULT_GOAL_EMOJI: '💰' }));
 jest.mock('../../app/functions/formatDate', () => jest.fn());

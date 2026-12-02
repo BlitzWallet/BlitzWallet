@@ -4209,7 +4209,6 @@
     "chartLabel": "Ежедневные расходы в {{month}}",
     "weeklyChartLabel": "Недельные расходы за {{month}}",
     "savingsGoals": "Цели в долларах",
-    "goalProgress": "{{current}} из {{target}}",
     "poolsCollecting": "{{count}} собирают",
     "giftsUnclaimed": "{{count}} не получено",
     "connections_one": "{{count}} подключение",

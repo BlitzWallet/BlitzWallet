@@ -4156,7 +4156,6 @@
     "chartLabel": "Daily spending in {{month}}",
     "weeklyChartLabel": "Weekly spending in {{month}}",
     "savingsGoals": "Dollar goals",
-    "goalProgress": "{{current}} of {{target}}",
     "poolsCollecting": "{{count}} collecting",
     "giftsUnclaimed": "{{count}} unclaimed",
     "connections_one": "{{count}} connection",

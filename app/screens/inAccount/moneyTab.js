@@ -43,13 +43,8 @@ import formatDollarBalance, {
 } from '../../functions/dollarBalance';
 import { getMonthlyTransactions } from '../../functions/spark/transactions';
 import {
-  getAllSavingsTransactions,
-  getSavingsGoals,
-} from '../../functions/savings/savingsStorage';
-import {
   microsToDollars,
   SAVINGS_BALANCE_CACHE_KEY,
-  splitGoalBalancesMicros,
 } from '../../components/admin/homeComponents/savings/utils';
 import { getLocalStorageItem } from '../../functions/localStorage';
 import { getAllLocalPools } from '../../functions/pools/poolsStorage';
@@ -79,25 +74,15 @@ async function loadWeeklySpent(identityPubKey, priceAInB) {
 }
 
 async function loadRowValues(uuid) {
-  const [goals, savingsTxs, savingsBalance, pools, gifts] = await Promise.all([
-    getSavingsGoals(),
-    getAllSavingsTransactions(),
+  const [savingsBalance, pools, gifts] = await Promise.all([
     getLocalStorageItem(SAVINGS_BALANCE_CACHE_KEY),
     getAllLocalPools(),
     getAllLocalGifts(),
   ]);
   const now = Date.now();
   return {
-    goalsCurrent: splitGoalBalancesMicros(
-      goals,
-      savingsTxs,
-      savingsBalance == null ? null : Number(savingsBalance),
-    ).reduce((sum, micros) => sum + micros, 0),
-    goalsTarget: goals.reduce(
-      (sum, goal) => sum + (goal.targetAmountMicros || 0),
-      0,
-    ),
-    goalsCount: goals.length,
+    // Null until the SDK has reported the savings wallet once.
+    savingsMicros: savingsBalance == null ? null : Number(savingsBalance),
     activePools: pools.filter(
       pool => pool.creatorUUID === uuid && pool.status === 'active',
     ).length,
@@ -270,16 +255,11 @@ export default function MoneyTab() {
       icon: 'Target',
       title: t('money.savingsGoals'),
       value:
-        rowValues?.goalsCount && !isHidden
-          ? t('money.goalProgress', {
-              current: formatUsd(rowValues.goalsCurrent),
-              target: formatUsd(rowValues.goalsTarget),
-            })
+        rowValues?.savingsMicros != null && !isHidden
+          ? formatUsd(rowValues.savingsMicros)
           : '',
       valueDust:
-        !!rowValues?.goalsCount &&
-        !isHidden &&
-        isDollarDust(microsToDollars(rowValues.goalsCurrent)),
+        !isHidden && isDollarDust(microsToDollars(rowValues?.savingsMicros)),
       route: 'SavingsStack',
     },
     {
