@@ -3021,7 +3021,7 @@
         "stablecoinsFeeMessage": "Para receber dólares digitais, aplica-se uma taxa Blitz de 0,5% e uma taxa Flashnet de 0,05%.",
         "generatingInvoice": "Gerando fatura",
         "amountPlaceholder": "Qualquer valor",
-        "usdSwapMinNotice": "Somente pagamentos acima de {{amount}} serão recebidos em dólares",
+        "usdSwapMinNotice": "Somente pagamentos acima de {{amount}} são recebidos em dólares",
         "shareInvoice": "Link de pagamento",
         "walletNotConnected": "Carteira não conectada. Tente novamente.",
         "paylinkSaveError": "Falha ao salvar o link de pagamento",
