@@ -22,6 +22,7 @@ const PERCENT_PILLS = [
 // Convert / You will receive cards, ⇅ flip, % pills and the keypad.
 export default function SwapAmount({
   balanceLabel,
+  balanceDust = false,
   fromAsset,
   toAsset,
   fromAmount,
@@ -44,7 +45,9 @@ export default function SwapAmount({
 
   return (
     <>
-      {showBackRow && <SwapBackRow onBack={onBack} title={balanceLabel} />}
+      {showBackRow && (
+        <SwapBackRow onBack={onBack} title={balanceLabel} dust={balanceDust} />
+      )}
 
       <View style={styles.fields}>
         <AmountField

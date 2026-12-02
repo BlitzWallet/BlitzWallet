@@ -38,6 +38,9 @@ import { useSparkWallet } from '../../../context-store/sparkContext';
 import { useFlashnet } from '../../../context-store/flashnetContext';
 import { useTheme } from '../../../context-store/theme';
 import displayCorrectDenomination from '../../functions/displayCorrectDenomination';
+import formatDollarBalance, {
+  isDollarDust,
+} from '../../functions/dollarBalance';
 import { getMonthlyTransactions } from '../../functions/spark/transactions';
 import {
   getAllSavingsTransactions,
@@ -45,7 +48,7 @@ import {
 } from '../../functions/savings/savingsStorage';
 import {
   computeGoalBalanceMicros,
-  fromMicros,
+  microsToDollars,
 } from '../../components/admin/homeComponents/savings/utils';
 import { getAllLocalPools } from '../../functions/pools/poolsStorage';
 import { getAllLocalGifts } from '../../functions/gift/giftsStorage';
@@ -248,15 +251,10 @@ export default function MoneyTab() {
   ]);
 
   const formatUsd = micros =>
-    displayCorrectDenomination({
-      amount: fromMicros(micros),
-      masterInfoObject: {
-        ...masterInfoObject,
-        userBalanceDenomination: 'fiat',
-      },
+    formatDollarBalance({
+      amount: microsToDollars(micros),
+      masterInfoObject,
       fiatStats,
-      forceCurrency: 'USD',
-      convertAmount: false,
     });
 
   const nwcCount = Object.keys(masterInfoObject.NWC?.accounts || {}).length;
@@ -274,6 +272,10 @@ export default function MoneyTab() {
               target: formatUsd(rowValues.goalsTarget),
             })
           : '',
+      valueDust:
+        !!rowValues?.goalsCount &&
+        !isHidden &&
+        isDollarDust(microsToDollars(rowValues.goalsCurrent)),
       route: 'SavingsStack',
     },
     {
@@ -340,6 +342,7 @@ export default function MoneyTab() {
                 paddingVertical={8}
                 lead={<Disc icon={row.icon} size={40} />}
                 value={row.value ? row.value : undefined}
+                valueDust={row.value ? row.valueDust : false}
                 trailing={row.value ? 'value' : undefined}
                 showChevron
                 chevronSize={18}

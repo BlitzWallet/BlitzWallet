@@ -2,6 +2,7 @@ import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useTheme } from '../../../../../context-store/theme';
 import ThemeText from '../../../../functions/CustomElements/textTheme';
+import { DustText } from '../../../../functions/CustomElements/redesign/DustChevron';
 import { TYPE } from '../../../../constants';
 
 const KIND_INDEX = { contacts: 0, pools: 1, gifts: 2 };
@@ -33,24 +34,32 @@ export default function AnalyticsKinds({ kinds, formatAmount }) {
         ))}
       </View>
       <View style={styles.rows}>
-        {kinds.map(kind => (
-          <View key={kind.key} style={styles.row}>
-            <View style={styles.label}>
-              <View
-                style={[styles.dot, { backgroundColor: colorOf(kind.key) }]}
-              />
-              <ThemeText
-                content={t(`analytics.kinds.${kind.key}`)}
-                styles={styles.text}
+        {kinds.map(kind => {
+          const formatted = formatAmount(kind.value);
+          const amount =
+            typeof formatted === 'string'
+              ? { text: formatted, isDust: false }
+              : formatted;
+          return (
+            <View key={kind.key} style={styles.row}>
+              <View style={styles.label}>
+                <View
+                  style={[styles.dot, { backgroundColor: colorOf(kind.key) }]}
+                />
+                <ThemeText
+                  content={t(`analytics.kinds.${kind.key}`)}
+                  styles={styles.text}
+                />
+              </View>
+              <DustText
+                numberOfLines={1}
+                text={amount.text}
+                isDust={amount.isDust}
+                styles={[styles.text, styles.amount]}
               />
             </View>
-            <ThemeText
-              CustomNumberOfLines={1}
-              content={formatAmount(kind.value)}
-              styles={[styles.text, styles.amount]}
-            />
-          </View>
-        ))}
+          );
+        })}
       </View>
     </View>
   );

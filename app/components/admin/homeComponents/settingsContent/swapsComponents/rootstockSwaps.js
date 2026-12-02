@@ -7,7 +7,7 @@ import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { getRootstockSwapStatusLabel } from '../../../../../functions/boltz/rootstock/swapProgress';
 import { canRefundRootstockSwap } from '../../../../../functions/boltz/rootstock/swapStatus';
-import displayCorrectDenomination from '../../../../../functions/displayCorrectDenomination';
+import { displayDenominationWithDust } from '../../../../../functions/displayCorrectDenomination';
 import { useGlobalContextProvider } from '../../../../../../context-store/context';
 import { useNodeContext } from '../../../../../../context-store/nodeContext';
 import { useTheme } from '../../../../../../context-store/theme';
@@ -78,7 +78,7 @@ export default function RoostockSwapsPage() {
           const label = needsRefund
             ? t('settings.viewRoostockSwaps.transaction.lockupFailed')
             : getRootstockSwapStatusLabel(status) || '--';
-          const amount = displayCorrectDenomination({
+          const amount = displayDenominationWithDust({
             amount: item?.data?.amountSat,
             masterInfoObject,
             fiatStats,
@@ -87,12 +87,13 @@ export default function RoostockSwapsPage() {
           return (
             <ListRow
               key={item.id}
-              title={amount}
+              title={amount.text}
+              titleDust={amount.isDust}
               sub={`${item.id}`}
               minHeight={64}
               titleStyle={styles.amount}
               subStyle={styles.swapId}
-              accessibilityLabel={`${amount}, ${label}`}
+              accessibilityLabel={`${amount.text}, ${label}`}
               onPress={() =>
                 navigate.navigate('CustomHalfModal', {
                   wantedContent: 'rootstockSwapInfo',

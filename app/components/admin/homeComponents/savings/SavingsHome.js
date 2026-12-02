@@ -16,8 +16,10 @@ import {
 } from '../../../../constants';
 import GetThemeColors from '../../../../hooks/themeColors';
 import CircularProgress from '../pools/circularProgress';
-import { fromMicros, mergeAndSortSavingsActivity } from './utils';
-import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
+import { microsToDollars, mergeAndSortSavingsActivity } from './utils';
+import formatDollarBalance, {
+  isDollarDust,
+} from '../../../../functions/dollarBalance';
 import { useGlobalContextProvider } from '../../../../../context-store/context';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import SavingsActivityContainer from './SavingsActivityContainer';
@@ -46,7 +48,7 @@ export default function SavingsHome() {
   const { masterInfoObject } = useGlobalContextProvider();
   const { fiatStats } = useNodeContext();
   const {
-    savingsBalance,
+    savingsBalanceMicros,
     savingsGoals,
     allSavingsTransactions,
     initializeSavings,
@@ -80,15 +82,10 @@ export default function SavingsHome() {
   );
 
   const formatUsd = amount =>
-    displayCorrectDenomination({
+    formatDollarBalance({
       amount,
-      masterInfoObject: {
-        ...masterInfoObject,
-        userBalanceDenomination: 'fiat',
-      },
+      masterInfoObject,
       fiatStats,
-      forceCurrency: 'USD',
-      convertAmount: false,
     });
 
   if (isInitializing) {
@@ -163,19 +160,16 @@ export default function SavingsHome() {
               content={t('savings.total_balance')}
             />
             <AmountHero
-              amount={savingsBalance}
-              fiatStats={fiatStats}
-              masterInfoObject={{
-                ...masterInfoObject,
-                userBalanceDenomination: 'fiat',
-              }}
-              forceCurrency="USD"
-              convertAmount={false}
+              formatAmount={false}
+              amount={formatUsd(microsToDollars(savingsBalanceMicros))}
+              isDust={isDollarDust(microsToDollars(savingsBalanceMicros))}
               amountSize={AMOUNT_HERO_SIZE.secondary}
             />
           </View>
 
-          <SavingsActionButtons savingsBalance={savingsBalance} />
+          <SavingsActionButtons
+            savingsBalance={microsToDollars(savingsBalanceMicros)}
+          />
 
           <View style={styles.goalsCard}>
             {!savingsGoals.length ? (
@@ -217,10 +211,13 @@ export default function SavingsHome() {
                       title={goal.name || t('savings.home.savingsGoalFallback')}
                       titleStyle={styles.rowTitle}
                       sub={`${formatUsd(
-                        fromMicros(goal.currentAmountMicros),
+                        microsToDollars(goal.currentAmountMicros),
                       )} ${t('wallet.pools.ofAmount', {
-                        amount: formatUsd(fromMicros(goal.amountMicros)),
+                        amount: formatUsd(microsToDollars(goal.amountMicros)),
                       })}`}
+                      subDust={isDollarDust(
+                        microsToDollars(goal.currentAmountMicros),
+                      )}
                       subLines={1}
                       minHeight={64}
                       trailing={

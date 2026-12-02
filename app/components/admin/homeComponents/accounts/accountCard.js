@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { useTheme } from '../../../../../context-store/theme';
 import AccountProfileImage from './accountProfileImage';
 import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
+import isFiatDustAmount from '../../../../functions/isFiatDustAmount';
 import { useGlobalContextProvider } from '../../../../../context-store/context';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
@@ -44,15 +45,24 @@ export default function AccountCard({
   const { masterInfoObject } = useGlobalContextProvider();
   const { fiatStats } = useNodeContext();
 
+  const hasPositiveBalance = !isLoading && balanceSats != null && balanceSats > 0;
   const trailingText = isLoading
     ? t('constants.loading') + '…'
-    : balanceSats != null && balanceSats > 0
+    : hasPositiveBalance
     ? displayCorrectDenomination({
         amount: balanceSats,
         masterInfoObject,
         fiatStats,
+        roundUpDust: true,
       })
     : null;
+  const isDustBalance =
+    hasPositiveBalance &&
+    isFiatDustAmount({
+      amount: balanceSats,
+      denomination: masterInfoObject.userBalanceDenomination,
+      fiatStats,
+    });
 
   return (
     <ListRow
@@ -73,6 +83,7 @@ export default function AccountCard({
       }
       subLines={1}
       value={trailing ? undefined : trailingText}
+      valueDust={!trailing && isDustBalance}
       trailing={trailing ?? 'value'}
       showChevron={showChevron && !isLoading}
       chevronSize={18}

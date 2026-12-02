@@ -335,6 +335,7 @@ export default function CustomHalfModal(props) {
             selectedContact={props.route.params?.selectedContact}
             txParsed={props.route.params?.txParsed}
             amount={props.route.params?.amount}
+            amountDust={props.route.params?.amountDust}
             timestamp={props.route.params?.timestamp}
           />
         );

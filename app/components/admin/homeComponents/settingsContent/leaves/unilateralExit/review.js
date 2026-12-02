@@ -18,7 +18,7 @@ import ListCard from '../../../../../../functions/CustomElements/redesign/ListCa
 import KeyValueRow from '../../../../../../functions/CustomElements/redesign/KeyValueRow';
 import AmountHero from '../../../../../../functions/CustomElements/redesign/AmountHero';
 import Note from '../../../../../../functions/CustomElements/redesign/Note';
-import displayCorrectDenomination from '../../../../../../functions/displayCorrectDenomination';
+import { displayDenominationWithDust } from '../../../../../../functions/displayCorrectDenomination';
 import { getExitHandle } from '../../../../../../functions/spark';
 import { normalizeExitQuote } from '../../../../../../functions/spark/breezNormalize';
 import {
@@ -70,7 +70,7 @@ export default function UnilateralExitReview(props) {
   }, [address, accountMnemoinc, feeRate, recover]);
 
   const format = amount =>
-    displayCorrectDenomination({ amount, masterInfoObject, fiatStats });
+    displayDenominationWithDust({ amount, masterInfoObject, fiatStats });
 
   const start = async () => {
     try {
@@ -166,6 +166,11 @@ export default function UnilateralExitReview(props) {
     );
   }
 
+  const receiveAmount = preview ? format(preview.receiveSats) : null;
+  const totalFeeAmount = preview ? format(preview.totalFeeSats) : null;
+  const fundingAmount =
+    preview && needsFunding ? format(preview.fundingSats) : null;
+
   return (
     <GlobalThemeView useStandardWidth={true}>
       <View style={[styles.container, { width: contentWidth }]}>
@@ -184,18 +189,21 @@ export default function UnilateralExitReview(props) {
                 <KeyValueRow
                   mono={false}
                   label={t('settings.unilateralExit.willReceive')}
-                  value={format(preview.receiveSats)}
+                  value={receiveAmount.text}
+                  valueDust={receiveAmount.isDust}
                 />
                 <KeyValueRow
                   mono={false}
                   label={t('settings.unilateralExit.networkFees')}
-                  value={format(preview.totalFeeSats)}
+                  value={totalFeeAmount.text}
+                  valueDust={totalFeeAmount.isDust}
                 />
                 {needsFunding && (
                   <KeyValueRow
                     mono={false}
                     label={t('settings.unilateralExit.fundingFromOther')}
-                    value={format(preview.fundingSats)}
+                    value={fundingAmount.text}
+                    valueDust={fundingAmount.isDust}
                   />
                 )}
                 <KeyValueRow

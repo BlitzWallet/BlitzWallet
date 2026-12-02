@@ -14,10 +14,8 @@ import { useAppStatus } from '../../../../context-store/appStatus';
 import { useSparkWallet } from '../../../../context-store/sparkContext';
 import GetThemeColors from '../../../hooks/themeColors';
 import { useGlobalInsets } from '../../../../context-store/insetsProvider';
-import BalanceCard, {
-  getAssetBalanceText,
-  isDollarDust,
-} from './homeLightning/balanceCard';
+import BalanceCard, { getAssetBalanceText } from './homeLightning/balanceCard';
+import { isDollarDust } from '../../../functions/dollarBalance';
 import BalanceActions from './homeLightning/balanceActions';
 import ConnectionErrorCard from './homeLightning/connectionErrorCard';
 import HomeCard from './homeLightning/homeCard';
@@ -70,6 +68,7 @@ const MemoizedStickyNavbarContainer = memo(
     balanceDenomination,
     totalBalance,
     isTotalPreformatted,
+    isTotalDust,
     balanceOpacityStyle,
   }) {
     return (
@@ -94,6 +93,7 @@ const MemoizedStickyNavbarContainer = memo(
               globalBalanceDenomination={balanceDenomination}
               balance={totalBalance}
               useBalance={isTotalPreformatted}
+              isDust={isTotalDust}
               useSizing={true}
             />
           </Animated.View>
@@ -298,6 +298,7 @@ export default function HomeLightning() {
             }
             totalBalance={heroTotalProps.amount}
             isTotalPreformatted={heroTotalProps.convertAmount === false}
+            isTotalDust={heroTotalProps.isDust}
             balanceOpacityStyle={balanceOpacityStyle}
           />
           <ThemeText

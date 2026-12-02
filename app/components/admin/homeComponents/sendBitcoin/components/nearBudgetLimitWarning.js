@@ -9,7 +9,7 @@ import ListCard from '../../../../../functions/CustomElements/redesign/ListCard'
 import { computeBudgetWarning } from '../../../../../hooks/useBudgetWarning';
 import { useTranslation } from 'react-i18next';
 import KeyValueRow from '../../../../../functions/CustomElements/redesign/KeyValueRow';
-import displayCorrectDenomination from '../../../../../functions/displayCorrectDenomination';
+import { displayDenominationWithDust } from '../../../../../functions/displayCorrectDenomination';
 import { useNodeContext } from '../../../../../../context-store/nodeContext';
 
 // SendLimits.dc.html "Heads up · budget": warn disc, one line, the over/left
@@ -52,13 +52,13 @@ export default function BudgetWarningModal({
   const displayInfo = isBalanceHidden
     ? { ...masterInfoObject, userBalanceDenomination: 'sats' }
     : masterInfoObject;
-  const overByAmountText = displayCorrectDenomination({
+  const overByAmount = displayDenominationWithDust({
     amount: Math.abs(amountAfterSend),
     masterInfoObject: displayInfo,
     fiatStats,
   });
 
-  const budgetAmountText = displayCorrectDenomination({
+  const budgetAmount = displayDenominationWithDust({
     amount: budget?.amount || 0,
     masterInfoObject: displayInfo,
     fiatStats,
@@ -79,12 +79,14 @@ export default function BudgetWarningModal({
         <KeyValueRow
           mono={false}
           label={amountLabel}
-          value={overByAmountText}
+          value={overByAmount.text}
+          valueDust={overByAmount.isDust}
         />
         <KeyValueRow
           mono={false}
           label={t('analytics.budget.monthlyBudget')}
-          value={budgetAmountText}
+          value={budgetAmount.text}
+          valueDust={budgetAmount.isDust}
         />
       </ListCard>
       <CustomButton

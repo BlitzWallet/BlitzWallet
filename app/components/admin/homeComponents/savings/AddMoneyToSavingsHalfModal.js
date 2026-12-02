@@ -16,7 +16,7 @@ import {
   TYPE,
 } from '../../../../constants';
 import useHandleBackPressNew from '../../../../hooks/useHandleBackPressNew';
-import { fromMicros } from './utils';
+import { microsToDollars } from './utils';
 import { useGlobalContextProvider } from '../../../../../context-store/context';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
@@ -43,7 +43,10 @@ import {
 import { sparkPaymenWrapper } from '../../../../functions/spark/payments';
 import { useSparkWallet } from '../../../../../context-store/sparkContext';
 import { useActiveCustodyAccount } from '../../../../../context-store/activeAccount';
-import truncateToTwoDecimals from '../../../../functions/truncateNumber';
+import formatDollarBalance, {
+  isDollarDust,
+} from '../../../../functions/dollarBalance';
+import { DustText } from '../../../../functions/CustomElements/redesign/DustChevron';
 import TopBar, {
   TOPBAR_SIDE,
 } from '../../../../functions/CustomElements/redesign/TopBar';
@@ -121,9 +124,6 @@ export default function AddMoneyToSavingsHalfModal({
   const currentPage = step[step.length - 1];
 
   const paymentMode = selectedSource === 'dollar' ? 'USD' : 'BTC';
-
-  const availableBalance =
-    paymentMode === 'USD' ? dollarBalanceToken.toFixed(3) : bitcoinBalance;
 
   const usdFiatStats = useMemo(
     () => ({
@@ -274,15 +274,10 @@ export default function AddMoneyToSavingsHalfModal({
   useHandleBackPressNew(handleBackPress);
 
   const formatUsd = amount =>
-    displayCorrectDenomination({
-      amount: Number(amount || 0).toFixed(2),
-      masterInfoObject: {
-        ...masterInfoObject,
-        userBalanceDenomination: 'fiat',
-      },
+    formatDollarBalance({
+      amount,
+      masterInfoObject,
       fiatStats,
-      forceCurrency: 'USD',
-      convertAmount: false,
     });
   const formatSats = amount =>
     displayCorrectDenomination({
@@ -448,10 +443,11 @@ export default function AddMoneyToSavingsHalfModal({
               lead={<EmojiDisc emoji={goal.emoji} />}
               title={goal.name}
               titleStyle={styles.rowTitle}
-              sub={`${formatUsd(fromMicros(goal.currentAmountMicros))} ${t(
+              sub={`${formatUsd(microsToDollars(goal.currentAmountMicros))} ${t(
                 'wallet.pools.ofAmount',
-                { amount: formatUsd(fromMicros(goal.amountMicros)) },
+                { amount: formatUsd(microsToDollars(goal.amountMicros)) },
               )}`}
+              subDust={isDollarDust(microsToDollars(goal.currentAmountMicros))}
               subLines={1}
               minHeight={64}
               showChevron={true}
@@ -495,7 +491,8 @@ export default function AddMoneyToSavingsHalfModal({
       {
         key: 'dollar',
         title: t('savings.dollarBalance'),
-        subtitle: formatUsd(truncateToTwoDecimals(dollarBalanceToken)),
+        subtitle: formatUsd(dollarBalanceToken),
+        isDust: isDollarDust(dollarBalanceToken),
         isDisabled: isDollarDisabled,
       },
     ];
@@ -522,6 +519,7 @@ export default function AddMoneyToSavingsHalfModal({
                   title={option.title}
                   titleStyle={styles.rowTitle}
                   sub={option.subtitle}
+                  subDust={option.isDust}
                   subLines={1}
                   minHeight={64}
                   showChevron={true}
@@ -566,17 +564,12 @@ export default function AddMoneyToSavingsHalfModal({
         (paymentMode === 'BTC' && localSatAmount < swapLimits.bitcoin)) &&
       localSatAmount !== 0;
 
+    const availableAmount =
+      paymentMode === 'USD'
+        ? formatUsd(dollarBalanceToken)
+        : formatSats(bitcoinBalance);
     const availableText = t('savings.withdraw.availableHint', {
-      amount: displayCorrectDenomination({
-        amount: availableBalance,
-        masterInfoObject: {
-          ...masterInfoObject,
-          userBalanceDenomination: paymentMode === 'USD' ? 'fiat' : 'sats',
-        },
-        fiatStats,
-        forceCurrency: 'USD',
-        convertAmount: paymentMode === 'USD' ? false : true,
-      }),
+      amount: availableAmount,
     });
     const hintText =
       selectedSource === 'bitcoin'
@@ -620,9 +613,12 @@ export default function AddMoneyToSavingsHalfModal({
             mutedValue={!Number(amountValue)}
             amountSize={AMOUNT_HERO_SIZE.sheet}
           />
-          <ThemeText
+          <DustText
             styles={[styles.hint, { color: tokens.muted }]}
-            content={hintText}
+            style={styles.hintRow}
+            text={hintText}
+            amount={availableAmount}
+            isDust={paymentMode === 'USD' && isDollarDust(dollarBalanceToken)}
           />
         </View>
 
@@ -854,6 +850,7 @@ const styles = StyleSheet.create({
     marginTop: 28,
     alignItems: 'center',
   },
+  hintRow: { alignSelf: 'center' },
   hint: {
     marginTop: 4,
     ...TYPE.label,

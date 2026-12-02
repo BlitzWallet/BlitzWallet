@@ -16,7 +16,7 @@ import {
   TYPE,
 } from '../../../../constants';
 import useHandleBackPressNew from '../../../../hooks/useHandleBackPressNew';
-import { fromMicros } from './utils';
+import { fromMicros, microsToDollars } from './utils';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import { useGlobalContextProvider } from '../../../../../context-store/context';
 import { useFlashnet } from '../../../../../context-store/flashnetContext';
@@ -32,6 +32,10 @@ import { sparkPaymenWrapper } from '../../../../functions/spark/payments';
 import { useKeysContext } from '../../../../../context-store/keys';
 import { deriveSparkGiftMnemonic } from '../../../../functions/gift/deriveGiftWallet';
 import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
+import formatDollarBalance, {
+  isDollarDust,
+} from '../../../../functions/dollarBalance';
+import { DustText } from '../../../../functions/CustomElements/redesign/DustChevron';
 import { FONT } from '../../../../constants/theme';
 import CustomNumberKeyboard from '../../../../functions/CustomElements/customNumberKeyboard';
 import CustomButton from '../../../../functions/CustomElements/button';
@@ -234,8 +238,12 @@ export default function WithdrawFromSavingsHalfModal({
   const interestSats =
     walletBTCBalance ?? walletBitcoinBalanceSats ?? cachedBalance ?? 0;
 
-  // Savings balance in USD (fromMicros of walletBalanceMicros)
-  const savingsBalanceUsd = walletUsdDollars ?? Number(savingsBalance || 0);
+  // Savings balance in USD (exact micros fallback so dust isn't rounded to 0).
+  const savingsBalanceUsd =
+    walletUsdDollars ??
+    (walletBalanceMicros != null
+      ? microsToDollars(walletBalanceMicros)
+      : Number(savingsBalance || 0));
 
   const isInterestDisabled = interestSats <= 0;
   const isSavingsDisabled = savingsBalanceUsd <= 0;
@@ -307,13 +315,17 @@ export default function WithdrawFromSavingsHalfModal({
       ? Math.round(walletUsdDollars * 1_000_000)
       : walletBalanceMicros ?? (currentBalance || 0) * 1_000_000;
 
+  const totalGoalsMicros = savingsGoals.reduce(
+    (sum, g) => sum + (g.currentAmountMicros || 0),
+    0,
+  );
+
   // Available balance for the selected goal.
-  // For UNALLOCATED we subtract goal-allocated micros so the hint and
-  // validation reflect only the truly unallocated portion.
+  // For UNALLOCATED we subtract exact goal-allocated micros so dust isn't
+  // distorted by 2-decimal rounding.
   const availableBalanceMicros =
     !selectedGoalId || selectedGoalId === UNALLOCATED_GOAL_ID
-      ? totalWithdrawMicros -
-        Math.round(Number(totalGoalsBalance || 0) * 1_000_000)
+      ? Math.max(0, totalWithdrawMicros - totalGoalsMicros)
       : getGoalBalanceMicros(selectedGoalId);
 
   const balanceUsd = availableBalanceMicros / 1_000_000;
@@ -757,15 +769,10 @@ export default function WithdrawFromSavingsHalfModal({
   };
 
   const formatUsd = amount =>
-    displayCorrectDenomination({
-      amount: Number(amount || 0).toFixed(2),
-      masterInfoObject: {
-        ...masterInfoObject,
-        userBalanceDenomination: 'fiat',
-      },
+    formatDollarBalance({
+      amount,
+      masterInfoObject,
       fiatStats,
-      forceCurrency: 'USD',
-      convertAmount: false,
     });
   const formatSats = amount =>
     displayCorrectDenomination({
@@ -807,7 +814,7 @@ export default function WithdrawFromSavingsHalfModal({
     ? isSendMax
       ? interestSats
       : localSatAmount
-    : (confirmMicros / 1_000_000).toFixed(2);
+    : microsToDollars(confirmMicros);
   // Max/all amounts read the balance, which drops to 0 once the withdrawal
   // lands, so loading and success show the amount frozen at Confirm.
   const shownWithdrawAmount = sentWithdrawAmount ?? liveWithdrawAmount;
@@ -821,18 +828,13 @@ export default function WithdrawFromSavingsHalfModal({
         },
       }
     : {
-        amount: shownWithdrawAmount,
-        fiatStats,
-        masterInfoObject: {
-          ...masterInfoObject,
-          userBalanceDenomination: 'fiat',
-        },
-        forceCurrency: 'USD',
-        convertAmount: false,
+        formatAmount: false,
+        amount: formatUsd(shownWithdrawAmount),
+        isDust: isDollarDust(shownWithdrawAmount),
       };
   const withdrawAmountText = isInterest
-    ? formatSats(withdrawAmountProps.amount)
-    : formatUsd(withdrawAmountProps.amount);
+    ? formatSats(shownWithdrawAmount)
+    : formatUsd(shownWithdrawAmount);
 
   const closeOrBack =
     step.length > 1 ? goBack : () => handleBackPressFunction();
@@ -928,6 +930,7 @@ export default function WithdrawFromSavingsHalfModal({
                     ? t('savings.withdraw.savingsZeroHint')
                     : formatUsd(savingsBalanceUsd)
                 }
+                subDust={!isSavingsDisabled && isDollarDust(savingsBalanceUsd)}
                 subLines={1}
                 minHeight={64}
                 showChevron={!isSavingsDisabled}
@@ -954,14 +957,27 @@ export default function WithdrawFromSavingsHalfModal({
   const renderChooseGoal = () => {
     const shouldShowWithdrawlAll =
       fromMicros(totalWithdrawMicros) !== savingsBalance - totalGoalsBalance;
+    // Exact micros: savingsBalance / totalGoalsBalance are 2-decimal strings
+    // (fromMicros) and would hide dust.
+    const generalSavingsUsd = microsToDollars(
+      Math.max(0, totalWithdrawMicros - totalGoalsMicros),
+    );
 
-    const goalRow = ({ key, emoji, title, amount, onPress }) => (
+    const goalRow = ({
+      key,
+      emoji,
+      title,
+      amount,
+      amountDust = false,
+      onPress,
+    }) => (
       <ListRow
         key={key}
         lead={<EmojiDisc emoji={emoji} />}
         title={title}
         titleStyle={styles.rowTitle}
         value={amount}
+        valueDust={amountDust}
         trailing="value"
         minHeight={64}
         showChevron={true}
@@ -981,7 +997,8 @@ export default function WithdrawFromSavingsHalfModal({
                 key: 'withdrawAll',
                 emoji: '💸',
                 title: t('savings.withdraw.withdrawAll'),
-                amount: formatUsd(fromMicros(totalWithdrawMicros)),
+                amount: formatUsd(microsToDollars(totalWithdrawMicros)),
+                amountDust: isDollarDust(microsToDollars(totalWithdrawMicros)),
                 onPress: () => {
                   setIsWithdrawAll(true);
                   setSelectedGoalId(UNALLOCATED_GOAL_ID);
@@ -995,9 +1012,8 @@ export default function WithdrawFromSavingsHalfModal({
               key: UNALLOCATED_GOAL_ID,
               emoji: GENERAL_GOAL_EMOJI,
               title: t('savings.withdraw.generalSavings'),
-              amount: formatUsd(
-                (savingsBalance - totalGoalsBalance).toFixed(2),
-              ),
+              amount: formatUsd(generalSavingsUsd),
+              amountDust: isDollarDust(generalSavingsUsd),
               onPress: () => {
                 setSelectedGoalId(UNALLOCATED_GOAL_ID);
                 pushStep('amount');
@@ -1009,7 +1025,10 @@ export default function WithdrawFromSavingsHalfModal({
                 key: goal.id,
                 emoji: goal.emoji,
                 title: goal.name,
-                amount: formatUsd(fromMicros(goal.currentAmountMicros)),
+                amount: formatUsd(microsToDollars(goal.currentAmountMicros)),
+                amountDust: isDollarDust(
+                  microsToDollars(goal.currentAmountMicros),
+                ),
                 onPress: () => {
                   setSelectedGoalId(goal.id);
                   pushStep('amount');
@@ -1089,12 +1108,17 @@ export default function WithdrawFromSavingsHalfModal({
             mutedValue={!Number(amountValue)}
             amountSize={AMOUNT_HERO_SIZE.sheet}
           />
-          <ThemeText
+          <DustText
             styles={[styles.hint, { color: tokens.muted }]}
-            content={t('savings.withdraw.availableFrom', {
+            style={styles.hintRow}
+            text={t('savings.withdraw.availableFrom', {
               amount: availableHintAmount,
               source: sourceLabel,
             })}
+            amount={availableHintAmount}
+            isDust={
+              selectedBalanceType !== 'interest' && isDollarDust(balanceUsd)
+            }
           />
           <TouchableOpacity
             style={[styles.maxPill, { backgroundColor: tokens.disc }]}
@@ -1318,6 +1342,7 @@ const styles = StyleSheet.create({
     marginTop: 24,
     alignItems: 'center',
   },
+  hintRow: { alignSelf: 'center' },
   hint: {
     marginTop: 4,
     ...TYPE.label,

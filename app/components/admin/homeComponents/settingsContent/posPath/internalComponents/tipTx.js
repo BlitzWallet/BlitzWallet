@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import displayCorrectDenomination from '../../../../../../functions/displayCorrectDenomination';
+import { displayDenominationWithDust } from '../../../../../../functions/displayCorrectDenomination';
 import { updateDidPayForSingleTx } from '../../../../../../functions/pos';
 import { ThemeText } from '../../../../../../functions/CustomElements';
 import CustomToggleSwitch from '../../../../../../functions/CustomElements/switch';
@@ -29,7 +29,7 @@ export default function TipsTXItem({ item, masterInfoObject, fiatStats, t }) {
     }
   };
 
-  const amount = displayCorrectDenomination({
+  const amount = displayDenominationWithDust({
     amount: item?.tipAmountSats,
     masterInfoObject,
     fiatStats,
@@ -38,7 +38,8 @@ export default function TipsTXItem({ item, masterInfoObject, fiatStats, t }) {
 
   return (
     <ListRow
-      title={amount}
+      title={amount.text}
+      titleDust={amount.isDust}
       sub={date}
       titleLines={1}
       subLines={1}
@@ -59,7 +60,7 @@ export default function TipsTXItem({ item, masterInfoObject, fiatStats, t }) {
             stateValue={!!item?.didPay}
             toggleSwitchFunction={handleTogglePayment}
             accessibilityLabel={t('settings.posPath.totalTipsScreen.markPaid', {
-              amount,
+              amount: amount.text,
               date,
             })}
             containerStyles={{ opacity: isLoading ? 0.5 : 1 }}

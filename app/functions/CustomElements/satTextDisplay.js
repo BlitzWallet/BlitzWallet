@@ -15,7 +15,7 @@ import numberConverter from '../numberConverter';
 import { useMemo } from 'react';
 import truncateToTwoDecimals from '../truncateNumber';
 import isFiatDustAmount from '../isFiatDustAmount';
-import DustChevron from './redesign/DustChevron';
+import { DUST_PREFIX } from './redesign/DustChevron';
 import { isUsableRate } from '../money';
 
 export default function FormattedSatText({
@@ -36,6 +36,9 @@ export default function FormattedSatText({
   forceCurrency = null,
   forceFiatStats = null,
   autoAdjustFontSize = false,
+  // Explicit dust state for a preformatted balance (useBalance); otherwise
+  // detected from `balance`.
+  isDust: isDustProp,
 }) {
   const { masterInfoObject } = useGlobalContextProvider();
   const { fiatStats: globalFiatStats } = useNodeContext();
@@ -63,20 +66,20 @@ export default function FormattedSatText({
 
   // Fiat above zero but under one cent reads "‹ 0.01" instead of "0.00".
   const isDust =
-    !useCustomLabel &&
-    isFiatDustAmount({
-      amount: balance,
-      denomination: localBalanceDenomination,
-      fiatStats,
-      convertAmount: !useBalance,
-    });
+    isDustProp ??
+    (!useCustomLabel &&
+      isFiatDustAmount({
+        amount: balance,
+        denomination: localBalanceDenomination,
+        fiatStats,
+        convertAmount: !useBalance,
+      }));
   const customNumber = Number(balance);
   const isTokenDust =
     useCustomLabel &&
     !!showCustomCurrencyLabel &&
     customNumber > 0 &&
     customNumber < 0.01;
-  const flatStyles = StyleSheet.flatten(styles);
 
   const formattedBalance = useMemo(
     () =>
@@ -121,14 +124,7 @@ export default function FormattedSatText({
   const showSats =
     localBalanceDenomination === 'sats' ||
     localBalanceDenomination === 'hidden';
-  const dustChevron = (isDust || isTokenDust) && (
-    <DustChevron
-      key="dust"
-      fontSize={flatStyles?.fontSize}
-      fontFamily={flatStyles?.fontFamily}
-      color={flatStyles?.color}
-    />
-  );
+  const dustPrefix = isDust || isTokenDust ? DUST_PREFIX : '';
 
   const shouldShowAmount =
     neverHideBalance ||
@@ -158,9 +154,8 @@ export default function FormattedSatText({
     if (showCustomCurrencyLabel) {
       children = [
         frontText && renderText(frontText),
-        dustChevron,
         renderText(
-          `${
+          `${dustPrefix}${
             isSymbolInFront && showSymbol ? currencySymbol : ''
           }${formatBalanceAmount(
             truncateToTwoDecimals(isTokenDust ? 0.01 : balance),
@@ -205,9 +200,8 @@ export default function FormattedSatText({
     // Fiat
     children = [
       frontText && renderText(frontText),
-      dustChevron,
       renderText(
-        `${isSymbolInFront && showSymbol ? currencySymbol : ''}${
+        `${dustPrefix}${isSymbolInFront && showSymbol ? currencySymbol : ''}${
           currencyOptions[1]
         }${!isSymbolInFront && showSymbol ? currencySymbol : ''}${
           !showSymbol ? ' ' + currencyText : ''
@@ -221,8 +215,6 @@ export default function FormattedSatText({
     <View
       style={{
         ...localStyles.textContainer,
-        // DustChevron is positioned from the text baseline.
-        ...(dustChevron && { alignItems: 'baseline' }),
         ...containerStyles,
       }}
     >

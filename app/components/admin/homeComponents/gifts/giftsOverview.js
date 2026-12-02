@@ -25,11 +25,12 @@ import { AssetDisc } from '../savings/savingsSheetParts';
 import BottomActions from '../../../../functions/CustomElements/redesign/BottomActions';
 import { FADE } from '../../../../functions/CustomElements/redesign/BottomFade';
 import {
-  formatGiftAmount,
+  formatGiftAmountWithDust,
   giftAsset,
   giftNumberLabel,
   giftShortDate,
 } from './giftDisplay';
+import { DustText } from '../../../../functions/CustomElements/redesign/DustChevron';
 import { FADE_TOP } from '../../../../functions/CustomElements/redesign/TopFade';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -102,7 +103,7 @@ export default function GiftsOverview() {
   };
 
   const amountOf = gift =>
-    formatGiftAmount({ gift, masterInfoObject, fiatStats });
+    formatGiftAmountWithDust({ gift, masterInfoObject, fiatStats });
   const titleOf = gift =>
     gift.description ||
     `${t('constants.gift')} ${giftNumberLabel(gift.giftNum)}`;
@@ -137,86 +138,101 @@ export default function GiftsOverview() {
 
   const mutedStyle = { color: tokens.muted };
 
-  const renderHero = gift => (
-    <View style={[styles.hero, { backgroundColor: tokens.surface }]}>
-      <View style={styles.heroTop}>
-        <AssetDisc asset={giftAsset(gift)} />
-        <View style={styles.flex}>
-          <ThemeText content={titleOf(gift)} styles={styles.title} />
-          <ThemeText
-            content={
-              gift.description
-                ? giftNumberLabel(gift.giftNum)
-                : t(`${GIFT_T}.noNote`)
-            }
-            styles={[styles.sub, mutedStyle]}
-          />
+  const renderHero = gift => {
+    const amount = amountOf(gift);
+    return (
+      <View style={[styles.hero, { backgroundColor: tokens.surface }]}>
+        <View style={styles.heroTop}>
+          <AssetDisc asset={giftAsset(gift)} />
+          <View style={styles.flex}>
+            <ThemeText content={titleOf(gift)} styles={styles.title} />
+            <ThemeText
+              content={
+                gift.description
+                  ? giftNumberLabel(gift.giftNum)
+                  : t(`${GIFT_T}.noNote`)
+              }
+              styles={[styles.sub, mutedStyle]}
+            />
+          </View>
         </View>
+        <DustText
+          text={amount.text}
+          isDust={amount.isDust}
+          styles={styles.heroAmount}
+        />
+        <ThemeText
+          content={endsInText(gift)}
+          styles={[styles.status, mutedStyle]}
+        />
+        <ProgressBar value={progressOf(gift)} height={6} style={styles.heroBar} />
+        <ThemeText
+          content={t(`${GIFT_T}.claimNoteSingle`, {
+            date: giftShortDate(gift.expireTime),
+          })}
+          styles={[styles.sub, styles.heroNote, mutedStyle]}
+        />
+        <Pressable
+          onPress={() => viewGift(gift)}
+          accessibilityRole="button"
+          style={({ pressed }) => [
+            styles.copyButton,
+            { backgroundColor: tokens.ground },
+            pressed && { opacity: 0.6 },
+          ]}
+        >
+          <ThemeIcon redesign iconName="QrCode" size={18} />
+          <ThemeText content={t(`${GIFT_T}.viewGift`)} styles={styles.copyText} />
+        </Pressable>
       </View>
-      <ThemeText content={amountOf(gift)} styles={styles.heroAmount} />
-      <ThemeText
-        content={endsInText(gift)}
-        styles={[styles.status, mutedStyle]}
-      />
-      <ProgressBar value={progressOf(gift)} height={6} style={styles.heroBar} />
-      <ThemeText
-        content={t(`${GIFT_T}.claimNoteSingle`, {
-          date: giftShortDate(gift.expireTime),
-        })}
-        styles={[styles.sub, styles.heroNote, mutedStyle]}
-      />
+    );
+  };
+
+  const renderCompact = gift => {
+    const amount = amountOf(gift);
+    return (
       <Pressable
+        key={gift.uuid}
         onPress={() => viewGift(gift)}
-        accessibilityRole="button"
         style={({ pressed }) => [
-          styles.copyButton,
-          { backgroundColor: tokens.ground },
+          styles.compact,
+          { backgroundColor: tokens.surface },
           pressed && { opacity: 0.6 },
         ]}
       >
-        <ThemeIcon redesign iconName="QrCode" size={18} />
-        <ThemeText content={t(`${GIFT_T}.viewGift`)} styles={styles.copyText} />
-      </Pressable>
-    </View>
-  );
-
-  const renderCompact = gift => (
-    <Pressable
-      key={gift.uuid}
-      onPress={() => viewGift(gift)}
-      style={({ pressed }) => [
-        styles.compact,
-        { backgroundColor: tokens.surface },
-        pressed && { opacity: 0.6 },
-      ]}
-    >
-      <View style={[styles.compactTop, { gap: 0 }]}>
-        <AssetDisc asset={giftAsset(gift)} />
-        <View style={[styles.flex, { marginHorizontal: 12 }]}>
-          <ThemeText content={titleOf(gift)} styles={styles.title} />
-          <ThemeText
-            content={`${
-              gift.description
-                ? giftNumberLabel(gift.giftNum)
-                : t(`${GIFT_T}.noNote`)
-            } · ${t(`${GIFT_T}.endsOn`, {
-              date: giftShortDate(gift.expireTime),
-            })}`}
-            styles={[styles.sub, mutedStyle]}
+        <View style={[styles.compactTop, { gap: 0 }]}>
+          <AssetDisc asset={giftAsset(gift)} />
+          <View style={[styles.flex, { marginHorizontal: 12 }]}>
+            <ThemeText content={titleOf(gift)} styles={styles.title} />
+            <ThemeText
+              content={`${
+                gift.description
+                  ? giftNumberLabel(gift.giftNum)
+                  : t(`${GIFT_T}.noNote`)
+              } · ${t(`${GIFT_T}.endsOn`, {
+                date: giftShortDate(gift.expireTime),
+              })}`}
+              styles={[styles.sub, mutedStyle]}
+            />
+          </View>
+          <DustText
+            text={amount.text}
+            isDust={amount.isDust}
+            styles={styles.amount}
           />
+          <ThemeIcon redesign iconName="ChevronRight" size={16} />
         </View>
-        <ThemeText content={amountOf(gift)} styles={styles.amount} />
-        <ThemeIcon redesign iconName="ChevronRight" size={16} />
-      </View>
-      <ProgressBar
-        value={progressOf(gift)}
-        height={6}
-        style={styles.compactBar}
-      />
-    </Pressable>
-  );
+        <ProgressBar
+          value={progressOf(gift)}
+          height={6}
+          style={styles.compactBar}
+        />
+      </Pressable>
+    );
+  };
 
   const renderPast = gift => {
+    const amount = amountOf(gift);
     const reclaimable = !isOver(gift);
     const status =
       isOver(gift) || gift.state === 'Expired'
@@ -237,7 +253,11 @@ export default function GiftsOverview() {
         onPress={reclaimable ? () => reclaim(gift) : undefined}
         trailing={
           <View style={styles.pastTrailing}>
-            <ThemeText content={amountOf(gift)} styles={styles.amount} />
+            <DustText
+              text={amount.text}
+              isDust={amount.isDust}
+              styles={styles.amount}
+            />
             <ThemeText content={status} styles={[styles.sub, mutedStyle]} />
           </View>
         }

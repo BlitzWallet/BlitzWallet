@@ -9,7 +9,7 @@ import createNWCConnectionString, {
   getNWCLud16,
 } from '../../../../../functions/nwc/createConnectionString';
 import { useNodeContext } from '../../../../../../context-store/nodeContext';
-import displayCorrectDenomination from '../../../../../functions/displayCorrectDenomination';
+import { displayDenominationWithDust } from '../../../../../functions/displayCorrectDenomination';
 import { useTranslation } from 'react-i18next';
 import TopBar from '../../../../../functions/CustomElements/redesign/TopBar';
 import IconButton from '../../../../../functions/CustomElements/redesign/IconButton';
@@ -48,14 +48,18 @@ export default function NWCAccountPage(props) {
       )
     : '';
 
-  const budgetSummary =
+  const budgetAmount =
     typeof savedData?.budgetRenewalSettings?.amount === 'number'
-      ? `${displayCorrectDenomination({
+      ? displayDenominationWithDust({
           amount: savedData.budgetRenewalSettings.amount,
           masterInfoObject,
           fiatStats,
-        })}${renewalPeriod ? ` ${renewalPeriod}` : ''}`
-      : t('constants.unlimited');
+        })
+      : null;
+
+  const budgetSummary = budgetAmount
+    ? `${budgetAmount.text}${renewalPeriod ? ` ${renewalPeriod}` : ''}`
+    : t('constants.unlimited');
 
   const connectionString = createNWCConnectionString({
     publicKey: savedData.publicKey,
@@ -88,6 +92,7 @@ export default function NWCAccountPage(props) {
       key: 'budget',
       label: t('settings.nwc.accountPage.amountLabel'),
       value: budgetSummary,
+      valueDust: !!budgetAmount?.isDust,
       screen: 'CreateNWCAmount',
       icon: 'Target',
     },
@@ -130,6 +135,7 @@ export default function NWCAccountPage(props) {
                 lead={<Disc icon={item.icon} />}
                 title={item.label}
                 value={item.value}
+                valueDust={item.valueDust}
                 trailing="value"
                 showChevron={true}
                 onPress={() =>

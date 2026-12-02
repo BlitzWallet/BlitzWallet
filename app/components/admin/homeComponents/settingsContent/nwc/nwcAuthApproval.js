@@ -34,7 +34,8 @@ import {
   normalizeDisplayCurrency,
   SATS_DISPLAY_CURRENCY,
 } from '../../../../../functions/displayCurrency';
-import displayCorrectDenomination from '../../../../../functions/displayCorrectDenomination';
+import { displayDenominationWithDust } from '../../../../../functions/displayCorrectDenomination';
+import { DustText } from '../../../../../functions/CustomElements/redesign/DustChevron';
 import { saveNWCAccount } from '../../../../../functions/nwc';
 import {
   parseNWCAuthRequest,
@@ -181,7 +182,7 @@ export default function NWCAuthApproval({
   const appName = request?.name || t('settings.nwc.authRequest.unnamedApp');
 
   const formatAmount = amount =>
-    displayCorrectDenomination({ amount, masterInfoObject, fiatStats });
+    displayDenominationWithDust({ amount, masterInfoObject, fiatStats });
 
   const handleApprove = async () => {
     if (isSavingRef.current) return;
@@ -230,16 +231,16 @@ export default function NWCAuthApproval({
   const toggleOptional = key =>
     setEnabledOptional(prev => ({ ...prev, [key]: !prev[key] }));
 
-  const successText =
-    canSend && limit
-      ? t('settings.nwc.authRequest.connectedWithLimit', {
-          name: appName,
-          amount: formatAmount(limit.amount),
-          period: t(
-            `settings.nwc.authRequest.period.${limit.option.toLowerCase()}`,
-          ),
-        })
-      : t('settings.nwc.authRequest.createdSubtitle');
+  const limitAmount = canSend && limit ? formatAmount(limit.amount) : null;
+  const successText = limitAmount
+    ? t('settings.nwc.authRequest.connectedWithLimit', {
+        name: appName,
+        amount: limitAmount.text,
+        period: t(
+          `settings.nwc.authRequest.period.${limit.option.toLowerCase()}`,
+        ),
+      })
+    : t('settings.nwc.authRequest.createdSubtitle');
 
   return (
     <View style={styles.container}>
@@ -290,12 +291,13 @@ export default function NWCAuthApproval({
                   title={t('settings.nwc.authRequest.limitTitle')}
                   titleStyle={styles.rowLabel}
                   value={
-                    limit
-                      ? `${formatAmount(limit.amount)} ${t(
+                    limitAmount
+                      ? `${limitAmount.text} ${t(
                           `settings.nwc.authRequest.period.${limit.option.toLowerCase()}`,
                         )}`
                       : t('timeLabels.noLimit')
                   }
+                  valueDust={!!limitAmount?.isDust}
                   trailing="value"
                   showChevron={true}
                   onPress={() => goTo('limit')}
@@ -357,9 +359,11 @@ export default function NWCAuthApproval({
                   : 'settings.nwc.authRequest.connectedTitle',
               )}
             />
-            <ThemeText
+            <DustText
               styles={[styles.resultBody, { color: tokens.muted }]}
-              content={page === 'error' ? t(errorMessage || '') : successText}
+              text={page === 'error' ? t(errorMessage || '') : successText}
+              amount={page === 'success' ? limitAmount?.text : undefined}
+              isDust={page === 'success' && !!limitAmount?.isDust}
             />
           </View>
           {page === 'success' && request?.returnTo ? (

@@ -2,6 +2,7 @@ import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { ThemeText } from '../../../../functions/CustomElements';
 import IconButton from '../../../../functions/CustomElements/redesign/IconButton';
+import { withDustPrefix } from '../../../../functions/CustomElements/redesign/DustChevron';
 import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
 import { useGlobalContextProvider } from '../../../../../context-store/context';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
@@ -11,7 +12,7 @@ import { FONT, TYPE } from '../../../../constants';
 // Shared pieces of the swap sheet steps (Swap.dc.html).
 
 // Back disc · 15/400 label, under the grab handle.
-export function SwapBackRow({ onBack, title }) {
+export function SwapBackRow({ onBack, title, dust = false }) {
   return (
     <View style={styles.backRow}>
       <IconButton
@@ -24,7 +25,7 @@ export function SwapBackRow({ onBack, title }) {
         <ThemeText
           CustomNumberOfLines={1}
           styles={styles.backTitle}
-          content={title}
+          content={withDustPrefix(title, null, dust)}
         />
       )}
     </View>

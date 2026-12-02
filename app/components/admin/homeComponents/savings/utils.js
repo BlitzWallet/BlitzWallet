@@ -13,6 +13,13 @@ export const fromMicros = value => {
   return (numeric / 1_000_000).toFixed(2);
 };
 
+// Exact dollars as a number for display. `fromMicros` rounds to a 2-decimal
+// string, which hides sub-cent dust from isDollarDust / formatDollarBalance.
+export const microsToDollars = value => {
+  const numeric = Number(value || 0);
+  return Number.isFinite(numeric) ? numeric / 1_000_000 : 0;
+};
+
 export const formatTxDate = timestamp => {
   return formatDate(Number(timestamp || Date.now()), 'date');
 };

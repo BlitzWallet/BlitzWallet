@@ -1,8 +1,8 @@
 import { StyleSheet } from 'react-native';
-import { ThemeText } from '../../../../functions/CustomElements';
 import CircularProgress from './circularProgress';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
-import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
+import { displayDenominationWithDust } from '../../../../functions/displayCorrectDenomination';
+import { DustText } from '../../../../functions/CustomElements/redesign/DustChevron';
 import { useGlobalContextProvider } from '../../../../../context-store/context';
 import { useTranslation } from 'react-i18next';
 import GetThemeColors from '../../../../hooks/themeColors';
@@ -22,13 +22,11 @@ export default function PoolCard({ pool, onPress }) {
 
   const isActive = !pool.closedAt;
 
-  const formatAmount = amount => {
-    return displayCorrectDenomination({
-      amount,
-      masterInfoObject,
-      fiatStats,
-    });
-  };
+  const amount = displayDenominationWithDust({
+    amount: pool.currentAmount,
+    masterInfoObject,
+    fiatStats,
+  });
 
   const closedDate = pool.closedAt ? formatDate(pool.closedAt, 'date') : '';
 
@@ -56,9 +54,10 @@ export default function PoolCard({ pool, onPress }) {
       }
       trailing={
         isActive && (
-          <ThemeText
+          <DustText
             styles={styles.amountText}
-            content={formatAmount(pool.currentAmount)}
+            text={amount.text}
+            isDust={amount.isDust}
           />
         )
       }
