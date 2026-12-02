@@ -3265,7 +3265,7 @@
           "claimNoteMany": "Cada um mostra se foi resgatado quando termina."
         },
         "createGift": {
-          "currencyHeader": "Que tipo de Vale-Blitz você quer criar?",
+          "currencyHeader": "Escolha a moeda do Vale-Blitz",
           "bitcoinGift": "Vale-Blitz em Bitcoin",
           "dollarGift": "Vale-Blitz em dólares",
           "noAmountError": "Digite um valor para criar seu Vale-Blitz.",
