@@ -454,12 +454,14 @@ function LimitStep({ appName, limit, onBack, onDone }) {
   });
   const [renewalOption, setRenewalOption] = useState(limit?.option || null);
 
-  const localSatAmount =
-    prefill &&
+  // The untouched prefill is shown and saved from the exact saved sats.
+  const showsSaved =
+    !!prefill &&
     amountValue !== '' &&
-    (!editedRef.current || prefill.displayValue === amountValue)
-      ? prefill.sats
-      : exactSats ?? convertDisplayToSats(amountValue);
+    (!editedRef.current || prefill.displayValue === amountValue);
+  const localSatAmount = showsSaved
+    ? prefill.sats
+    : exactSats ?? convertDisplayToSats(amountValue);
   const hasBudget = localSatAmount > 0;
   const activeRenewalOption = renewalOption || limit?.option || 'Weekly';
   const amountHeroMasterInfoObject = useMemo(
@@ -528,11 +530,12 @@ function LimitStep({ appName, limit, onBack, onDone }) {
       />
       <View style={styles.amountSection}>
         <AmountHero
-          amount={localSatAmount}
+          amount={showsSaved ? localSatAmount : amountValue}
+          typedIn={showsSaved ? undefined : primaryDisplay}
           fiatStats={conversionFiatStats}
           masterInfoObject={amountHeroMasterInfoObject}
           amountSize={AMOUNT_HERO_SIZE.sheet}
-          mutedValue={!hasBudget}
+          mutedValue={!(showsSaved ? localSatAmount : amountValue)}
         />
         {hasBudget ? (
           <TouchableOpacity

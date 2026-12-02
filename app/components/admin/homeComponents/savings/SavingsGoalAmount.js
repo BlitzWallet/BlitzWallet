@@ -68,7 +68,6 @@ export default function SavingsGoalAmount(props) {
       masterInfoObject,
     });
   const normalizedDisplayCurrency = normalizeDisplayCurrency(displayCurrency);
-  const isUSD = normalizedDisplayCurrency === 'USD';
   const isSats = normalizedDisplayCurrency === SATS_DISPLAY_CURRENCY;
   const {
     primaryDisplay,
@@ -88,15 +87,11 @@ export default function SavingsGoalAmount(props) {
     primaryDisplay,
     conversionFiatStats,
   });
-  const primaryMasterInfoObject = useMemo(
-    () => ({
-      ...(masterInfoObject || {}),
-      userBalanceDenomination: primaryDisplay.denomination,
-      fiatCurrency:
-        primaryDisplay.forceCurrency || masterInfoObject?.fiatCurrency || 'USD',
-    }),
-    [masterInfoObject, primaryDisplay],
-  );
+  // From the display, not the picked currency: with no USD rate the keypad
+  // falls back to sats and the typed number is not dollars.
+  const isUSD =
+    primaryDisplay.denomination === 'fiat' &&
+    primaryDisplay.forceCurrency === 'USD';
   const openPicker = useCallback(
     () =>
       navigate.navigate('CustomHalfModal', {
@@ -117,7 +112,6 @@ export default function SavingsGoalAmount(props) {
   const fiatAmount = isUSD
     ? Number(amountValue || 0).toFixed(2)
     : (satsToDollars(localSatAmount, swapUSDPriceDollars) / 100).toFixed(2);
-  const showLiteralUsd = isUSD || showCurrentTarget;
 
   return (
     <GlobalThemeView useStandardWidth={true}>
@@ -148,23 +142,15 @@ export default function SavingsGoalAmount(props) {
           />
           <AmountHero
             amount={
-              showLiteralUsd
-                ? showCurrentTarget
-                  ? (selectedGoal.targetAmountMicros / 1e6).toFixed(2)
-                  : Number(amountValue || 0).toFixed(2)
-                : localSatAmount
+              showCurrentTarget
+                ? (selectedGoal.targetAmountMicros / 1e6).toFixed(2)
+                : amountValue
             }
-            fiatStats={showLiteralUsd ? usdFiatStats : conversionFiatStats}
-            masterInfoObject={
-              showLiteralUsd
-                ? {
-                    ...masterInfoObject,
-                    userBalanceDenomination: 'fiat',
-                  }
-                : primaryMasterInfoObject
+            typedIn={
+              showCurrentTarget
+                ? { denomination: 'fiat', forceCurrency: 'USD' }
+                : primaryDisplay
             }
-            forceCurrency={showLiteralUsd ? 'USD' : undefined}
-            convertAmount={!showLiteralUsd}
             mutedValue={showCurrentTarget}
             amountSize={AMOUNT_HERO_SIZE.primary}
           />

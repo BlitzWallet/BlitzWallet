@@ -2,7 +2,7 @@ import { GlobalThemeView } from '../../../../../../functions/CustomElements';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import CustomButton from '../../../../../../functions/CustomElements/button';
 import {
   AMOUNT_HERO_SIZE,
@@ -91,15 +91,6 @@ export default function ChildSpendingLimit(props) {
     conversionFiatStats,
   });
   const limitSats = exactSats ?? convertDisplayToSats(limit);
-  const primaryMasterInfoObject = useMemo(
-    () => ({
-      ...(masterInfoObject || {}),
-      userBalanceDenomination: primaryDisplay.denomination,
-      fiatCurrency:
-        primaryDisplay.forceCurrency || masterInfoObject?.fiatCurrency || 'USD',
-    }),
-    [masterInfoObject, primaryDisplay],
-  );
   const openPicker = useCallback(
     () =>
       navigate.navigate('CustomHalfModal', {
@@ -303,9 +294,8 @@ export default function ChildSpendingLimit(props) {
         />
         <View style={styles.amount}>
           <AmountHero
-            amount={limitSats}
-            fiatStats={conversionFiatStats}
-            masterInfoObject={primaryMasterInfoObject}
+            amount={limit}
+            typedIn={primaryDisplay}
             mutedValue={!limit}
             amountSize={AMOUNT_HERO_SIZE.primary}
           />

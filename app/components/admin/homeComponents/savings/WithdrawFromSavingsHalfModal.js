@@ -1114,19 +1114,9 @@ export default function WithdrawFromSavingsHalfModal({
         />
         <View style={styles.amountBlock}>
           <AmountHero
-            amount={
-              primaryDisplay.denomination === 'fiat'
-                ? Number(amountValue || 0).toFixed(2)
-                : amountValue || 0
-            }
-            fiatStats={primaryDisplay.forceFiatStats}
-            masterInfoObject={{
-              ...masterInfoObject,
-              userBalanceDenomination: primaryDisplay.denomination,
-            }}
-            forceCurrency={primaryDisplay.forceCurrency}
-            convertAmount={false}
-            mutedValue={!Number(amountValue)}
+            amount={amountValue}
+            typedIn={primaryDisplay}
+            mutedValue={!amountValue}
             amountSize={AMOUNT_HERO_SIZE.sheet}
           />
           <DustText

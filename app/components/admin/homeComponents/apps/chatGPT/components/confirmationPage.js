@@ -7,7 +7,7 @@ import CustomNumberKeyboard from '../../../../../../functions/CustomElements/cus
 import GetThemeColors from '../../../../../../hooks/themeColors';
 import SwipeButtonNew from '../../../../../../functions/CustomElements/sliderButton';
 import CustomButton from '../../../../../../functions/CustomElements/button';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { getLNAddressForLiquidPayment } from '../../../sendBitcoin/functions/payments';
 import { sparkPaymenWrapper } from '../../../../../../functions/spark/payments';
 import { useGlobalContextProvider } from '../../../../../../../context-store/context';
@@ -121,15 +121,6 @@ export default function ConfirmChatGPTPage({
     primaryDisplay,
     conversionFiatStats,
   });
-  const primaryMasterInfoObject = useMemo(
-    () => ({
-      ...(masterInfoObject || {}),
-      userBalanceDenomination: primaryDisplay.denomination,
-      fiatCurrency:
-        primaryDisplay.forceCurrency || masterInfoObject?.fiatCurrency || 'USD',
-    }),
-    [masterInfoObject, primaryDisplay],
-  );
   // This screen is itself inside CustomHalfModal, so push the picker.
   const openPicker = useCallback(
     () =>
@@ -423,11 +414,10 @@ export default function ConfirmChatGPTPage({
         />
         <View style={styles.customAmount}>
           <AmountHero
-            amount={customSats}
-            masterInfoObject={primaryMasterInfoObject}
-            fiatStats={conversionFiatStats}
+            amount={amountValue}
+            typedIn={primaryDisplay}
             amountSize={AMOUNT_HERO_SIZE.sheet}
-            mutedValue={!customSats}
+            mutedValue={!amountValue}
           />
           {!!customError && (
             <ThemeText

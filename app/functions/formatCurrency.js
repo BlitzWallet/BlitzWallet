@@ -1,11 +1,24 @@
+// For currencies written with a decimal comma. Dot-decimal input ("1000.5",
+// "1 000.5", "1,000.5") has its separators swapped; input a comma-decimal app
+// language already formatted ("1.000,5") is kept. Fiat has at most 2 decimals,
+// so a last separator followed by exactly 3 digits is grouping thousands.
+const toCommaDecimal = amount => {
+  const [, separator, digits] = amount.match(/([.,])(\d*)\D*$/) || [];
+  if (!separator || (separator === '.') === (digits.length === 3)) {
+    return amount;
+  }
+  return amount.replace(/[.,]/g, char => (char === '.' ? ',' : '.'));
+};
+
 export const formatCurrency = ({amount, code}) => {
   const commaFormatted = String(amount).replace(
     /(\d)(?=(\d{3})+(?!\d))/g,
     '$1 ',
   );
-  const periodFormatted = String(amount)
-    .replace('.', ',')
-    .replace(/(\d)(?=(\d{3})+(?!\d))/g, '$1 ');
+  const periodFormatted = toCommaDecimal(String(amount)).replace(
+    /(\d)(?=(\d{3})+(?!\d))/g,
+    '$1 ',
+  );
 
   const switchOptions = {
     // united arab emirates dirham (ex: AED 1,234.56)

@@ -763,20 +763,10 @@ export default function AccountTransferHalfModal({
         />
         <View style={styles.amountBlock}>
           <AmountHero
-            amount={
-              primaryDisplay.denomination === 'fiat'
-                ? Number(amountValue || 0).toFixed(2)
-                : amountValue || 0
-            }
-            fiatStats={primaryDisplay.forceFiatStats}
-            masterInfoObject={{
-              ...masterInfoObject,
-              userBalanceDenomination: primaryDisplay.denomination,
-            }}
-            forceCurrency={primaryDisplay.forceCurrency}
-            convertAmount={false}
+            amount={amountValue}
+            typedIn={primaryDisplay}
             amountSize={AMOUNT_HERO_SIZE.sheet}
-            mutedValue={!Number(amountValue)}
+            mutedValue={!amountValue}
           />
         </View>
 

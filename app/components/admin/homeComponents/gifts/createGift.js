@@ -177,20 +177,11 @@ export default function CreateGift(props) {
         />
 
         <View style={styles.amountContainer}>
-          {/* AmountHero formats sats, so pass the converted amount (as in
-              createNWCAmount), not the typed fiat string. */}
           <AmountHero
-            amount={localSatAmount}
-            fiatStats={conversionFiatStats}
+            amount={amountValue}
+            typedIn={primaryDisplay}
             amountSize={AMOUNT_HERO_SIZE.primary}
-            masterInfoObject={{
-              ...masterInfoObject,
-              userBalanceDenomination: primaryDisplay.denomination,
-              fiatCurrency:
-                primaryDisplay.forceCurrency ||
-                masterInfoObject?.fiatCurrency ||
-                'USD',
-            }}
+            mutedValue={!amountValue}
           />
           <TouchableOpacity
             onPress={openGiftCurrencyPicker}

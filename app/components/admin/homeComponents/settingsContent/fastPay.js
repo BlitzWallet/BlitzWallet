@@ -4,7 +4,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import CustomScrollView from '../../../../functions/CustomElements/scrollView';
@@ -23,6 +23,7 @@ import { useGlobalContextProvider } from '../../../../../context-store/context';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import { useGlobalThemeContext } from '../../../../../context-store/theme';
 import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
+import formatTypedAmount from '../../../../functions/formatTypedAmount';
 import TopBar, {
   TOPBAR_SIDE,
 } from '../../../../functions/CustomElements/redesign/TopBar';
@@ -92,15 +93,6 @@ export default function FastPay() {
     conversionFiatStats,
   });
   const thresholdSats = exactSats ?? convertDisplayToSats(thresholdInput);
-  const primaryMasterInfoObject = useMemo(
-    () => ({
-      ...(masterInfoObject || {}),
-      userBalanceDenomination: primaryDisplay.denomination,
-      fiatCurrency:
-        primaryDisplay.forceCurrency || masterInfoObject?.fiatCurrency || 'USD',
-    }),
-    [masterInfoObject, primaryDisplay],
-  );
   const openPicker = useCallback(
     () =>
       navigate.navigate('CustomHalfModal', {
@@ -175,11 +167,11 @@ export default function FastPay() {
     fiatStats,
   });
 
-  const newThresholdDisplay = displayCorrectDenomination({
-    amount: thresholdSats,
-    masterInfoObject: primaryMasterInfoObject,
-    fiatStats: conversionFiatStats,
-  });
+  const newThresholdDisplay = formatTypedAmount(
+    thresholdInput,
+    primaryDisplay,
+    masterInfoObject,
+  );
 
   return (
     <GlobalThemeView useStandardWidth={true}>

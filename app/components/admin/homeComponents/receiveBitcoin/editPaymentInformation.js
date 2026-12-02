@@ -21,7 +21,6 @@ import TopBar, {
 } from '../../../../functions/CustomElements/redesign/TopBar';
 import AmountHero from '../../../../functions/CustomElements/redesign/AmountHero';
 import BudgetCurrencyButton from '../../../../functions/CustomElements/redesign/CurrencyButton';
-import formatBalanceAmount from '../../../../functions/formatNumber';
 import { useActiveCustodyAccount } from '../../../../../context-store/activeAccount';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import useDisplayUsdRate from '../../../../hooks/useDisplayUsdRate';
@@ -302,15 +301,9 @@ export default function EditReceivePaymentInformation(props) {
           ]}
         >
           <AmountHero
-            amount={formatBalanceAmount(shownAmount, false, masterInfoObject)}
-            convertAmount={false}
-            fiatStats={primaryDisplay.forceFiatStats}
-            forceCurrency={primaryDisplay.forceCurrency}
-            masterInfoObject={{
-              ...masterInfoObject,
-              userBalanceDenomination: primaryDisplay.denomination,
-            }}
-            mutedValue={!amountValue}
+            amount={shownAmount}
+            typedIn={primaryDisplay}
+            mutedValue={!shownAmount}
             amountSize={AMOUNT_HERO_SIZE.primary}
           />
         </CustomScrollView>

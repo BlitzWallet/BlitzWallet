@@ -10,6 +10,7 @@ import displayCorrectDenomination from '../../displayCorrectDenomination';
 import ThemeText from '../textTheme';
 import { withDustPrefix } from './DustChevron';
 import isFiatDustAmount from '../../isFiatDustAmount';
+import formatTypedAmount from '../../formatTypedAmount';
 
 // Centred denomination-aware amount. Amounts shrink to fit (OQ-17).
 // `splitCents` draws the ".00" at half size in muted (Dollar goals heroes);
@@ -29,6 +30,9 @@ export default function AmountHero({
   convertAmount,
   splitCents = false,
   formatAmount = true,
+  // For amount inputs: `amount` is the keypad's string and this is the display
+  // it is typed in (useCurrencyDisplay's primaryDisplay). See formatTypedAmount.
+  typedIn,
   isHidden = false,
   // Sub-cent fiat reads "<0.01". Detected from `amount` unless the caller
   // pre-formats it (formatAmount={false}) and passes this itself.
@@ -45,7 +49,9 @@ export default function AmountHero({
   const { masterInfoObject: contextMasterInfoObject } =
     useGlobalContextProvider();
   const heroMasterInfo = masterInfoOverride || contextMasterInfoObject;
-  const displayValue = formatAmount
+  const displayValue = typedIn
+    ? formatTypedAmount(amount, typedIn, heroMasterInfo)
+    : formatAmount
     ? displayCorrectDenomination({
         amount,
         masterInfoObject: heroMasterInfo,
@@ -57,7 +63,8 @@ export default function AmountHero({
     : amount;
   const isDust =
     isDustProp ??
-    (formatAmount &&
+    (!typedIn &&
+      formatAmount &&
       isFiatDustAmount({
         amount,
         denomination: heroMasterInfo.userBalanceDenomination,

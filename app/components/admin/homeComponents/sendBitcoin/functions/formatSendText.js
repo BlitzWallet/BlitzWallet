@@ -1,5 +1,6 @@
 import displayCorrectDenomination from '../../../../../functions/displayCorrectDenomination';
 import formatBalanceAmount from '../../../../../functions/formatNumber';
+import formatTypedAmount from '../../../../../functions/formatTypedAmount';
 
 // Display strings for the send pages' redesign heroes and rows. Same
 // denomination and rounding the old FormattedBalanceInput / FormattedSatText
@@ -15,7 +16,6 @@ export function formatAmountText(amount, details) {
   const {
     masterInfoObject,
     primaryDisplay,
-    conversionFiatStats,
     isUsingLRC20,
     tokenDecimals,
     displayTokenTicker,
@@ -28,13 +28,7 @@ export function formatAmountText(amount, details) {
       tokenDecimals,
     )} ${(displayTokenTicker || '').toUpperCase()}`.trim();
   }
-  return displayCorrectDenomination({
-    amount: formatBalanceAmount(amount || 0, false, masterInfoObject),
-    masterInfoObject: inDisplay(primaryDisplay, masterInfoObject),
-    forceCurrency: primaryDisplay.forceCurrency,
-    fiatStats: conversionFiatStats,
-    convertAmount: false,
-  });
+  return formatTypedAmount(amount, primaryDisplay, masterInfoObject);
 }
 
 // The other denomination under the hero; a token shows its name instead.
