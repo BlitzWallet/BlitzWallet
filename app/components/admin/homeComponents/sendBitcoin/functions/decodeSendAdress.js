@@ -24,6 +24,7 @@ import { isBlitzLNURLAddress } from '../../../../../functions/lnurl';
 import normalizeLNURLAddress from '../../../../../functions/lnurl/normalizeLNURLAddress';
 import { isNWCAuthRequestURL } from '../../../../../functions/nwc/walletAuth';
 import { handleBrantaVerification } from '../../../../../functions/branta/index';
+import { brantaMatchCoversPayable } from '../../../../../functions/branta/matchCoversPayable';
 import { Image as ExpoImage } from 'expo-image';
 import getPhonePaymentAddress, {
   getPhonePaymentCandidates,
@@ -423,6 +424,14 @@ export default async function decodeSendAddress(props) {
 
     const isHttpsUrl = val =>
       typeof val === 'string' && val.startsWith('https://');
+
+    // BOLT11 and on-chain parses both keep the payee in `data.address`.
+    if (
+      brantaVerification?.status === 'match' &&
+      !brantaMatchCoversPayable(brantaVerification, input.data?.address)
+    ) {
+      brantaVerification = { ...brantaVerification, status: 'tampered' };
+    }
 
     if (
       brantaVerification?.status === 'match' &&

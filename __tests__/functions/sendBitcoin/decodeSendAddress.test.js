@@ -273,7 +273,10 @@ describe('Branta verification status', () => {
     setPaymentInfo.mock.calls[0][0].brantaVerificationStatus ?? null;
 
   beforeEach(() => {
-    mockParseInput.mockResolvedValue({ type: 'bolt11', data: {} });
+    mockParseInput.mockResolvedValue({
+      type: 'bolt11',
+      data: { address: 'lnbc2500n1pjexample' },
+    });
   });
 
   it('flags a tampered bolt11', async () => {
@@ -314,6 +317,7 @@ describe('Branta verification status', () => {
       status: 'match',
       verifyUrl,
       payments: [{ platform: 'Acme' }],
+      matchedDestinations: [{ value: 'LNBC2500N1PJEXAMPLE' }],
     });
 
     const { setPaymentInfo } = await run('lnbc2500n1pjexample');
@@ -338,6 +342,7 @@ describe('Branta verification status', () => {
           },
         },
       ],
+      matchedDestinations: [{ value: 'lnbc2500n1pjexample' }],
     });
 
     const { setPaymentInfo } = await run('lnbc2500n1pjexample');
@@ -347,6 +352,27 @@ describe('Branta verification status', () => {
     expect(info.brantaMerchantLogo).toBe(
       'https://guardrail.branta.pro/acme.png',
     );
+  });
+
+  it('flags a match that did not bind the payee as tampered', async () => {
+    // Same check guards on-chain BIP-21 `address=` overrides; bolt11 keeps the
+    // test on the already-stubbed path.
+    mockParseInput.mockResolvedValueOnce({
+      type: 'bolt11',
+      data: { address: 'lnbc1attacker' },
+    });
+    handleBrantaVerification.mockResolvedValueOnce({
+      status: 'match',
+      verifyUrl,
+      payments: [{ platform: 'Acme' }],
+      matchedDestinations: [{ value: 'lnbc2500n1pjexample' }],
+    });
+
+    const { setPaymentInfo } = await run('lnbc2500n1pjexample');
+    const info = setPaymentInfo.mock.calls[0][0];
+
+    expect(info.brantaVerificationStatus).toBe('tampered');
+    expect(info.isUsingBranta).toBeUndefined();
   });
 
   it('does not hold the send for a slow lookup: flags it incomplete', async () => {
