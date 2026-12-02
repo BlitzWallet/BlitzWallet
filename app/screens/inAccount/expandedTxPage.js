@@ -1026,9 +1026,10 @@ const styles = StyleSheet.create({
   rowValueMono: {
     flex: 1,
     minWidth: 0,
-    maxWidth: '100%',
+    maxWidth: '35%',
     fontFamily: FONT.mono,
     ...TYPE.hint,
+    marginLeft: 'auto',
   },
   rowButton: {
     width: 44,
