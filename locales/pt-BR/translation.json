@@ -1379,7 +1379,7 @@
         "fast": "Rápida",
         "medium": "Média",
         "slow": "Lenta",
-        "arrives": "Recebimento"
+        "arrives": "Velocidade"
       },
       "selectLRC20Token": {
         "title": "Selecionar token",
@@ -2607,17 +2607,17 @@
       "shareError": "Não foi possível compartilhar seus registros. Tente novamente."
     },
     "unilateralExit": {
-      "title": "Recuperar fundos",
+      "title": "Transferir fundos",
       "needFeesPlain": "É necessário um pouco de bitcoins de outra carteira para pagar as taxas de rede",
       "needTimePlain": "O processo leva alguns dias. A Blitz vai te lembrar de abrir o app",
       "unlockFirst": "Abra sua carteira primeiro e tente novamente.",
-      "startButton": "Iniciar recuperação",
+      "startButton": "Iniciar transferência",
       "takesDays": "De alguns dias a um mês",
-      "someLeftBehind": "Parte dos seus fundos ainda não pôde ser recuperada. A Blitz vai mostrá-los aqui.",
+      "someLeftBehind": "Parte dos seus fundos ainda não pode ser recuperada. A Blitz vai mostrá-los aqui.",
       "recoverableFundsTitle": "Fundos recuperáveis",
       "recoverableFundsSub": "Fundos que saíram do seu saldo Spark. Toque para recuperá-los.",
       "recoveryInProgress": "Recuperação em andamento",
-      "recoverReviewTitle": "Recuperar fundos",
+      "recoverReviewTitle": "Transferir fundos",
       "recoverButton": "Recuperar",
       "nothingToRecover": "Não há fundos para recuperar no momento.",
       "recoverySent": "Recuperação enviada. Ela termina sozinha.",
@@ -2678,7 +2678,7 @@
       "mediumNote": "{{rate}} sat/vB. Recomendado. Um bom equilíbrio entre custo e velocidade para cada etapa.",
       "fastNote": "{{rate}} sat/vB. Maior custo. Cada etapa é confirmada mais cedo.",
       "loadingFees": "Obtendo as taxas atuais…",
-      "reviewTitle": "Revisar saída",
+      "reviewTitle": "Revisar",
       "rateValue": "{{rate}} sat/vB",
       "reviewNote": "Nada foi enviado ainda. O valor é uma estimativa com a taxa que você escolheu.",
       "nothingToExit": "Nada pode ser retirado agora. Suas folhas são pequenas demais para cobrir as taxas on-chain.",
@@ -2988,7 +2988,7 @@
         "claimError": "Erro ao reivindicar o pagamento.",
         "valueWhenSent": "Valor no envio",
         "valueWhenReceived": "Valor no recebimento",
-        "rateAtTime": "Cotação no recebimento",
+        "rateAtTime": "Cotação",
         "valueToday": "Valor hoje"
       },
       "explorePage": {
@@ -3021,7 +3021,7 @@
         "stablecoinsFeeMessage": "Para receber dólares digitais, aplica-se uma taxa Blitz de 0,5% e uma taxa Flashnet de 0,05%.",
         "generatingInvoice": "Gerando fatura",
         "amountPlaceholder": "Qualquer valor",
-        "usdSwapMinNotice": "Somente pagamentos acima de {{amount}} serão recebidos em dólares",
+        "usdSwapMinNotice": "Somente pagamentos acima de {{amount}} são recebidos em dólares",
         "shareInvoice": "Link de pagamento",
         "walletNotConnected": "Carteira não conectada. Tente novamente.",
         "paylinkSaveError": "Falha ao salvar o link de pagamento",
@@ -3032,7 +3032,7 @@
         "receiveAs_lightning_USD": "Converter para dólares",
         "amount_USD_MIN": "Mín. {{swapAmountSat}}",
         "invoiceDescription_lightningInvoice": "Fatura",
-        "invoiceDescription_lightningAddress": "Endereço Blitz",
+        "invoiceDescription_lightningAddress": "Endereço Lightning",
         "invoiceDescription_bitcoinAddress": "Endereço Bitcoin",
         "invoiceDescription_liquidAddress": "Endereço Liquid",
         "invoiceDescription_sparkAddress": "Endereço Spark",
@@ -3095,7 +3095,7 @@
         "logs": "Registros",
         "pools": "Vaquinhas",
         "show seed phrase": "Fazer backup da carteira",
-        "wallet recovery": "Recuperação da carteira"
+        "wallet recovery": "Saída unilateral"
       },
       "walletLeaves": {
         "sats": "sats",
@@ -3174,8 +3174,8 @@
       "viewAllTxPage": {
         "title": "Transações",
         "filterAll": "Todas",
-        "filterLightning": "Blitz",
-        "filterBitcoin": "Bitcoin",
+        "filterLightning": "Lightning",
+        "filterBitcoin": "On-chain",
         "filterSpark": "Spark",
         "filterContacts": "Contatos",
         "filterGifts": "Vales-Blitz",
@@ -3265,7 +3265,7 @@
           "claimNoteMany": "Cada um mostra se foi resgatado quando termina."
         },
         "createGift": {
-          "currencyHeader": "Que tipo de Vale-Blitz você quer criar?",
+          "currencyHeader": "Escolha a moeda do Vale-Blitz",
           "bitcoinGift": "Vale-Blitz em Bitcoin",
           "dollarGift": "Vale-Blitz em dólares",
           "noAmountError": "Digite um valor para criar seu Vale-Blitz.",
