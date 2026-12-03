@@ -3095,7 +3095,7 @@
         "logs": "Registros",
         "pools": "Vaquinhas",
         "show seed phrase": "Fazer backup da carteira",
-        "wallet recovery": "Saída unilateral"
+        "wallet recovery": "Saque de emergência"
       },
       "walletLeaves": {
         "sats": "sats",
