@@ -119,12 +119,14 @@ export default function CreateNWCAmount(props) {
   });
 
   const savedBudgetAmount = savedData?.budgetRenewalSettings?.amount;
-  const localSatAmount =
+  // The untouched prefill is shown and saved from the exact saved sats.
+  const showsSaved =
     prefillRef.current !== null &&
     amountValue !== '' &&
-    (!editedRef.current || amountValue === prefillRef.current)
-      ? savedBudgetAmount
-      : exactSats ?? convertDisplayToSats(amountValue);
+    (!editedRef.current || amountValue === prefillRef.current);
+  const localSatAmount = showsSaved
+    ? savedBudgetAmount
+    : exactSats ?? convertDisplayToSats(amountValue);
   const hasBudget = localSatAmount > 0;
   const activeRenewalOption = renewalOption || 'Weekly';
   const canSubmit =
@@ -289,11 +291,12 @@ export default function CreateNWCAmount(props) {
 
         <View style={styles.amountSection}>
           <AmountHero
-            amount={localSatAmount}
+            amount={showsSaved ? localSatAmount : amountValue}
+            typedIn={showsSaved ? undefined : primaryDisplay}
             fiatStats={conversionFiatStats}
             masterInfoObject={amountHeroMasterInfoObject}
             amountSize={AMOUNT_HERO_SIZE.sheet}
-            mutedValue={!hasBudget}
+            mutedValue={!(showsSaved ? localSatAmount : amountValue)}
           />
           {hasBudget ? (
             <TouchableOpacity

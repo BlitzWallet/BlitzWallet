@@ -12,7 +12,7 @@ import QrCard from '../../../../../../functions/CustomElements/redesign/QrCard';
 import Note from '../../../../../../functions/CustomElements/redesign/Note';
 import { SkeletonAmount } from '../../../../../../functions/CustomElements/redesign/Skeleton';
 import ThemeText from '../../../../../../functions/CustomElements/textTheme';
-import displayCorrectDenomination from '../../../../../../functions/displayCorrectDenomination';
+import { displayDenominationWithDust } from '../../../../../../functions/displayCorrectDenomination';
 import copyToClipboard from '../../../../../../functions/copyToClipboard';
 import { shareMessage } from '../../../../../../functions/handleShare';
 import { getRecommendedOnchainFees } from '../../../../../../functions/spark';
@@ -75,6 +75,15 @@ export default function ExitFeeSheet() {
   const shareText = t('settings.unilateralExit.share');
   const addressText = t('settings.unilateralExit.copyAddress');
 
+  const needMore =
+    record?.status === 'active' && record.needMoreSats > 0
+      ? displayDenominationWithDust({
+          amount: record.needMoreSats,
+          masterInfoObject,
+          fiatStats,
+        })
+      : null;
+
   if (!feeAddress) return null;
 
   return (
@@ -105,17 +114,14 @@ export default function ExitFeeSheet() {
         content={t('settings.unilateralExit.feeSheetNote')}
         styles={styles.center}
       />
-      {record?.status === 'active' && record.needMoreSats > 0 && (
+      {needMore && (
         <View style={styles.block}>
           <Note
             tone="warn"
             text={t('settings.unilateralExit.bumpNeedsMore', {
-              amount: displayCorrectDenomination({
-                amount: record.needMoreSats,
-                masterInfoObject,
-                fiatStats,
-              }),
+              amount: needMore.text,
             })}
+            dustAmount={needMore.isDust ? needMore.text : undefined}
           />
         </View>
       )}

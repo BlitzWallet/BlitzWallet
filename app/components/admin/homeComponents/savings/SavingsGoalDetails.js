@@ -7,12 +7,14 @@ import { useSavings } from '../../../../../context-store/savingsContext';
 import { GlobalThemeView } from '../../../../functions/CustomElements';
 import { CENTER, MAX_WEB_CONTENT_WIDTH, TYPE } from '../../../../constants';
 import CircularProgress from '../pools/circularProgress';
-import { fromMicros } from './utils';
+import { microsToDollars } from './utils';
 import SavingsActivityContainer from './SavingsActivityContainer';
 import SavingsActionButtons from './SavingsActionButtons';
 import { useGlobalContextProvider } from '../../../../../context-store/context';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
-import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
+import formatDollarBalance, {
+  isDollarDust,
+} from '../../../../functions/dollarBalance';
 import TopBar from '../../../../functions/CustomElements/redesign/TopBar';
 import EmptyState from '../../../../functions/CustomElements/redesign/EmptyState';
 import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
@@ -31,7 +33,7 @@ export default function SavingsGoalDetails(props) {
     savingsGoals,
     allSavingsTransactions,
     getGoalBalanceMicros,
-    refreshSavings,
+    initializeSavings,
   } = useSavings();
   const { masterInfoObject } = useGlobalContextProvider();
   const { fiatStats } = useNodeContext();
@@ -59,8 +61,9 @@ export default function SavingsGoalDetails(props) {
   useFocusEffect(
     useCallback(() => {
       if (!isReady) return;
-      refreshSavings();
-    }, [refreshSavings, isReady]),
+      // Re-reads the SDK balance too: focus returns here after a deposit.
+      initializeSavings({ force: true });
+    }, [initializeSavings, isReady]),
   );
 
   if (!selectedGoal) {
@@ -110,25 +113,16 @@ export default function SavingsGoalDetails(props) {
               strokeWidth={10}
               showPercentage={false}
               trackColor={tokens.divider}
-              fundedAmount={displayCorrectDenomination({
-                amount: fromMicros(goalBalanceMicros),
-                masterInfoObject: {
-                  ...masterInfoObject,
-                  userBalanceDenomination: 'fiat',
-                },
+              fundedDust={isDollarDust(microsToDollars(goalBalanceMicros))}
+              fundedAmount={formatDollarBalance({
+                amount: microsToDollars(goalBalanceMicros),
+                masterInfoObject,
                 fiatStats,
-                forceCurrency: 'USD',
-                convertAmount: false,
               })}
-              goalAmount={displayCorrectDenomination({
-                amount: fromMicros(selectedGoal?.amountMicros),
-                masterInfoObject: {
-                  ...masterInfoObject,
-                  userBalanceDenomination: 'fiat',
-                },
+              goalAmount={formatDollarBalance({
+                amount: microsToDollars(selectedGoal?.amountMicros),
+                masterInfoObject,
                 fiatStats,
-                forceCurrency: 'USD',
-                convertAmount: false,
               })}
               useFillAnimation={true}
             />
@@ -136,7 +130,7 @@ export default function SavingsGoalDetails(props) {
 
           <SavingsActionButtons
             selectedGoalUUID={selectedGoal.id}
-            savingsBalance={goalBalanceMicros}
+            savingsBalance={microsToDollars(goalBalanceMicros)}
           />
           <ListCard style={styles.updateCard}>
             <ListRow

@@ -43,7 +43,8 @@ import {
   SkeletonAmount,
   SkeletonRow,
 } from '../../../../../../functions/CustomElements/redesign/Skeleton';
-import displayCorrectDenomination from '../../../../../../functions/displayCorrectDenomination';
+import { displayDenominationWithDust } from '../../../../../../functions/displayCorrectDenomination';
+import { DustText } from '../../../../../../functions/CustomElements/redesign/DustChevron';
 import copyToClipboard from '../../../../../../functions/copyToClipboard';
 import {
   startExitEngine,
@@ -99,7 +100,7 @@ export default function UnilateralExitTracker() {
   }, [record, isFocused]);
 
   const format = amount =>
-    displayCorrectDenomination({ amount, masterInfoObject, fiatStats });
+    displayDenominationWithDust({ amount, masterInfoObject, fiatStats });
 
   if (!record) {
     return (
@@ -166,6 +167,8 @@ export default function UnilateralExitTracker() {
   );
 
   if (isDone) {
+    const received = format(view.receiveSats);
+    const receivedText = received.text.replace(/ /g, '\u00A0');
     return (
       <GlobalThemeView useStandardWidth={true}>
         <View style={[styles.container, { width: contentWidth }]}>
@@ -177,11 +180,14 @@ export default function UnilateralExitTracker() {
               loop={false}
               style={styles.lottie}
             />
-            <ThemeText
-              content={t('settings.unilateralExit.doneTitle', {
+            <DustText
+              text={t('settings.unilateralExit.doneTitle', {
                 // keep the amount on one line
-                amount: format(view.receiveSats).replace(/ /g, '\u00A0'),
+                amount: receivedText,
               })}
+              amount={receivedText}
+              isDust={received.isDust}
+              style={styles.doneTextWrap}
               styles={[styles.doneText, { color: tokens.muted }]}
             />
             <ListCard style={styles.doneList} dividerInset={68}>
@@ -207,6 +213,12 @@ export default function UnilateralExitTracker() {
       </GlobalThemeView>
     );
   }
+
+  const feeLeftDisplay = feeLeft == null ? null : format(feeLeft);
+  const needMore =
+    record.status === 'active' && record.needMoreSats > 0
+      ? format(record.needMoreSats)
+      : null;
 
   return (
     <GlobalThemeView useStandardWidth={true}>
@@ -304,11 +316,14 @@ export default function UnilateralExitTracker() {
                   key="fee"
                   title={t('settings.unilateralExit.feeAddress')}
                   sub={
-                    feeLeft == null
+                    feeLeftDisplay == null
                       ? ' '
                       : t('settings.unilateralExit.satsLeft', {
-                          amount: format(feeLeft),
+                          amount: feeLeftDisplay.text,
                         })
+                  }
+                  subDustAmount={
+                    feeLeftDisplay?.isDust ? feeLeftDisplay.text : undefined
                   }
                   lead={<Disc icon="Fuel" size={40} iconSize={20} />}
                   trailing="chevron"
@@ -341,12 +356,13 @@ export default function UnilateralExitTracker() {
                   text={t('settings.unilateralExit.remindersOff')}
                 />
               )}
-              {record.status === 'active' && record.needMoreSats > 0 && (
+              {needMore && (
                 <Note
                   tone="warn"
                   text={t('settings.unilateralExit.bumpNeedsMore', {
-                    amount: format(record.needMoreSats),
+                    amount: needMore.text,
                   })}
+                  dustAmount={needMore.isDust ? needMore.text : undefined}
                 />
               )}
               {view.failedLeafCount > 0 && (
@@ -423,6 +439,7 @@ const styles = StyleSheet.create({
     paddingBottom: FADE,
   },
   lottie: { width: 125, height: 125 },
+  doneTextWrap: { maxWidth: 300 },
   doneText: {
     fontFamily: FONT.Title_Regular,
     ...TYPE.button,

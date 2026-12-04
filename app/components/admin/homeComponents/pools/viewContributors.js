@@ -2,15 +2,15 @@ import { useCallback } from 'react';
 import { Share, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { withShareTouchBlock } from '../../../../functions/CustomElements/shareTouchBlocker';
 import CustomScrollView from '../../../../functions/CustomElements/scrollView';
-import {
-  GlobalThemeView,
-  ThemeText,
-} from '../../../../functions/CustomElements';
+import { GlobalThemeView } from '../../../../functions/CustomElements';
 import { CENTER, MAX_WEB_CONTENT_WIDTH } from '../../../../constants';
 import { useGlobalContextProvider } from '../../../../../context-store/context';
 import ContributorAvatar from './contributorAvatar';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
-import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
+import displayCorrectDenomination, {
+  displayDenominationWithDust,
+} from '../../../../functions/displayCorrectDenomination';
+import { DustText } from '../../../../functions/CustomElements/redesign/DustChevron';
 import { useTranslation } from 'react-i18next';
 import TopBar from '../../../../functions/CustomElements/redesign/TopBar';
 import IconButton from '../../../../functions/CustomElements/redesign/IconButton';
@@ -31,6 +31,11 @@ export default function ViewContibutors(props) {
   const { width } = useWindowDimensions();
   const contentWidth = Math.min(width, MAX_WEB_CONTENT_WIDTH) - 40;
   const contributers = [pool, ...contributions];
+  const raised = displayDenominationWithDust({
+    amount: pool.currentAmount,
+    masterInfoObject,
+    fiatStats,
+  });
 
   const handleShare = useCallback(async () => {
     try {
@@ -66,14 +71,11 @@ export default function ViewContibutors(props) {
         >
           <SectionHeader
             first={true}
+            titleDustAmount={raised.isDust ? raised.text : undefined}
             title={t('wallet.pools.activityInfoHeader', {
               count: contributions.length,
               numPeople: contributions.length,
-              contributionAmount: displayCorrectDenomination({
-                amount: pool.currentAmount,
-                masterInfoObject,
-                fiatStats,
-              }),
+              contributionAmount: raised.text,
               totalAmount: displayCorrectDenomination({
                 amount: pool.goalAmount,
                 masterInfoObject,
@@ -105,9 +107,9 @@ export default function ViewContibutors(props) {
                     isOrganizer ? t('wallet.pools.organizer') : contributedDate
                   }
                   trailing={
-                    <ThemeText
+                    <DustText
                       styles={styles.amountLabel}
-                      content={displayCorrectDenomination({
+                      {...displayDenominationWithDust({
                         amount: item.amount,
                         masterInfoObject,
                         fiatStats,

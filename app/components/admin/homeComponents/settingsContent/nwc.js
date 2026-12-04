@@ -19,7 +19,7 @@ import EmptyState from '../../../../functions/CustomElements/redesign/EmptyState
 import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
 import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
 import Disc from '../../../../functions/CustomElements/redesign/Disc';
-import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
+import { displayDenominationWithDust } from '../../../../functions/displayCorrectDenomination';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import SectionHeader from '../../../../functions/CustomElements/redesign/SectionHeader';
 import DiscText from '../../../../functions/CustomElements/redesign/DiscText';
@@ -87,40 +87,50 @@ export default function NosterWalletConnect({ route }) {
               first={true}
             />
             <ListCard>
-              {savedNWCAccountsList.map(([key, value]) => (
-                <ListRow
-                  key={key}
-                  onPress={() =>
-                    navigate.navigate('NWCAccountPage', { accountID: key })
-                  }
-                  lead={
-                    <DiscText
-                      tone="primaryLight"
-                      size={40}
-                      fontSize={15}
-                      text={value.accountName?.[0]?.toUpperCase()}
-                    />
-                  }
-                  title={value.accountName}
-                  sub={
-                    value.permissions?.sendPayments
-                      ? typeof value.budgetRenewalSettings?.amount !== 'number'
-                        ? t('settings.nwc.connectionSummary.noBudget')
-                        : t('settings.nwc.connectionSummary.canSend', {
-                            amount: displayCorrectDenomination({
-                              amount: value.budgetRenewalSettings.amount,
-                              masterInfoObject,
-                              fiatStats,
-                            }),
-                            period: t(
-                              `settings.nwc.authRequest.period.${value.budgetRenewalSettings.option?.toLowerCase()}`,
-                            ),
-                          })
-                      : t('settings.nwc.connectionSummary.cantSend')
-                  }
-                  showChevron={true}
-                />
-              ))}
+              {savedNWCAccountsList.map(([key, value]) => {
+                const budgetAmount =
+                  value.permissions?.sendPayments &&
+                  typeof value.budgetRenewalSettings?.amount === 'number'
+                    ? displayDenominationWithDust({
+                        amount: value.budgetRenewalSettings.amount,
+                        masterInfoObject,
+                        fiatStats,
+                      })
+                    : null;
+                return (
+                  <ListRow
+                    key={key}
+                    onPress={() =>
+                      navigate.navigate('NWCAccountPage', { accountID: key })
+                    }
+                    lead={
+                      <DiscText
+                        tone="primaryLight"
+                        size={40}
+                        fontSize={15}
+                        text={value.accountName?.[0]?.toUpperCase()}
+                      />
+                    }
+                    title={value.accountName}
+                    sub={
+                      value.permissions?.sendPayments
+                        ? !budgetAmount
+                          ? t('settings.nwc.connectionSummary.noBudget')
+                          : t('settings.nwc.connectionSummary.canSend', {
+                              amount: budgetAmount.text,
+                              period: t(
+                                `settings.nwc.authRequest.period.${value.budgetRenewalSettings.option?.toLowerCase()}`,
+                              ),
+                            })
+                        : t('settings.nwc.connectionSummary.cantSend')
+                    }
+                    subDustAmount={
+                      budgetAmount?.isDust ? budgetAmount.text : undefined
+                    }
+                    showChevron={true}
+                  />
+                );
+              })}
             </ListCard>
           </View>
         ) : (

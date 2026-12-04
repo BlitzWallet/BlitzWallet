@@ -70,8 +70,8 @@ import { dollarsToSats } from '../../../../../functions/spark/swapAmountUtils';
 import { useFlashnet } from '../../../../../../context-store/flashnetContext';
 import BalanceCard, {
   getAssetBalanceText,
-  isDollarDust,
 } from '../../homeLightning/balanceCard';
+import { isDollarDust } from '../../../../../functions/dollarBalance';
 
 // The NWC account page is never gated: its balance and Add / Withdraw must stay
 // reachable without push. The notifications gate lives on the connections page

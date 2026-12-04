@@ -104,12 +104,15 @@ export default function AnalyticsCreateBudgetPage() {
     conversionFiatStats,
   });
 
-  const localSatAmount =
-    prefill &&
+  // An untouched prefill is the saved budget, not typed input: it is shown and
+  // saved from the exact sats, so a currency switch can't make the two differ.
+  const showsSaved =
+    !!prefill &&
     amountValue !== '' &&
-    (!editedRef.current || prefill.displayValue === amountValue)
-      ? prefill.sats
-      : exactSats ?? convertDisplayToSats(amountValue);
+    (!editedRef.current || prefill.displayValue === amountValue);
+  const localSatAmount = showsSaved
+    ? prefill.sats
+    : exactSats ?? convertDisplayToSats(amountValue);
 
   const openPicker = useCallback(
     () =>
@@ -155,10 +158,9 @@ export default function AnalyticsCreateBudgetPage() {
         />
         {/* Amount input */}
         <View style={styles.container}>
-          {/* AmountHero formats sats, so pass the converted amount, not the
-              typed value (a fiat entry was being read as sats). */}
           <AmountHero
-            amount={localSatAmount}
+            amount={showsSaved ? localSatAmount : amountValue}
+            typedIn={showsSaved ? undefined : primaryDisplay}
             fiatStats={conversionFiatStats}
             masterInfoObject={{
               ...masterInfoObject,
@@ -169,7 +171,7 @@ export default function AnalyticsCreateBudgetPage() {
                 'USD',
             }}
             amountSize={AMOUNT_HERO_SIZE.primary}
-            mutedValue={!localSatAmount}
+            mutedValue={!(showsSaved ? localSatAmount : amountValue)}
           />
           <ThemeText
             styles={[styles.resets, { color: tokens.muted }]}

@@ -18,7 +18,8 @@ import { useGlobalInsets } from '../../../../../context-store/insetsProvider';
 import FormattedSatText from '../../../../functions/CustomElements/satTextDisplay';
 import { useGlobalThemeContext } from '../../../../../context-store/theme';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
-import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
+import { displayDenominationWithDust } from '../../../../functions/displayCorrectDenomination';
+import { DustText } from '../../../../functions/CustomElements/redesign/DustChevron';
 import { useAnalyticsNumbers } from '../../../../../context-store/analyticsContext';
 import { useTranslation } from 'react-i18next';
 import TopBar from '../../../../functions/CustomElements/redesign/TopBar';
@@ -57,6 +58,11 @@ export default function AnalyticsBudgetPage() {
     budgetAmount > 0 ? Math.min(spentTotal / budgetAmount, 1) : 0;
 
   const budgetStatus = getBudgetStatus(spentPercent, t, tokens);
+  const leftToSpendDisplay = displayDenominationWithDust({
+    amount: leftToSpend,
+    masterInfoObject,
+    fiatStats,
+  });
 
   const dashOffset = CIRCUMFERENCE * (1 - spentPercent);
 
@@ -145,14 +151,11 @@ export default function AnalyticsBudgetPage() {
                 CustomNumberOfLines={1}
                 adjustsFontSizeToFit={true}
               />
-              <ThemeText
+              <DustText
                 styles={styles.centerText}
-                content={displayCorrectDenomination({
-                  amount: leftToSpend,
-                  masterInfoObject,
-                  fiatStats,
-                })}
-                CustomNumberOfLines={1}
+                text={leftToSpendDisplay.text}
+                isDust={leftToSpendDisplay.isDust}
+                numberOfLines={1}
                 adjustsFontSizeToFit={true}
               />
 

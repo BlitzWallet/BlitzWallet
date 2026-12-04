@@ -32,7 +32,6 @@ const WEB_STUBS = {
   'react-native-maps': EMPTY_NATIVE,
   'react-native-clusterer': shim('react-native-clusterer.js'),
   'expo-notifications': EMPTY_NATIVE,
-  'expo-background-task': EMPTY_NATIVE,
   'expo-task-manager': EMPTY_NATIVE,
   'react-native-view-shot': EMPTY_NATIVE,
   'react-native-pdf-from-image': EMPTY_NATIVE,

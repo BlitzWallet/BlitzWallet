@@ -24,7 +24,8 @@ import { useGlobalAppData } from '../../../../../../context-store/appData';
 import { useNodeContext } from '../../../../../../context-store/nodeContext';
 import { encriptMessage } from '../../../../../functions/messaging/encodingAndDecodingMessages';
 import sendStorePayment from '../../../../../functions/apps/payments';
-import displayCorrectDenomination from '../../../../../functions/displayCorrectDenomination';
+import { displayDenominationWithDust } from '../../../../../functions/displayCorrectDenomination';
+import { DustText } from '../../../../../functions/CustomElements/redesign/DustChevron';
 import { keyboardNavigate } from '../../../../../functions/customNavigation';
 import { formatSmsPhoneNumber, SMS_SEND_MAX_LENGTH } from './utils';
 import useHandleBackPressNew from '../../../../../hooks/useHandleBackPressNew';
@@ -179,6 +180,14 @@ export default function SMSMessagingSendDescriptionPage(props) {
   if (isConfirmed) {
     const done = () =>
       navigate.popTo('AppStorePageIndex', { page: 'sms4sats' });
+    const sentAmount = displayDenominationWithDust({
+      amount: sentTotal,
+      masterInfoObject: {
+        ...masterInfoObject,
+        userBalanceDenomination: 'sats',
+      },
+      fiatStats,
+    });
     return (
       <GlobalThemeView useStandardWidth={true}>
         <View style={[styles.container, { width: contentWidth }]}>
@@ -189,20 +198,15 @@ export default function SMSMessagingSendDescriptionPage(props) {
               styles={styles.confirmTitle}
               content={t('apps.sms4sats.sendPage.confirmedMessage')}
             />
-            <ThemeText
+            <DustText
               styles={styles.confirmSub}
               variant={'hint'}
-              content={t('apps.sms4sats.sendPage.confirmedSubtitle', {
+              text={t('apps.sms4sats.sendPage.confirmedSubtitle', {
                 phone: formatSmsPhoneNumber(normalizedPhoneNumber),
-                amount: displayCorrectDenomination({
-                  amount: sentTotal,
-                  masterInfoObject: {
-                    ...masterInfoObject,
-                    userBalanceDenomination: 'sats',
-                  },
-                  fiatStats,
-                }),
+                amount: sentAmount.text,
               })}
+              amount={sentAmount.text}
+              isDust={sentAmount.isDust}
             />
           </View>
           <CustomButton

@@ -20,6 +20,7 @@ export default function displayCorrectDenomination({
   forceCurrency = null,
   convertAmount = true,
   roundUpDust = false,
+  onDust,
 }) {
   try {
     const currencyText = forceCurrency
@@ -72,7 +73,7 @@ export default function displayCorrectDenomination({
       return `${formattedBalance} ${labelText}`;
     }
 
-    // Callers that draw a DustChevron ask for sub-cent fiat to read 0.01.
+    // Callers that add a "<" prefix ask for sub-cent fiat to read 0.01.
     const isRoundedUpDust =
       roundUpDust &&
       isFiatDustAmount({
@@ -81,6 +82,7 @@ export default function displayCorrectDenomination({
         fiatStats,
         convertAmount,
       });
+    if (onDust) onDust(isRoundedUpDust);
 
     const formattedBalance = isRoundedUpDust
       ? formatBalanceAmount('0.01', false, masterInfoObject)
@@ -122,4 +124,17 @@ export default function displayCorrectDenomination({
     console.log('display correct denomination error', err);
     return '';
   }
+}
+
+// Text plus whether sub-cent fiat was shown as 0.01, so the caller can add a
+// "<" prefix (DustText, ListRow valueDust/subDust, CircularProgress
+// fundedDust). Same arguments as displayCorrectDenomination.
+export function displayDenominationWithDust(args) {
+  let isDust = false;
+  const text = displayCorrectDenomination({
+    ...args,
+    roundUpDust: true,
+    onDust: value => (isDust = value),
+  });
+  return { text, isDust };
 }

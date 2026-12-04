@@ -16,11 +16,9 @@ import { useNodeContext } from '../../../../../context-store/nodeContext';
 import { useUserBalanceContext } from '../../../../../context-store/userBalanceContext';
 import { useGlobalThemeContext } from '../../../../../context-store/theme';
 import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
-import {
-  getAssetBalanceText,
-  isDollarDust,
-} from '../homeLightning/balanceCard';
-import DustChevron from '../../../../functions/CustomElements/redesign/DustChevron';
+import { getAssetBalanceText } from '../homeLightning/balanceCard';
+import { isDollarDust } from '../../../../functions/dollarBalance';
+import { withDustPrefix } from '../../../../functions/CustomElements/redesign/DustChevron';
 import TopBar from '../../../../functions/CustomElements/redesign/TopBar';
 import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
 import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
@@ -89,15 +87,14 @@ export default function SpendAndReplace() {
               )}
               styles={[styles.balanceLabel, { color: tokens.muted }]}
             />
-            <View style={styles.balanceRow}>
-              {isDollarDust(dollarBalanceToken) && (
-                <DustChevron fontSize={22} color={tokens.ink} />
+            <ThemeText
+              content={withDustPrefix(
+                dollarBalance,
+                null,
+                isDollarDust(dollarBalanceToken),
               )}
-              <ThemeText
-                content={dollarBalance}
-                styles={[styles.balanceValue, { color: tokens.ink }]}
-              />
-            </View>
+              styles={[styles.balanceValue, { color: tokens.ink }]}
+            />
             <View
               style={[styles.divider, { backgroundColor: tokens.divider }]}
             />
@@ -142,10 +139,6 @@ const styles = StyleSheet.create({
     ...TYPE.title,
     fontVariant: ['tabular-nums'],
     includeFontPadding: false,
-  },
-  balanceRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
     marginTop: 2,
     marginBottom: 14,
   },

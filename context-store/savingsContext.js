@@ -40,10 +40,12 @@ import {
   computeGoalBalanceMicros,
   computeSavingsBalanceMicros,
   fetchSavingsInterestPayouts,
-  fromMicros,
+  microsToDollars,
   normalizeGoalForUI,
   resolveGoalAndAmount,
+  SAVINGS_BALANCE_CACHE_KEY,
   serializeGoalMetadata,
+  splitGoalBalancesMicros,
   toLegacyDisplayTransaction,
   toMicros,
 } from '../app/components/admin/homeComponents/savings/utils';
@@ -53,6 +55,7 @@ import {
   initializeSparkWalletViewer,
   getTokensBalance,
   getTokenTransactions,
+  expireViewerSync,
 } from '../app/functions/spark/walletViewer';
 import { useTranslation } from 'react-i18next';
 import tokenBufferAmountToDecimal from '../app/functions/lrc20/bufferToDecimal';
@@ -85,7 +88,6 @@ const SavingsContext = createContext(null);
 // wallet directly (not attributed to any specific goal).
 export const UNALLOCATED_GOAL_ID = 'unallocated';
 
-const SAVINGS_BALANCE_CACHE_KEY = 'savings_wallet_balance_micros';
 const SAVINGS_BITCOIN_BALANCE_CACHE_KEY = 'savings_wallet_bitcoin_balance_sats';
 const SAVINGS_BALANCE_FETCH_TIME_KEY = 'savings_wallet_balance_fetch_time';
 const SAVINGS_PAYOUTS_FETCH_TIME_KEY = 'savings_payouts_fetch_time';
@@ -142,14 +144,19 @@ export function SavingsProvider({ children }) {
   const balanceFetchTimeRef = useRef(0);
   const payoutFetchTimeRef = useRef(0);
 
-  const updateWalletBalance = useCallback(micros => {
+  // A null balance is a failed read: keep the last value the SDK gave us.
+  const updateWalletBalance = useCallback(balance => {
+    if (balance == null) return;
+    const micros = coerceBalanceNumber(balance);
     const now = String(Date.now());
     setWalletBalanceMicros(micros);
     setLocalStorageItem(SAVINGS_BALANCE_CACHE_KEY, String(micros));
     setLocalStorageItem(SAVINGS_BALANCE_FETCH_TIME_KEY, now);
   }, []);
 
-  const updateWalletBitcoinBalance = useCallback(sats => {
+  const updateWalletBitcoinBalance = useCallback(balance => {
+    if (balance == null) return;
+    const sats = coerceBalanceNumber(balance);
     setWalletBitcoinBalanceSats(sats);
     setLocalStorageItem(SAVINGS_BITCOIN_BALANCE_CACHE_KEY, String(sats));
   }, []);
@@ -455,26 +462,24 @@ export function SavingsProvider({ children }) {
     [recordTransaction],
   );
 
-  const savingsGoals = useMemo(
-    () =>
-      goals.map(goal => {
-        const normalizedGoal = normalizeGoalForUI(goal);
-        return {
-          ...normalizedGoal,
-          currentAmountMicros: computeGoalBalanceMicros(goal.id, transactions),
-        };
-      }),
-    [goals, transactions],
-  );
+  const savingsGoals = useMemo(() => {
+    const balances = splitGoalBalancesMicros(
+      goals,
+      transactions,
+      walletBalanceMicros,
+    );
+    return goals.map((goal, index) => ({
+      ...normalizeGoalForUI(goal),
+      currentAmountMicros: balances[index],
+    }));
+  }, [goals, transactions, walletBalanceMicros]);
 
   const totalGoalsBalance = useMemo(
     () =>
-      fromMicros(
-        savingsGoals.reduce((goalA, goalB) => {
-          return goalA + goalB.currentAmountMicros;
-        }, 0),
+      microsToDollars(
+        savingsGoals.reduce((sum, goal) => sum + goal.currentAmountMicros, 0),
       ),
-    [savingsGoals, transactions],
+    [savingsGoals],
   );
 
   const allSavingsTransactions = useMemo(() => {
@@ -579,14 +584,15 @@ export function SavingsProvider({ children }) {
       );
       if (!viewerReady) return { didWork: false };
 
+      expireViewerSync();
       const [balance, bitcoinBalance] = await Promise.all([
         getTokensBalance(savingsWallet.sparkAddress),
         getBitcoinBalance(savingsWallet.sparkAddress),
       ]);
 
       await restorePaymentsFromSpark();
-      updateWalletBalance(coerceBalanceNumber(balance));
-      updateWalletBitcoinBalance(coerceBalanceNumber(bitcoinBalance));
+      updateWalletBalance(balance);
+      updateWalletBitcoinBalance(bitcoinBalance);
 
       return { didWork: true };
     },
@@ -607,8 +613,8 @@ export function SavingsProvider({ children }) {
         savingsWallet.identityPublicKeyHex,
       );
 
-      setPayoutsTransactions(payouts);
-      setInterestPayouts(payouts);
+      await setPayoutsTransactions(payouts);
+      setInterestPayouts(await getAllPayoutsTransactions());
 
       return { didWork: true };
     },
@@ -649,6 +655,7 @@ export function SavingsProvider({ children }) {
             return { didWork: false, error: message };
           }
 
+          if (force) expireViewerSync();
           const [
             tokenBalance,
             bitcoinBalance,
@@ -665,8 +672,8 @@ export function SavingsProvider({ children }) {
               : Promise.resolve([]),
           ]);
 
-          updateWalletBalance(coerceBalanceNumber(tokenBalance));
-          updateWalletBitcoinBalance(coerceBalanceNumber(bitcoinBalance));
+          updateWalletBalance(tokenBalance);
+          updateWalletBitcoinBalance(bitcoinBalance);
 
           await restorePaymentsFromSpark({
             tokenTransactions,
@@ -675,7 +682,7 @@ export function SavingsProvider({ children }) {
           });
 
           await setPayoutsTransactions(payouts);
-          setInterestPayouts(payouts);
+          setInterestPayouts(await getAllPayoutsTransactions());
           setLocalStorageItem(
             SAVINGS_PAYOUTS_FETCH_TIME_KEY,
             String(Date.now()),
@@ -716,28 +723,25 @@ export function SavingsProvider({ children }) {
     initializeSavings();
   }, [initializeSavings, didGetToHomepage, isReady]);
 
-  const savingsBalanceMicros = useMemo(() => {
-    // Live wallet balance is the source of truth (survives goal deletion)
-    if (walletBalanceMicros !== null) {
-      return walletBalanceMicros;
-    }
-    // Fallback to local transaction sum while API hasn't returned yet
-    return computeSavingsBalanceMicros(transactions);
-  }, [walletBalanceMicros, transactions]);
+  // Only ever the SDK's number (live or cached). The local ledger is history,
+  // not a balance.
+  const savingsBalanceMicros = walletBalanceMicros ?? 0;
 
   const totalIntrestEarned = useMemo(() => {
     return interestPayouts?.reduce((prev, curr) => prev + curr.payoutSats, 0);
-  }, [interestPayouts.length]);
+  }, [interestPayouts]);
 
   const value = useMemo(
     () => ({
       deriveSingleSavingsWallet,
       savingsGoals,
       allSavingsTransactions,
+      transactions,
+      savingsBalanceMicros,
       getGoalBalanceMicros: goalId =>
-        computeGoalBalanceMicros(goalId, transactions),
+        savingsGoals.find(goal => goal.id === goalId)?.currentAmountMicros ?? 0,
       // Compatibility with existing UI calls.
-      savingsBalance: fromMicros(savingsBalanceMicros),
+      savingsBalance: microsToDollars(savingsBalanceMicros),
       setSavingsGoal: async ({ name, amount, emoji, mode, goalId }) => {
         const shouldUpdate = mode === 'update' || !!goalId;
         if (shouldUpdate) {

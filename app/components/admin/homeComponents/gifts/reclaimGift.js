@@ -19,7 +19,7 @@ import { AssetDisc } from '../savings/savingsSheetParts';
 import BottomActions from '../../../../functions/CustomElements/redesign/BottomActions';
 import { FADE } from '../../../../functions/CustomElements/redesign/BottomFade';
 import {
-  formatGiftAmount,
+  formatGiftAmountWithDust,
   giftAsset,
   giftNumberLabel,
   giftShortDate,
@@ -104,26 +104,31 @@ export default function ReclaimGift() {
         </TopHeader>
         <CustomScrollView contentContainerStyle={styles.scrollContent}>
           <ListCard>
-            {expiredGiftsArray.map(item => (
-              <PickRow
-                key={item.uuid}
-                onPress={() => setEnteredLink(item.uuid)}
-                selected={enteredLink === item.uuid}
-                lead={<AssetDisc asset={giftAsset(item)} />}
-                title={
-                  item.description ||
-                  `${t('constants.gift')} ${giftNumberLabel(item.giftNum)}`
-                }
-                sub={t('screens.inAccount.giftPages.reclaimPage.expiredOn', {
-                  amount: formatGiftAmount({
-                    gift: item,
-                    masterInfoObject,
-                    fiatStats,
-                  }),
-                  date: giftShortDate(item.expireTime),
-                })}
-              />
-            ))}
+            {expiredGiftsArray.map(item => {
+              const giftAmount = formatGiftAmountWithDust({
+                gift: item,
+                masterInfoObject,
+                fiatStats,
+              });
+              return (
+                <PickRow
+                  key={item.uuid}
+                  onPress={() => setEnteredLink(item.uuid)}
+                  selected={enteredLink === item.uuid}
+                  lead={<AssetDisc asset={giftAsset(item)} />}
+                  title={
+                    item.description ||
+                    `${t('constants.gift')} ${giftNumberLabel(item.giftNum)}`
+                  }
+                  sub={t('screens.inAccount.giftPages.reclaimPage.expiredOn', {
+                    amount: giftAmount.text,
+                    date: giftShortDate(item.expireTime),
+                  })}
+                  subDust={giftAmount.isDust}
+                  subAmount={giftAmount.text}
+                />
+              );
+            })}
           </ListCard>
         </CustomScrollView>
 

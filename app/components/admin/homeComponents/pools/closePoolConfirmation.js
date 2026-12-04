@@ -21,7 +21,7 @@ import { bulkUpdateSparkTransactions } from '../../../../functions/spark/transac
 import EmptyState from '../../../../functions/CustomElements/redesign/EmptyState';
 import Disc from '../../../../functions/CustomElements/redesign/Disc';
 import SheetHeader from '../../../../functions/CustomElements/redesign/SheetHeader';
-import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
+import { displayDenominationWithDust } from '../../../../functions/displayCorrectDenomination';
 import { useGlobalContextProvider } from '../../../../../context-store/context';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import StepProgress from '../../../../functions/CustomElements/redesign/StepProgress';
@@ -56,6 +56,11 @@ export default function ClosePoolConfirmation({
 
   const closeButton = t('wallet.pools.closePool');
   const cancelButton = t('constants.cancel');
+  const poolAmount = displayDenominationWithDust({
+    amount: pool?.currentAmount,
+    masterInfoObject,
+    fiatStats,
+  });
 
   useEffect(() => {
     return () => {
@@ -327,13 +332,8 @@ export default function ClosePoolConfirmation({
       <SheetHeader
         afterIcon
         title={t('wallet.pools.closePoolTitle')}
-        sub={t('wallet.pools.closePoolWarning', {
-          amount: displayCorrectDenomination({
-            amount: pool.currentAmount,
-            masterInfoObject,
-            fiatStats,
-          }),
-        })}
+        sub={t('wallet.pools.closePoolWarning', { amount: poolAmount.text })}
+        subDustAmount={poolAmount.isDust ? poolAmount.text : undefined}
       />
       <View style={styles.buttonContainer}>
         <CustomButton

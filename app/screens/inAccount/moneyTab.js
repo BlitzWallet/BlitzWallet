@@ -38,15 +38,15 @@ import { useSparkWallet } from '../../../context-store/sparkContext';
 import { useFlashnet } from '../../../context-store/flashnetContext';
 import { useTheme } from '../../../context-store/theme';
 import displayCorrectDenomination from '../../functions/displayCorrectDenomination';
+import formatDollarBalance, {
+  isDollarDust,
+} from '../../functions/dollarBalance';
 import { getMonthlyTransactions } from '../../functions/spark/transactions';
 import {
-  getAllSavingsTransactions,
-  getSavingsGoals,
-} from '../../functions/savings/savingsStorage';
-import {
-  computeGoalBalanceMicros,
-  fromMicros,
+  microsToDollars,
+  SAVINGS_BALANCE_CACHE_KEY,
 } from '../../components/admin/homeComponents/savings/utils';
+import { getLocalStorageItem } from '../../functions/localStorage';
 import { getAllLocalPools } from '../../functions/pools/poolsStorage';
 import { getAllLocalGifts } from '../../functions/gift/giftsStorage';
 import {
@@ -74,23 +74,15 @@ async function loadWeeklySpent(identityPubKey, priceAInB) {
 }
 
 async function loadRowValues(uuid) {
-  const [goals, savingsTxs, pools, gifts] = await Promise.all([
-    getSavingsGoals(),
-    getAllSavingsTransactions(),
+  const [savingsBalance, pools, gifts] = await Promise.all([
+    getLocalStorageItem(SAVINGS_BALANCE_CACHE_KEY),
     getAllLocalPools(),
     getAllLocalGifts(),
   ]);
   const now = Date.now();
   return {
-    goalsCurrent: goals.reduce(
-      (sum, goal) => sum + computeGoalBalanceMicros(goal.id, savingsTxs),
-      0,
-    ),
-    goalsTarget: goals.reduce(
-      (sum, goal) => sum + (goal.targetAmountMicros || 0),
-      0,
-    ),
-    goalsCount: goals.length,
+    // Null until the SDK has reported the savings wallet once.
+    savingsMicros: savingsBalance == null ? null : Number(savingsBalance),
     activePools: pools.filter(
       pool => pool.creatorUUID === uuid && pool.status === 'active',
     ).length,
@@ -248,15 +240,10 @@ export default function MoneyTab() {
   ]);
 
   const formatUsd = micros =>
-    displayCorrectDenomination({
-      amount: fromMicros(micros),
-      masterInfoObject: {
-        ...masterInfoObject,
-        userBalanceDenomination: 'fiat',
-      },
+    formatDollarBalance({
+      amount: microsToDollars(micros),
+      masterInfoObject,
       fiatStats,
-      forceCurrency: 'USD',
-      convertAmount: false,
     });
 
   const nwcCount = Object.keys(masterInfoObject.NWC?.accounts || {}).length;
@@ -268,12 +255,11 @@ export default function MoneyTab() {
       icon: 'Target',
       title: t('money.savingsGoals'),
       value:
-        rowValues?.goalsCount && !isHidden
-          ? t('money.goalProgress', {
-              current: formatUsd(rowValues.goalsCurrent),
-              target: formatUsd(rowValues.goalsTarget),
-            })
+        rowValues?.savingsMicros != null && !isHidden
+          ? formatUsd(rowValues.savingsMicros)
           : '',
+      valueDust:
+        !isHidden && isDollarDust(microsToDollars(rowValues?.savingsMicros)),
       route: 'SavingsStack',
     },
     {
@@ -340,6 +326,7 @@ export default function MoneyTab() {
                 paddingVertical={8}
                 lead={<Disc icon={row.icon} size={40} />}
                 value={row.value ? row.value : undefined}
+                valueDust={row.value ? row.valueDust : false}
                 trailing={row.value ? 'value' : undefined}
                 showChevron
                 chevronSize={18}

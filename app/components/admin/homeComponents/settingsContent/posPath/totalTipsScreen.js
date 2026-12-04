@@ -10,7 +10,11 @@ import { useNavigation } from '@react-navigation/native';
 import CustomButton from '../../../../../functions/CustomElements/button';
 import CustomScrollView from '../../../../../functions/CustomElements/scrollView';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import displayCorrectDenomination from '../../../../../functions/displayCorrectDenomination';
+import { displayDenominationWithDust } from '../../../../../functions/displayCorrectDenomination';
+import {
+  DustText,
+  withDustPrefix,
+} from '../../../../../functions/CustomElements/redesign/DustChevron';
 import { useNodeContext } from '../../../../../../context-store/nodeContext';
 import { useGlobalContextProvider } from '../../../../../../context-store/context';
 import { useGlobalContactsInfo } from '../../../../../../context-store/globalContacts';
@@ -111,7 +115,7 @@ export default function TotalTipsScreen({
   }, [txs]);
 
   const formatAmount = amount =>
-    displayCorrectDenomination({ amount, masterInfoObject, fiatStats });
+    displayDenominationWithDust({ amount, masterInfoObject, fiatStats });
 
   const handlePayment = useCallback(async () => {
     try {
@@ -256,7 +260,7 @@ export default function TotalTipsScreen({
       }),
       message: totalTipAmount
         ? t('settings.posPath.totalTipsScreen.removeEmployeeUnpaidWarning', {
-            amount: formatAmount(totalTipAmount),
+            amount: formatAmount(totalTipAmount).text,
           })
         : t('settings.posPath.totalTipsScreen.removeEmployeeWarning'),
       cancelLabel: t('constants.cancel'),
@@ -276,8 +280,28 @@ export default function TotalTipsScreen({
     : t('settings.posPath.totalTipsScreen.blitzUser');
   const lastSale = lastActivity ? formatDate(lastActivity, 'date') : null;
   const toPay = formatAmount(totalTipAmount);
+  const paidBefore = totalPaidTxs ? formatAmount(totalPaidTxs) : null;
   // "2,450 sats" → big number + muted unit; fiat values stay whole.
-  const toPayParts = String(toPay).match(/^(.*\d)(\s+\D+)$/);
+  const toPayText = withDustPrefix(String(toPay.text), null, toPay.isDust);
+  const toPayParts = toPayText.match(/^(.*\d)(\s+\D+)$/);
+  const toPayAmountText = (
+    <ThemeText
+      CustomNumberOfLines={1}
+      styles={styles.toPayAmount}
+      content={
+        toPayParts
+          ? [
+              toPayParts[1],
+              <ThemeText
+                key="unit"
+                content={toPayParts[2]}
+                styles={[styles.toPayUnit, { color: tokens.muted }]}
+              />,
+            ]
+          : toPayText
+      }
+    />
+  );
 
   return (
     <View style={styles.container}>
@@ -317,32 +341,19 @@ export default function TotalTipsScreen({
               styles={[styles.toPayLabel, { color: tokens.muted }]}
               content={t('settings.posPath.totalTipsScreen.toPay')}
             />
-            <ThemeText
-              CustomNumberOfLines={1}
-              styles={styles.toPayAmount}
-              content={
-                toPayParts
-                  ? [
-                      toPayParts[1],
-                      <ThemeText
-                        key="unit"
-                        content={toPayParts[2]}
-                        styles={[styles.toPayUnit, { color: tokens.muted }]}
-                      />,
-                    ]
-                  : toPay
-              }
-            />
-            {!!totalPaidTxs && (
-              <ThemeText
+            {toPayAmountText}
+            {!!paidBefore && (
+              <DustText
                 styles={[
                   styles.small,
                   styles.paidBefore,
                   { color: tokens.muted },
                 ]}
-                content={t('settings.posPath.totalTipsScreen.paidBefore', {
-                  amount: formatAmount(totalPaidTxs),
+                text={t('settings.posPath.totalTipsScreen.paidBefore', {
+                  amount: paidBefore.text,
                 })}
+                amount={paidBefore.text}
+                isDust={paidBefore.isDust}
               />
             )}
           </View>
@@ -370,8 +381,9 @@ export default function TotalTipsScreen({
             disabled={totalTipAmount < 1}
             actionFunction={handlePayment}
             textContent={t('settings.posPath.totalTipsScreen.payAmount', {
-              amount: toPay,
+              amount: toPay.text,
             })}
+            dustAmount={toPay.isDust ? toPay.text : undefined}
             size="regular"
           />
         </View>
@@ -392,8 +404,9 @@ export default function TotalTipsScreen({
                 : t('settings.posPath.totalTipsScreen.payingTitle', { name })
             }
             subtitle={t('settings.posPath.totalTipsScreen.payingSub', {
-              amount: toPay,
+              amount: toPay.text,
             })}
+            subtitleDustAmount={toPay.isDust ? toPay.text : undefined}
           />
         </View>
       </AnimatedStep>
@@ -437,6 +450,7 @@ const styles = StyleSheet.create({
     fontFamily: FONT.Title_Medium,
     letterSpacing: -1,
     includeFontPadding: false,
+    flexShrink: 1,
   },
   toPayUnit: {
     fontSize: 18,

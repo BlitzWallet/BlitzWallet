@@ -27,7 +27,9 @@ import useDebounce from '../../../../hooks/useDebounce';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { bulkUpdateSparkTransactions } from '../../../../functions/spark/transactions';
-import { formatBalanceAmount } from '../../../../functions';
+import formatDollarBalance, {
+  isDollarDust,
+} from '../../../../functions/dollarBalance';
 import customUUID from '../../../../functions/customUUID';
 import { useFlashnet } from '../../../../../context-store/flashnetContext';
 import { useUserBalanceContext } from '../../../../../context-store/userBalanceContext';
@@ -180,19 +182,10 @@ export default function SwapFlowHalfModal({
           },
           fiatStats,
         })
-      : displayCorrectDenomination({
-          amount: formatBalanceAmount(
-            dollarBalanceToken,
-            false,
-            masterInfoObject,
-          ),
-          masterInfoObject: {
-            ...masterInfoObject,
-            userBalanceDenomination: 'fiat',
-          },
+      : formatDollarBalance({
+          amount: dollarBalanceToken,
+          masterInfoObject,
           fiatStats,
-          forceCurrency: 'USD',
-          convertAmount: false,
         });
 
   const hasEnoughBalance =
@@ -985,6 +978,7 @@ export default function SwapFlowHalfModal({
       >
         <SwapAmount
           balanceLabel={displayBalance}
+          balanceDust={fromAsset === 'USD' && isDollarDust(dollarBalanceToken)}
           fromAsset={fromAsset}
           toAsset={toAsset}
           fromAmount={fromAmount}

@@ -33,7 +33,7 @@ import { copyToClipboard } from '../../../../../functions';
 import { useToast } from '../../../../../../context-store/toastManager';
 import useHandleBackPressNew from '../../../../../hooks/useHandleBackPressNew';
 import { KeyboardController } from 'react-native-keyboard-controller';
-import displayCorrectDenomination from '../../../../../functions/displayCorrectDenomination';
+import { displayDenominationWithDust } from '../../../../../functions/displayCorrectDenomination';
 import TopBar from '../../../../../functions/CustomElements/redesign/TopBar';
 import Skeleton from '../../../../../functions/CustomElements/redesign/Skeleton';
 import PageHeader from '../../../../../functions/CustomElements/redesign/PageHeader';
@@ -315,19 +315,21 @@ export default function SMSMessagingReceivedPage(props) {
   useHandleBackPressNew(handleBackPress);
 
   if (result) {
+    const paid = displayDenominationWithDust({
+      amount: result.paidSats,
+      masterInfoObject: {
+        ...masterInfoObject,
+        userBalanceDenomination: 'sats',
+      },
+      fiatStats,
+    });
     return (
       <SMSNumberResult
         result={result}
         contentWidth={contentWidth}
         onDone={done}
-        paidText={displayCorrectDenomination({
-          amount: result.paidSats,
-          masterInfoObject: {
-            ...masterInfoObject,
-            userBalanceDenomination: 'sats',
-          },
-          fiatStats,
-        })}
+        paidText={paid.text}
+        paidDust={paid.isDust}
         onCopy={number => copyToClipboard(number, showToast)}
       />
     );
@@ -431,7 +433,14 @@ export default function SMSMessagingReceivedPage(props) {
 }
 
 // "Your number is ready", or the no-number / still-allocating outcome.
-function SMSNumberResult({ result, contentWidth, onDone, paidText, onCopy }) {
+function SMSNumberResult({
+  result,
+  contentWidth,
+  onDone,
+  paidText,
+  paidDust = false,
+  onCopy,
+}) {
   const { t } = useTranslation();
   const { tokens } = GetThemeColors();
   const isReady = result.status === 'ready';
@@ -448,6 +457,7 @@ function SMSNumberResult({ result, contentWidth, onDone, paidText, onCopy }) {
                 title: result.title,
                 amount: paidText,
               })}
+              subDustAmount={paidDust ? paidText : undefined}
             />
             <View
               style={[styles.numberCard, { backgroundColor: tokens.surface }]}

@@ -43,12 +43,20 @@ export function disposeWalletViewer() {
   lastSync.clear();
 }
 
+// Drops the throttle so the next read re-syncs with the server. Call it when
+// money may have moved: a server-mode wallet never syncs on its own.
+export function expireViewerSync() {
+  lastSync.clear();
+}
+
 async function syncOnce(handle) {
   const prev = lastSync.get(handle.identity);
   if (prev && (prev.promise || Date.now() - prev.at < SYNC_MIN_INTERVAL_MS)) {
     return prev.promise;
   }
   const promise = handle.sync().finally(() => {
+    // A sync superseded by a forced one must not replace its entry.
+    if (lastSync.get(handle.identity)?.promise !== promise) return;
     lastSync.set(handle.identity, { at: Date.now() });
   });
   lastSync.set(handle.identity, { at: 0, promise });
@@ -90,7 +98,7 @@ export async function getTokensBalance(sparkAddress) {
     });
   } catch (err) {
     console.log('error getting token balance', err);
-    return 0;
+    return null;
   }
 }
 
@@ -101,7 +109,7 @@ export async function getBitcoinBalance(sparkAddress) {
     );
   } catch (err) {
     console.log('error getting bitcoin balance', err);
-    return 0;
+    return null;
   }
 }
 

@@ -145,11 +145,10 @@ export default function PoolAmountKeypad({
           />
         )}
         <AmountHero
-          amount={sats}
-          fiatStats={conversionFiatStats}
-          masterInfoObject={primaryMasterInfoObject}
+          amount={amountValue}
+          typedIn={primaryDisplay}
           amountSize={AMOUNT_HERO_SIZE.sheet}
-          mutedValue={!sats}
+          mutedValue={!amountValue}
         />
         {!!sub && (
           <ThemeText

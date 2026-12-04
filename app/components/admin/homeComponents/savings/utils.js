@@ -13,6 +13,13 @@ export const fromMicros = value => {
   return (numeric / 1_000_000).toFixed(2);
 };
 
+// Exact dollars as a number for display. `fromMicros` rounds to a 2-decimal
+// string, which hides sub-cent dust from isDollarDust / formatDollarBalance.
+export const microsToDollars = value => {
+  const numeric = Number(value || 0);
+  return Number.isFinite(numeric) ? numeric / 1_000_000 : 0;
+};
+
 export const formatTxDate = timestamp => {
   return formatDate(Number(timestamp || Date.now()), 'date');
 };
@@ -75,6 +82,30 @@ export function computeGoalBalanceMicros(goalId, transactions) {
   return transactions
     .filter(tx => tx.goalId === goalId)
     .reduce((sum, tx) => sum + signedTransactionAmountMicros(tx), 0);
+}
+
+// Last USDB balance the SDK reported for the savings wallet.
+export const SAVINGS_BALANCE_CACHE_KEY = 'savings_wallet_balance_micros';
+
+// Goals are a local split of the wallet, so together they can never hold more
+// than the SDK says the wallet does (e.g. money withdrawn on another device).
+// A null wallet balance means the SDK has not reported yet.
+// ponytail: scales every goal evenly at read time and leaves the ledger alone;
+// real reconciliation needs goal ids on the Spark payments.
+export function splitGoalBalancesMicros(
+  goals,
+  transactions,
+  walletBalanceMicros,
+) {
+  const ledger = goals.map(goal =>
+    Math.max(0, computeGoalBalanceMicros(goal.id, transactions)),
+  );
+  const total = ledger.reduce((sum, micros) => sum + micros, 0);
+  const scale =
+    walletBalanceMicros !== null && total > walletBalanceMicros
+      ? walletBalanceMicros / total
+      : 1;
+  return ledger.map(micros => Math.floor(micros * scale));
 }
 
 export function toLegacyDisplayTransaction(transaction, goalName, t) {

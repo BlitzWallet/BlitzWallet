@@ -27,8 +27,7 @@ import TopBar, {
 } from '../../../../functions/CustomElements/redesign/TopBar';
 import IconButton from '../../../../functions/CustomElements/redesign/IconButton';
 import AnimatedStep from '../../../../functions/CustomElements/redesign/AnimatedStep';
-import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
-import formatBalanceAmount from '../../../../functions/formatNumber';
+import formatTypedAmount from '../../../../functions/formatTypedAmount';
 import useHandleBackPressNew from '../../../../hooks/useHandleBackPressNew';
 import { useGlobalThemeContext } from '../../../../../context-store/theme';
 import { useGlobalInsets } from '../../../../../context-store/insetsProvider';
@@ -189,27 +188,12 @@ export default function SendAndRequestPage(props) {
   // Amount as typed, in the denomination the amount step displays.
   const amountLabel = useMemo(
     () =>
-      displayCorrectDenomination({
-        amount: formatBalanceAmount(
-          payment.amountValue || 0,
-          false,
-          payment.masterInfoObject,
-        ),
-        masterInfoObject: {
-          ...payment.masterInfoObject,
-          userBalanceDenomination:
-            payment.primaryDisplay.denomination === 'fiat' ? 'fiat' : 'sats',
-        },
-        forceCurrency: payment.primaryDisplay.forceCurrency,
-        fiatStats: payment.conversionFiatStats,
-        convertAmount: false,
-      }),
-    [
-      payment.amountValue,
-      payment.masterInfoObject,
-      payment.primaryDisplay,
-      payment.conversionFiatStats,
-    ],
+      formatTypedAmount(
+        payment.amountValue,
+        payment.primaryDisplay,
+        payment.masterInfoObject,
+      ),
+    [payment.amountValue, payment.masterInfoObject, payment.primaryDisplay],
   );
 
   const memorizedKeyboardStyle = useMemo(() => {
@@ -318,22 +302,8 @@ export default function SendAndRequestPage(props) {
                 </View>
                 <ThemeText styles={styles.contactName} content={contactName} />
                 <AmountHero
-                  // The typed value is already in the displayed denomination:
-                  // format it as typed (keeps "1." / "1.50") and skip the
-                  // sats->fiat conversion that would mangle fiat amounts.
-                  amount={formatBalanceAmount(
-                    payment.amountValue || 0,
-                    false,
-                    masterInfoObject,
-                  )}
-                  convertAmount={false}
-                  fiatStats={payment.primaryDisplay.forceFiatStats}
-                  forceCurrency={payment.primaryDisplay.forceCurrency}
-                  masterInfoObject={{
-                    ...masterInfoObject,
-                    userBalanceDenomination:
-                      payment.primaryDisplay.denomination,
-                  }}
+                  amount={payment.amountValue}
+                  typedIn={payment.primaryDisplay}
                   mutedValue={!payment.amountValue}
                   amountSize={AMOUNT_HERO_SIZE.primary}
                 />

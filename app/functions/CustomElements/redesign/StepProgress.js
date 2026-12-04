@@ -4,10 +4,16 @@ import { useTheme } from '../../../../context-store/theme';
 import ThemeText from '../textTheme';
 import ThemeIcon from '../themeIcon';
 import Spinner from './Spinner';
+import { DustText } from './DustChevron';
 
 // D297 export progress: ring header, 20/26 title, 15/22 sub, 36 pt step rows.
 // steps: [{ key, label, state: 'done' | 'active' | 'pending' | 'skipped' }]
-export default function StepProgress({ title, subtitle, steps = [] }) {
+export default function StepProgress({
+  title,
+  subtitle,
+  subtitleDustAmount,
+  steps = [],
+}) {
   const { tokens } = useTheme();
   // A single step adds nothing beyond the header loader, so list only 2+.
   const visibleSteps = steps.filter(step => step.state !== 'skipped');
@@ -16,8 +22,10 @@ export default function StepProgress({ title, subtitle, steps = [] }) {
       <Spinner accessibilityLabel={title} />
       <ThemeText content={title} styles={styles.title} />
       {!!subtitle && (
-        <ThemeText
-          content={subtitle}
+        <DustText
+          text={subtitle}
+          amount={subtitleDustAmount}
+          isDust={!!subtitleDustAmount}
           styles={[styles.subtitle, { color: tokens.muted }]}
         />
       )}

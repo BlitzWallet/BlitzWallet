@@ -5,6 +5,7 @@ import ThemeText from '../textTheme';
 import ThemeIcon from '../themeIcon';
 import { RowShell } from './ListRow';
 import Spinner from './Spinner';
+import { DustText } from './DustChevron';
 
 // Radio row: 24 radio, off = 2 px `grab` ring, on = accent + white check
 // 14 / stroke 3 (SHARED_FINDINGS C5).
@@ -18,6 +19,10 @@ export default function PickRow({
   paddingVertical = 12,
   titleStyle,
   saving = false,
+  // Sub amount above zero but under one cent (USD) reads "0.01" with a
+  // "<" prefix before `subAmount` (the amount text inside `sub`).
+  subDust = false,
+  subAmount,
 }) {
   const { tokens } = useTheme();
   return (
@@ -61,7 +66,14 @@ export default function PickRow({
           content={title}
           styles={[styles.title, titleStyle]}
         />
-        {!!sub && <ThemeText variant="hint" content={sub} />}
+        {!!sub && (
+          <DustText
+            variant="hint"
+            text={sub}
+            amount={subAmount}
+            isDust={subDust}
+          />
+        )}
       </View>
     </RowShell>
   );

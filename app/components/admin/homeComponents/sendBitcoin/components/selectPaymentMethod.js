@@ -11,7 +11,9 @@ import CurrencyIcon, {
   assetDividerInset,
 } from '../../../../../functions/CustomElements/redesign/CurrencyIcon';
 import { useUserBalanceContext } from '../../../../../../context-store/userBalanceContext';
-import { formatBalanceAmount } from '../../../../../functions';
+import formatDollarBalance, {
+  isDollarDust,
+} from '../../../../../functions/dollarBalance';
 import SheetHeader from '../../../../../functions/CustomElements/redesign/SheetHeader';
 import ListCard from '../../../../../functions/CustomElements/redesign/ListCard';
 import PickRow from '../../../../../functions/CustomElements/redesign/PickRow';
@@ -38,6 +40,11 @@ export default function SelectPaymentMethod({
   const navigate = useNavigation();
 
   const { t } = useTranslation();
+  const dollarText = formatDollarBalance({
+    amount: dollarBalanceToken,
+    masterInfoObject,
+    fiatStats,
+  });
   const [picked, setPicked] = useState(
     selectedPaymentMethod === 'USD' ? 'USD' : 'BTC',
   );
@@ -102,22 +109,9 @@ export default function SelectPaymentMethod({
           lead={<CurrencyIcon size={ASSET_ICON_ROW} />}
           minHeight={ASSET_ROW_HEIGHT}
           title={t('constants.dollars_upper')}
-          sub={t('constants.amountAvailable', {
-            amount: displayCorrectDenomination({
-              amount: formatBalanceAmount(
-                dollarBalanceToken,
-                false,
-                masterInfoObject,
-              ),
-              masterInfoObject: {
-                ...masterInfoObject,
-                userBalanceDenomination: 'fiat',
-              },
-              forceCurrency: 'USD',
-              convertAmount: false,
-              fiatStats,
-            }),
-          })}
+          subDust={isDollarDust(dollarBalanceToken)}
+          subAmount={dollarText}
+          sub={t('constants.amountAvailable', { amount: dollarText })}
           selected={
             confirmText ? picked === 'USD' : selectedPaymentMethod === 'USD'
           }

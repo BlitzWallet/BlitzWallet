@@ -31,7 +31,11 @@ import {
   SPARK_TX_UPDATE_ENVENT_NAME,
   sparkTransactionsEventEmitter,
 } from '../../functions/spark/transactions';
-import displayCorrectDenomination from '../../functions/displayCorrectDenomination';
+import displayCorrectDenomination, {
+  displayDenominationWithDust,
+} from '../../functions/displayCorrectDenomination';
+import { DustText } from '../../functions/CustomElements/redesign/DustChevron';
+import { isDollarDust } from '../../functions/dollarBalance';
 import { useNodeContext } from '../../../context-store/nodeContext';
 import { useGlobalContextProvider } from '../../../context-store/context';
 import { useGlobalContactsInfo } from '../../../context-store/globalContacts';
@@ -117,6 +121,8 @@ function DetailRow({
   onIconPress,
   lines = 1,
   useList = false,
+  // Amount text inside `value` that is sub-cent fiat shown as 0.01.
+  valueDustAmount,
 }) {
   const { tokens } = useGlobalThemeContext();
   const Container = onPress ? TouchableOpacity : View;
@@ -134,10 +140,12 @@ function DetailRow({
           { color: tokens.muted },
         ]}
       />
-      <ThemeText
-        CustomNumberOfLines={lines}
-        CustomEllipsizeMode={mono ? 'middle' : 'tail'}
-        content={value}
+      <DustText
+        numberOfLines={lines}
+        ellipsizeMode={mono ? 'middle' : 'tail'}
+        text={value}
+        amount={valueDustAmount}
+        isDust={!!valueDustAmount}
         styles={[
           styles.rowValue,
           mono && styles.rowValueMono,
@@ -304,9 +312,16 @@ export default function ExpandedTx({
 
   // The value is stored in sats; fiat is sats x the rate saved with the tx,
   // so it always matches the amount shown above.
+  const storedValueIsDust =
+    masterInfoObject.userBalanceDenomination !== 'sats' &&
+    showFiatValueRows &&
+    isDollarDust(txFiatAmount(transaction.details));
   const storedValueText = () => {
     if (masterInfoObject.userBalanceDenomination !== 'sats') {
-      return fiatText(txFiatAmount(transaction.details), storedFiat.currency);
+      return fiatText(
+        storedValueIsDust ? 0.01 : txFiatAmount(transaction.details),
+        storedFiat.currency,
+      );
     }
     return displayCorrectDenomination({
       amount: transaction.details.amount,
@@ -314,6 +329,12 @@ export default function ExpandedTx({
       convertAmount: false,
     });
   };
+
+  const feeDisplay = displayDenominationWithDust({
+    amount: transaction.details.fee || 0,
+    fiatStats,
+    masterInfoObject,
+  });
 
   const isSuccessful = !isFailedPayment && !isPending;
   const paymentDate = new Date(transaction.details.time);
@@ -653,6 +674,9 @@ export default function ExpandedTx({
               value={`${
                 storedFiat.source === 'snapshot' ? '≈ ' : ''
               }${storedValueText()}`}
+              valueDustAmount={
+                storedValueIsDust ? storedValueText() : undefined
+              }
             />
             <DetailRow
               label={t('screens.inAccount.expandedTxPage.rateAtTime')}
@@ -772,11 +796,8 @@ export default function ExpandedTx({
         {showFeeInfoRow && (
           <DetailRow
             label={t('constants.fee')}
-            value={displayCorrectDenomination({
-              amount: transaction.details.fee || 0,
-              fiatStats,
-              masterInfoObject,
-            })}
+            value={feeDisplay.text}
+            valueDustAmount={feeDisplay.isDust ? feeDisplay.text : undefined}
           />
         )}
 
@@ -1005,9 +1026,10 @@ const styles = StyleSheet.create({
   rowValueMono: {
     flex: 1,
     minWidth: 0,
-    maxWidth: '100%',
+    maxWidth: '35%',
     fontFamily: FONT.mono,
     ...TYPE.hint,
+    marginLeft: 'auto',
   },
   rowButton: {
     width: 44,

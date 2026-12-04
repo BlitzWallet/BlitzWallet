@@ -19,7 +19,8 @@ import { useFlashnet } from '../../../../../context-store/flashnetContext';
 import { dollarsToSats } from '../../../../functions/spark/flashnet';
 import useHandleBackPressNew from '../../../../hooks/useHandleBackPressNew';
 import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
-import { formatGiftAmount } from './giftDisplay';
+import { formatGiftAmountWithDust } from './giftDisplay';
+import { DustText } from '../../../../functions/CustomElements/redesign/DustChevron';
 import { getGiftFundingError } from '../../../../functions/gift/giftFunding';
 import AnimatedStep, {
   growThenStep,
@@ -59,7 +60,7 @@ export default function AddGiftQuantityHalfModal({
     step === 'custom' ? CUSTOM_HEIGHT : SELECT_HEIGHT,
   );
 
-  const perGiftAmount = formatGiftAmount({
+  const perGiftAmount = formatGiftAmountWithDust({
     gift: { denomination: giftDenomination, dollarAmount, amount },
     masterInfoObject,
   });
@@ -181,9 +182,10 @@ export default function AddGiftQuantityHalfModal({
           first
           title={t('screens.inAccount.giftPages.createGift.quantityHeader')}
           sub={t('screens.inAccount.giftPages.createGift.quantitySub', {
-            amount: perGiftAmount,
+            amount: perGiftAmount.text,
             max: MAX_GIFT_QUANTITY,
           })}
+          subDustAmount={perGiftAmount.isDust ? perGiftAmount.text : undefined}
         />
         <View style={styles.grid}>
           {items.map(value => (
@@ -219,12 +221,14 @@ export default function AddGiftQuantityHalfModal({
             })}
           />
         </View>
-        <ThemeText
+        <DustText
           styles={[styles.maxGiftHint, { color: tokens.muted }]}
-          content={t('screens.inAccount.giftPages.createGift.quantityMaxHint', {
-            amount: perGiftAmount,
+          text={t('screens.inAccount.giftPages.createGift.quantityMaxHint', {
+            amount: perGiftAmount.text,
             max: MAX_GIFT_QUANTITY,
           })}
+          amount={perGiftAmount.text}
+          isDust={perGiftAmount.isDust}
         />
         <CustomNumberKeyboard
           showDot={false}

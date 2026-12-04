@@ -50,6 +50,10 @@ const BITCOIN_SATS_ICON = '\u20BF';
 const HIDDEN_BALANCE_TEXT = `•`;
 const HIDDEN_BALANCE_CLOSE = `${HIDDEN_BALANCE_TEXT}${HIDDEN_BALANCE_TEXT}${HIDDEN_BALANCE_TEXT}${HIDDEN_BALANCE_TEXT}${HIDDEN_BALANCE_TEXT}`;
 const BITCOIN_SAT_TEXT = 'SAT';
+// Marker before a sub-cent fiat amount shown as 0.01 (see isFiatDustAmount).
+// The "<" glyph in our Poppins files is redrawn as a Lucide-style chevron (see
+// scripts/add-dust-chevron-glyph.py), so it must render in Poppins.
+const DUST_PREFIX = '<';
 const INFINITY_SYMBOL = '\u221E';
 const APPROXIMATE_SYMBOL = '≈';
 
@@ -245,6 +249,7 @@ export {
   BIOMETRIC_KEY,
   IS_LETTER_REGEX,
   BITCOIN_SAT_TEXT,
+  DUST_PREFIX,
   LOGIN_SECURITY_MODE_TYPE_KEY,
   IS_SPARK_REQUEST_ID,
   SMALLEST_ONCHAIN_SPARK_SEND_AMOUNT,

@@ -15,7 +15,7 @@ import EmptyState from '../../../../../functions/CustomElements/redesign/EmptySt
 import StepProgress from '../../../../../functions/CustomElements/redesign/StepProgress';
 import AnimatedStep from '../../../../../functions/CustomElements/redesign/AnimatedStep';
 import { sparkPaymenWrapper } from '../../../../../functions/spark/payments';
-import displayCorrectDenomination from '../../../../../functions/displayCorrectDenomination';
+import { displayDenominationWithDust } from '../../../../../functions/displayCorrectDenomination';
 import { useSparkWallet } from '../../../../../../context-store/sparkContext';
 import { useGlobalContextProvider } from '../../../../../../context-store/context';
 import { useActiveCustodyAccount } from '../../../../../../context-store/activeAccount';
@@ -67,7 +67,7 @@ export default function SMSConfirmSheet({
   }, [setContentHeight, sheetHeight]);
 
   const formatSats = amount =>
-    displayCorrectDenomination({
+    displayDenominationWithDust({
       amount,
       masterInfoObject: {
         ...masterInfoObject,
@@ -151,30 +151,37 @@ export default function SMSConfirmSheet({
           />
         </View>
 
-        {!!invoiceInformation && (
-          <ListCard>
-            {rows.map(row => (
-              <KeyValueRow
-                key={row.label}
-                label={row.label}
-                value={row.value}
-                mono={false}
-              />
-            ))}
-            <KeyValueRow
-              label={t('apps.sms4sats.confirmationSlideUp.price')}
-              value={formatSats(invoiceInformation.amountSat)}
-              mono={false}
-            />
-            <KeyValueRow
-              label={t('apps.sms4sats.confirmationSlideUp.fee')}
-              value={formatSats(
-                invoiceInformation.fee + invoiceInformation.supportFee,
-              )}
-              mono={false}
-            />
-          </ListCard>
-        )}
+        {!!invoiceInformation &&
+          (() => {
+            const price = formatSats(invoiceInformation.amountSat);
+            const fee = formatSats(
+              invoiceInformation.fee + invoiceInformation.supportFee,
+            );
+            return (
+              <ListCard>
+                {rows.map(row => (
+                  <KeyValueRow
+                    key={row.label}
+                    label={row.label}
+                    value={row.value}
+                    mono={false}
+                  />
+                ))}
+                <KeyValueRow
+                  label={t('apps.sms4sats.confirmationSlideUp.price')}
+                  value={price.text}
+                  valueDust={price.isDust}
+                  mono={false}
+                />
+                <KeyValueRow
+                  label={t('apps.sms4sats.confirmationSlideUp.fee')}
+                  value={fee.text}
+                  valueDust={fee.isDust}
+                  mono={false}
+                />
+              </ListCard>
+            );
+          })()}
 
         <View style={styles.bottom}>
           {!!note && <Note text={note} />}

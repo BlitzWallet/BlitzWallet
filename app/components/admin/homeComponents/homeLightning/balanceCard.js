@@ -12,17 +12,13 @@ import {
 } from '../../../../constants';
 import CurrencyIcon from '../../../../functions/CustomElements/redesign/CurrencyIcon';
 import SkeletonBar from '../../../../functions/CustomElements/redesign/SkeletonBar';
-import DustChevron from '../../../../functions/CustomElements/redesign/DustChevron';
+import { withDustPrefix } from '../../../../functions/CustomElements/redesign/DustChevron';
 import { splitAmountUnit } from '../../../../functions/CustomElements/redesign/AmountHero';
 import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
-import formatBalanceAmount from '../../../../functions/formatNumber';
-import truncateToTwoDecimals from '../../../../functions/truncateNumber';
-
-// Display only: a USDB balance (6 decimals) under one cent would read "$0.00".
-export const isDollarDust = amount => amount > 0 && amount < 0.01;
+import formatDollarBalance from '../../../../functions/dollarBalance';
 
 // Fixed-unit balance text: Dollars always in USD, Bitcoin always in sats.
-// `roundUpDust` shows sub-cent dollars as 0.01; the caller draws a DustChevron.
+// `roundUpDust` shows sub-cent dollars as 0.01; the caller adds the "<" prefix.
 export function getAssetBalanceText({
   isBitcoin,
   amount,
@@ -40,18 +36,11 @@ export function getAssetBalanceText({
       fiatStats,
     });
   }
-  return displayCorrectDenomination({
-    amount: formatBalanceAmount(
-      truncateToTwoDecimals(
-        roundUpDust && isDollarDust(amount) ? 0.01 : amount,
-      ),
-      false,
-      masterInfoObject,
-    ),
-    masterInfoObject: { ...masterInfoObject, userBalanceDenomination: 'fiat' },
+  return formatDollarBalance({
+    amount,
+    masterInfoObject,
     fiatStats,
-    forceCurrency: 'USD',
-    convertAmount: false,
+    roundUpDust,
   });
 }
 
@@ -66,7 +55,8 @@ export default function BalanceCard({
 }) {
   const reduced = useReducedMotion();
   const { tokens } = GetThemeColors();
-  const unitMatch = splitAmountUnit(amount);
+  const shownAmount = withDustPrefix(amount, null, isDust);
+  const unitMatch = splitAmountUnit(shownAmount);
 
   return (
     <TouchableOpacity
@@ -106,11 +96,7 @@ export default function BalanceCard({
           <Animated.View
             key={isHidden ? 'hidden' : 'shown'}
             entering={enterAnim(FadeIn.duration(150).delay(40), reduced)}
-            style={styles.amountRow}
           >
-            {isDust && !isHidden && (
-              <DustChevron fontSize={22} fontFamily={FONT.Title_Medium} />
-            )}
             <ThemeText
               CustomNumberOfLines={1}
               adjustsFontSizeToFit={true}
@@ -127,7 +113,7 @@ export default function BalanceCard({
                         styles={[styles.unit, { color: tokens.muted }]}
                       />,
                     ]
-                  : amount
+                  : shownAmount
               }
             />
           </Animated.View>
@@ -151,7 +137,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   bottom: { gap: 2 },
-  amountRow: { flexDirection: 'row', alignItems: 'baseline' },
   label: {
     fontFamily: FONT.Title_Medium,
     ...TYPE.label,

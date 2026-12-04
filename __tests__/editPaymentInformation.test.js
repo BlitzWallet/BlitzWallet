@@ -149,15 +149,16 @@ jest.mock(
 jest.mock(
   '../app/functions/CustomElements/redesign/AmountHero',
   () =>
-    function MockAmountHero({ amount, masterInfoObject }) {
+    function MockAmountHero({ amount, typedIn }) {
       const MockReact = require('react');
       const { Text } = require('react-native');
+      const format = require('../app/functions/formatNumber').default;
 
       return MockReact.createElement(
         Text,
         { testID: 'amount-display' },
-        `${amount} ${
-          masterInfoObject?.userBalanceDenomination === 'fiat' ? 'fiat' : 'sats'
+        `${format(amount)} ${
+          typedIn?.denomination === 'fiat' ? 'fiat' : 'sats'
         }`,
       );
     },

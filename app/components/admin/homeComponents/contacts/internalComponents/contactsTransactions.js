@@ -17,9 +17,11 @@ import getReceiveAddressAndContactForContactsPayment from './getReceiveAddressAn
 import { useGlobalContactsInfo } from '../../../../../../context-store/globalContacts';
 import { getTransactionContent } from '../contactsPageComponents/transactionText';
 import { PARENT_ACCOUNT_TRANSFER_MARKER } from '../../../../../functions/messaging/parentAccountTransferMessage';
-import displayCorrectDenomination from '../../../../../functions/displayCorrectDenomination';
+import { displayDenominationWithDust } from '../../../../../functions/displayCorrectDenomination';
+import formatDollarBalance, {
+  isDollarDust,
+} from '../../../../../functions/dollarBalance';
 import { useNodeContext } from '../../../../../../context-store/nodeContext';
-import { formatBalanceAmount } from '../../../../../functions';
 import ListRow from '../../../../../functions/CustomElements/redesign/ListRow';
 import Disc from '../../../../../functions/CustomElements/redesign/Disc';
 import AdaptiveButtonRow from '../../../../../functions/CustomElements/adaptiveButtonRow';
@@ -226,29 +228,30 @@ export default function ContactsTransactionItem(props) {
 
   const requestAmount = useMemo(() => {
     if (txParsed?.paymentDenomination === 'USD') {
-      return displayCorrectDenomination({
-        amount: formatBalanceAmount(
-          txParsed?.amountDollars,
-          false,
+      const amount = parseFloat(txParsed?.amountDollars || 0);
+      return {
+        text: formatDollarBalance({
+          amount,
           masterInfoObject,
-        ),
-        masterInfoObject: {
-          ...masterInfoObject,
-          userBalanceDenomination: 'fiat',
-        },
-        fiatStats,
-        forceCurrency: 'USD',
-        convertAmount: false,
-      });
+          fiatStats,
+        }),
+        isDust: isDollarDust(amount),
+      };
     } else {
-      return displayCorrectDenomination({
+      return displayDenominationWithDust({
         amount: txParsed?.amountMsat / 1000,
         masterInfoObject,
         fiatStats,
         useMillionDenomination: true,
       });
     }
-  }, [txParsed?.amountMsat, masterInfoObject, fiatStats]);
+  }, [
+    txParsed?.paymentDenomination,
+    txParsed?.amountDollars,
+    txParsed?.amountMsat,
+    masterInfoObject,
+    fiatStats,
+  ]);
 
   const timeDisplay = useMemo(
     () =>
@@ -460,7 +463,8 @@ export default function ContactsTransactionItem(props) {
         message: paymentDescription,
         selectedContact,
         txParsed,
-        amount: requestAmount,
+        amount: requestAmount.text,
+        amountDust: requestAmount.isDust,
         timestamp: transaction.timestamp,
       });
     }
@@ -512,8 +516,9 @@ export default function ContactsTransactionItem(props) {
         lead={<Disc icon="ArrowDown" size={40} />}
         title={t(
           'contacts.internalComponents.contactsTransactions.requestedAmount',
-          { name: contactName, amount: requestAmount },
+          { name: contactName, amount: requestAmount.text },
         )}
+        titleDustAmount={requestAmount.isDust ? requestAmount.text : undefined}
         sub={[paymentDescription, timeDisplay].filter(Boolean).join(' · ')}
       />
       <AdaptiveButtonRow

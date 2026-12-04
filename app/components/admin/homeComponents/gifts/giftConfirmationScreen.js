@@ -28,7 +28,8 @@ import ResultAnimation from '../../../../functions/CustomElements/redesign/Resul
 import TextButton from '../../../../functions/CustomElements/redesign/TextButton';
 import { useGifts } from '../../../../../context-store/giftContext';
 import useHandleBackPressNew from '../../../../hooks/useHandleBackPressNew';
-import { formatGiftAmount } from './giftDisplay';
+import { formatGiftAmountWithDust } from './giftDisplay';
+import { DustText } from '../../../../functions/CustomElements/redesign/DustChevron';
 import BottomActions from '../../../../functions/CustomElements/redesign/BottomActions';
 import { FADE } from '../../../../functions/CustomElements/redesign/BottomFade';
 import useContentWidth from '../../../../functions/CustomElements/redesign/useContentWidth';
@@ -36,7 +37,7 @@ import { FADE_TOP } from '../../../../functions/CustomElements/redesign/TopFade'
 
 const K = 'screens.inAccount.giftPages.giftConfirmation.';
 
-function GiftRow({ title, sub, copied, onCopy, onPress }) {
+function GiftRow({ title, titleDustAmount, sub, copied, onCopy, onPress }) {
   const { tokens } = useTheme();
   return (
     <TouchableOpacity
@@ -46,7 +47,12 @@ function GiftRow({ title, sub, copied, onCopy, onPress }) {
     >
       <Disc icon="Gift" size={40} />
       <View style={styles.rowText}>
-        <ThemeText styles={styles.rowTitle} content={title} />
+        <DustText
+          styles={styles.rowTitle}
+          text={title}
+          amount={titleDustAmount}
+          isDust={!!titleDustAmount}
+        />
         <ThemeText
           CustomNumberOfLines={1}
           CustomEllipsizeMode="middle"
@@ -95,7 +101,7 @@ export default function GiftConfirmation(props) {
     : giftsArray.find(gift => gift?.uuid === giftId);
 
   const amountOf = gift =>
-    formatGiftAmount({ gift, masterInfoObject, fiatStats });
+    formatGiftAmountWithDust({ gift, masterInfoObject, fiatStats });
 
   const handleCopy = (data, key) => {
     copyToClipboard(data, showToast);
@@ -116,7 +122,7 @@ export default function GiftConfirmation(props) {
         return;
       }
       await handleGiftCardShare({
-        amount: amountOf(gifts),
+        amount: amountOf(gifts).text,
         giftLink: gifts?.claimURL,
       });
     } catch (error) {
@@ -124,14 +130,16 @@ export default function GiftConfirmation(props) {
     }
   };
 
-  const openQr = gift =>
+  const openQr = gift => {
+    const amountText = amountOf(gift).text;
     navigate.navigate('CustomHalfModal', {
       wantedContent: 'giftQrCode',
       claimURL: gift?.claimURL,
       title: gift?.description
-        ? `${gift.description} · ${amountOf(gift)}`
-        : amountOf(gift),
+        ? `${gift.description} · ${amountText}`
+        : amountText,
     });
+  };
 
   const handleGoHome = useCallback(() => {
     // Opened from the gifts overview: stay in GiftsStack. Opened straight
@@ -182,39 +190,53 @@ export default function GiftConfirmation(props) {
 
           <View style={[styles.card, { backgroundColor: tokens.surface }]}>
             {isBulk ? (
-              gifts.map((gift, index) => (
-                <View key={gift?.uuid || index}>
-                  {index > 0 && (
-                    <View
-                      style={[
-                        styles.divider,
-                        { backgroundColor: tokens.divider },
-                      ]}
+              gifts.map((gift, index) => {
+                const giftAmount = amountOf(gift);
+                return (
+                  <View key={gift?.uuid || index}>
+                    {index > 0 && (
+                      <View
+                        style={[
+                          styles.divider,
+                          { backgroundColor: tokens.divider },
+                        ]}
+                      />
+                    )}
+                    <GiftRow
+                      title={t(K + 'bulkRowTitle', {
+                        number: index + 1,
+                        amount: giftAmount.text,
+                      })}
+                      titleDustAmount={
+                        giftAmount.isDust ? giftAmount.text : undefined
+                      }
+                      sub={gift.claimURL}
+                      copied={copiedKey === index}
+                      onCopy={() => handleCopy(gift.claimURL, index)}
+                      onPress={() => openQr(gift)}
                     />
-                  )}
-                  <GiftRow
-                    title={t(K + 'bulkRowTitle', {
-                      number: index + 1,
-                      amount: amountOf(gift),
-                    })}
-                    sub={gift.claimURL}
-                    copied={copiedKey === index}
-                    onCopy={() => handleCopy(gift.claimURL, index)}
-                    onPress={() => openQr(gift)}
-                  />
-                </View>
-              ))
+                  </View>
+                );
+              })
             ) : (
-              <GiftRow
-                title={
-                  gifts?.description
-                    ? `${gifts.description} · ${amountOf(gifts)}`
-                    : amountOf(gifts)
-                }
-                sub={gifts?.claimURL}
-                copied={copiedKey === 'single'}
-                onCopy={() => handleCopy(gifts?.claimURL, 'single')}
-              />
+              (() => {
+                const giftAmount = amountOf(gifts);
+                return (
+                  <GiftRow
+                    title={
+                      gifts?.description
+                        ? `${gifts.description} · ${giftAmount.text}`
+                        : giftAmount.text
+                    }
+                    titleDustAmount={
+                      giftAmount.isDust ? giftAmount.text : undefined
+                    }
+                    sub={gifts?.claimURL}
+                    copied={copiedKey === 'single'}
+                    onCopy={() => handleCopy(gifts?.claimURL, 'single')}
+                  />
+                );
+              })()
             )}
           </View>
 

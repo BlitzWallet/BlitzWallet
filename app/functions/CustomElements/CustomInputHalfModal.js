@@ -21,7 +21,6 @@ import useAmountInputConversion from '../../hooks/useAmountInputConversion';
 import BudgetCurrencyButton from './redesign/CurrencyButton';
 import AmountHero from './redesign/AmountHero';
 import SheetHeader from './redesign/SheetHeader';
-import formatBalanceAmount from '../formatNumber';
 
 export default function CustomInputHalfModal(props) {
   const {
@@ -164,14 +163,8 @@ export default function CustomInputHalfModal(props) {
       </View>
 
       <AmountHero
-        amount={formatBalanceAmount(amountValue || 0, false, masterInfoObject)}
-        convertAmount={false}
-        fiatStats={primaryDisplay.forceFiatStats}
-        forceCurrency={primaryDisplay.forceCurrency}
-        masterInfoObject={{
-          ...masterInfoObject,
-          userBalanceDenomination: primaryDisplay.denomination,
-        }}
+        amount={amountValue}
+        typedIn={primaryDisplay}
         mutedValue={!amountValue}
         amountSize={AMOUNT_HERO_SIZE.sheet}
       />

@@ -13,10 +13,10 @@ import { useToast } from '../../../../../../../context-store/toastManager';
 import TopBar from '../../../../../../functions/CustomElements/redesign/TopBar';
 import Note from '../../../../../../functions/CustomElements/redesign/Note';
 import QrCard from '../../../../../../functions/CustomElements/redesign/QrCard';
-import ThemeText from '../../../../../../functions/CustomElements/textTheme';
+import { DustText } from '../../../../../../functions/CustomElements/redesign/DustChevron';
 import Skeleton from '../../../../../../functions/CustomElements/redesign/Skeleton';
 import FullLoadingScreen from '../../../../../../functions/CustomElements/loadingScreen';
-import displayCorrectDenomination from '../../../../../../functions/displayCorrectDenomination';
+import { displayDenominationWithDust } from '../../../../../../functions/displayCorrectDenomination';
 import copyToClipboard from '../../../../../../functions/copyToClipboard';
 import {
   cancelExit,
@@ -83,7 +83,7 @@ export default function UnilateralExitPayFee() {
   }, [record, isFocused]);
 
   const format = amount =>
-    displayCorrectDenomination({ amount, masterInfoObject, fiatStats });
+    displayDenominationWithDust({ amount, masterInfoObject, fiatStats });
 
   const confirmCancel = () =>
     navigate.navigate('ConfirmActionPage', {
@@ -174,6 +174,8 @@ export default function UnilateralExitPayFee() {
     );
   }
 
+  const feeNeeded = view ? format(view.feeNeededSats) : null;
+
   return (
     <GlobalThemeView useStandardWidth={true}>
       <View style={[styles.container, { width: contentWidth }]}>
@@ -188,24 +190,27 @@ export default function UnilateralExitPayFee() {
               />
             </View>
           )}
-          {view && !needsMore && (
-            <ThemeText
+          {feeNeeded && !needsMore && (
+            <DustText
               variant={'hint'}
               styles={[styles.block, styles.centerText]}
-              content={t('settings.unilateralExit.sendAtLeast', {
-                amount: format(view.feeNeededSats),
+              text={t('settings.unilateralExit.sendAtLeast', {
+                amount: feeNeeded.text,
               })}
+              amount={feeNeeded.text}
+              isDust={feeNeeded.isDust}
             />
           )}
         </CustomScrollView>
         <BottomActions>
-          {needsMore && (
+          {needsMore && feeNeeded && (
             <View style={styles.block}>
               <Note
                 tone="warn"
                 text={t('settings.unilateralExit.needMore', {
-                  amount: format(view.feeNeededSats),
+                  amount: feeNeeded.text,
                 })}
+                dustAmount={feeNeeded.isDust ? feeNeeded.text : undefined}
               />
             </View>
           )}

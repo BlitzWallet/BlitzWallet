@@ -28,7 +28,8 @@ import AvatarStack from './avatarStack';
 import CustomButton from '../../../../functions/CustomElements/button';
 import GetThemeColors from '../../../../hooks/themeColors';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
-import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
+import { displayDenominationWithDust } from '../../../../functions/displayCorrectDenomination';
+import { DustText } from '../../../../functions/CustomElements/redesign/DustChevron';
 import FullLoadingScreen from '../../../../functions/CustomElements/loadingScreen';
 import Skeleton, {
   SkeletonButtons,
@@ -93,14 +94,10 @@ export default function PoolDetailScreen(props) {
   const contributeLabel = t('wallet.pools.contribute');
   const shareLabel = t('wallet.pools.share');
 
+  // { text, isDust }: sub-cent fiat (e.g. 1 sat) reads <0.01.
   const formatAmount = useCallback(
-    amount => {
-      return displayCorrectDenomination({
-        amount,
-        masterInfoObject,
-        fiatStats,
-      });
-    },
+    amount =>
+      displayDenominationWithDust({ amount, masterInfoObject, fiatStats }),
     [masterInfoObject, fiatStats],
   );
 
@@ -378,8 +375,9 @@ export default function PoolDetailScreen(props) {
               goal={pool.goalAmount}
               size={200}
               strokeWidth={10}
-              fundedAmount={formatAmount(pool.currentAmount)}
-              goalAmount={formatAmount(pool.goalAmount)}
+              fundedAmount={formatAmount(pool.currentAmount).text}
+              fundedDust={formatAmount(pool.currentAmount).isDust}
+              goalAmount={formatAmount(pool.goalAmount).text}
               useFillAnimation={true}
               trackColor={tokens.divider}
             />
@@ -512,9 +510,10 @@ export default function PoolDetailScreen(props) {
                               content={t('wallet.pools.organizer')}
                             />
                           ) : (
-                            <ThemeText
+                            <DustText
                               styles={styles.activityAmount}
-                              content={formatAmount(item.amount)}
+                              text={formatAmount(item.amount).text}
+                              isDust={formatAmount(item.amount).isDust}
                             />
                           )
                         }

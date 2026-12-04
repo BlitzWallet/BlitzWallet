@@ -21,7 +21,8 @@ import AnalyticsKinds from '../../components/admin/homeComponents/analytics/anal
 import getBudgetStatus from '../../components/admin/homeComponents/analytics/budgetStatus';
 import { GlobalThemeView, ThemeText } from '../../functions/CustomElements';
 import { useGlobalThemeContext } from '../../../context-store/theme';
-import displayCorrectDenomination from '../../functions/displayCorrectDenomination';
+import { displayDenominationWithDust } from '../../functions/displayCorrectDenomination';
+import { DustText } from '../../functions/CustomElements/redesign/DustChevron';
 import { useNodeContext } from '../../../context-store/nodeContext';
 import { useFlashnet } from '../../../context-store/flashnetContext';
 import { useAnalyticsNumbers } from '../../../context-store/analyticsContext';
@@ -67,19 +68,23 @@ export default function AnalyticsPage() {
 
   // Total, comparison, kinds and budget follow the global display setting.
   const formatAmount = amount =>
-    displayCorrectDenomination({ amount, masterInfoObject, fiatStats });
+    displayDenominationWithDust({ amount, masterInfoObject, fiatStats });
 
   const title = t('analytics.chart.titleSpent', {
     period: t(`analytics.chart.period.${timeframe}`),
   });
 
+  const heroTotal = formatAmount(analytics.total);
   const previousLabelKey = PREVIOUS_PERIOD_LABEL[timeframe];
+  const previousTotal = previousLabelKey
+    ? formatAmount(analytics.previousTotal)
+    : null;
   const contextText = [
     t('analytics.numberOfPayments', { count: analytics.count }),
     previousLabelKey
       ? t('analytics.chart.previousTotal', {
           period: t(previousLabelKey),
-          amount: formatAmount(analytics.previousTotal),
+          amount: previousTotal.text,
         })
       : null,
   ]
@@ -108,6 +113,8 @@ export default function AnalyticsPage() {
   const budget = masterInfoObject?.monthlyBudget;
   const budgetAmount = budget?.amount || 0;
   const leftToSpend = Math.max(budgetAmount - spentTotal, 0);
+  const leftToSpendDisplay = formatAmount(leftToSpend);
+  const budgetAmountDisplay = formatAmount(budgetAmount);
   const spentPercent = budgetAmount > 0 ? spentTotal / budgetAmount : 0;
   const budgetStatus = getBudgetStatus(spentPercent, t, tokens);
 
@@ -154,15 +161,18 @@ export default function AnalyticsPage() {
                   </View>
                 ) : (
                   <>
-                    <ThemeText
-                      CustomNumberOfLines={1}
+                    <DustText
+                      numberOfLines={1}
                       adjustsFontSizeToFit={true}
                       minimumFontScale={0.5}
-                      content={formatAmount(analytics.total)}
+                      text={heroTotal.text}
+                      isDust={heroTotal.isDust}
                       styles={styles.heroAmount}
                     />
-                    <ThemeText
-                      content={contextText}
+                    <DustText
+                      text={contextText}
+                      amount={previousTotal?.text}
+                      isDust={!!previousTotal?.isDust}
                       styles={[styles.muted, { color: tokens.muted }]}
                     />
                   </>
@@ -173,9 +183,7 @@ export default function AnalyticsPage() {
                     labels={analytics.buckets.map(bucket => bucket.label)}
                     legend={analytics.isLoading ? [] : chart.legend}
                     height={CHART_HEIGHT}
-                    accessibilityLabel={`${title}. ${formatAmount(
-                      analytics.total,
-                    )}`}
+                    accessibilityLabel={`${title}. ${heroTotal.text}`}
                   />
                 </View>
               </View>
@@ -258,11 +266,13 @@ export default function AnalyticsPage() {
               activeOpacity={0.8}
             >
               <View style={styles.budgetTitleRow}>
-                <ThemeText
+                <DustText
                   styles={[styles.budgetTitle, styles.budgetTitleTexts]}
-                  content={t('analytics.home.leftToSpend', {
-                    amount: formatAmount(leftToSpend),
+                  text={t('analytics.home.leftToSpend', {
+                    amount: leftToSpendDisplay.text,
                   })}
+                  amount={leftToSpendDisplay.text}
+                  isDust={leftToSpendDisplay.isDust}
                 />
                 <ThemeIcon
                   redesign
@@ -296,11 +306,13 @@ export default function AnalyticsPage() {
                     ),
                   })}
                 />
-                <ThemeText
+                <DustText
                   styles={[styles.muted, { color: tokens.muted }]}
-                  content={t('analytics.home.ofBudget', {
-                    amount: formatAmount(budgetAmount),
+                  text={t('analytics.home.ofBudget', {
+                    amount: budgetAmountDisplay.text,
                   })}
+                  amount={budgetAmountDisplay.text}
+                  isDust={budgetAmountDisplay.isDust}
                 />
               </View>
             </TouchableOpacity>

@@ -1,5 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import ThemeText from '../textTheme';
+import { DustText } from './DustChevron';
 import { FONT, TYPE } from '../../../constants';
 import { useTheme } from '../../../../context-store/theme';
 
@@ -13,6 +14,8 @@ export default function SheetHeader({
   first = false,
   afterIcon = false,
   centered = false,
+  // Amount text inside `sub` that is sub-cent fiat shown as 0.01.
+  subDustAmount,
 }) {
   const { tokens } = useTheme();
   return (
@@ -28,14 +31,17 @@ export default function SheetHeader({
         content={title}
       />
       {!!sub && (
-        <ThemeText
+        <DustText
           variant={'body'}
           styles={[
             styles.sub,
             { color: tokens.muted },
             centered && styles.centered,
           ]}
-          content={sub}
+          style={centered && styles.centeredRow}
+          text={sub}
+          amount={subDustAmount}
+          isDust={!!subDustAmount}
         />
       )}
     </View>
@@ -53,4 +59,5 @@ const styles = StyleSheet.create({
   },
   sub: { marginTop: 4 },
   centered: { textAlign: 'center' },
+  centeredRow: { alignSelf: 'center' },
 });

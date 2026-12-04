@@ -52,6 +52,7 @@ jest.mock('../../app/functions/localStorage', () => ({
 
 const mockCreateSavingsTransactions = jest.fn(async rows => rows);
 const mockGetAllSavingsTransactions = jest.fn(async () => []);
+const mockGetSavingsGoals = jest.fn(async () => []);
 jest.mock('../../app/functions/savings/savingsStorage', () => ({
   __esModule: true,
   createSavingsGoal: jest.fn(async goal => goal),
@@ -60,7 +61,7 @@ jest.mock('../../app/functions/savings/savingsStorage', () => ({
   deleteSavingsGoal: jest.fn(async () => true),
   getAllPayoutsTransactions: jest.fn(async () => []),
   getAllSavingsTransactions: (...a) => mockGetAllSavingsTransactions(...a),
-  getSavingsGoals: jest.fn(async () => []),
+  getSavingsGoals: (...a) => mockGetSavingsGoals(...a),
   setPayoutsTransactions: jest.fn(async () => true),
   updateSavingsGoal: jest.fn(async () => null),
 }));
@@ -83,12 +84,15 @@ jest.mock('../../app/functions/gift/deriveGiftWallet', () => ({
 
 const mockGetBitcoinWithdrawls = jest.fn(async () => ({ transfers: [] }));
 const mockGetTokenTransactions = jest.fn(async () => ({ transactions: [] }));
+const mockGetTokensBalance = jest.fn(async () => 0);
+const mockExpireViewerSync = jest.fn();
 jest.mock('../../app/functions/spark/walletViewer', () => ({
   __esModule: true,
+  expireViewerSync: (...a) => mockExpireViewerSync(...a),
   getBitcoinWithdrawls: (...a) => mockGetBitcoinWithdrawls(...a),
   getBitcoinBalance: jest.fn(async () => ({ balance: 0 })),
   initializeSparkWalletViewer: jest.fn(async () => true),
-  getTokensBalance: jest.fn(async () => ({ balance: 0 })),
+  getTokensBalance: (...a) => mockGetTokensBalance(...a),
   getTokenTransactions: (...a) => mockGetTokenTransactions(...a),
 }));
 
@@ -107,7 +111,10 @@ jest.mock('../../app/constants', () => ({
 // fail it fast so no network call escapes the test.
 global.fetch = jest.fn(async () => ({ ok: false }));
 
-const { SavingsProvider, useSavings } = require('../../context-store/savingsContext');
+const {
+  SavingsProvider,
+  useSavings,
+} = require('../../context-store/savingsContext');
 
 let ctx;
 function Capture() {
@@ -138,6 +145,8 @@ beforeEach(async () => {
   jest.clearAllMocks();
   mockGetLocalStorageItem.mockResolvedValue(null);
   mockGetAllSavingsTransactions.mockResolvedValue([]);
+  mockGetSavingsGoals.mockResolvedValue([]);
+  mockGetTokensBalance.mockResolvedValue(0);
   mockGetBitcoinWithdrawls.mockResolvedValue({ transfers: [] });
   mockGetTokenTransactions.mockResolvedValue({ transactions: [] });
   global.fetch.mockResolvedValue({ ok: false });
@@ -157,7 +166,10 @@ function transferFixture(id, senderKey) {
 describe('restorePaymentsFromSpark bitcoin-withdrawal sender check', () => {
   it('keeps own-sender withdrawals in serialized and raw shapes, drops foreign senders', async () => {
     // Webview bridge serialization of a Uint8Array: plain {0:..,1:..} object.
-    const serializedOwnSender = Object.assign({}, Buffer.from(IDENTITY_HEX, 'hex'));
+    const serializedOwnSender = Object.assign(
+      {},
+      Buffer.from(IDENTITY_HEX, 'hex'),
+    );
     const rawOwnSender = Buffer.from(IDENTITY_HEX, 'hex');
     const foreignSender = Buffer.from(OTHER_HEX, 'hex');
 
@@ -196,5 +208,114 @@ describe('restorePaymentsFromSpark bitcoin-withdrawal sender check', () => {
     });
 
     expect(mockCreateSavingsTransactions).not.toHaveBeenCalled();
+  });
+});
+describe('savings balances trust the SDK', () => {
+  const goal = id => ({ id, name: id, targetAmountMicros: 50e6 });
+  const ledger = (id, goalId, type, amountMicros) => ({
+    id,
+    goalId,
+    type,
+    amountMicros,
+    timestamp: 1700000000000,
+  });
+
+  async function init({ sdk, goals = [], transactions = [] }) {
+    mockGetTokensBalance.mockResolvedValue(sdk);
+    mockGetSavingsGoals.mockResolvedValue(goals);
+    mockGetAllSavingsTransactions.mockResolvedValue(transactions);
+    await act(async () => {
+      await ctx.initializeSavings();
+    });
+  }
+
+  it('never builds a dollar balance from the local ledger', async () => {
+    await init({
+      sdk: null,
+      transactions: [ledger('a', 'unallocated', 'bitcoinWithdrawal', 10e6)],
+    });
+
+    expect(ctx.savingsBalanceMicros).toBe(0);
+    expect(ctx.savingsBalance).toBe(0);
+  });
+
+  it('empties goals when the SDK reports an empty wallet', async () => {
+    await init({
+      sdk: 0,
+      goals: [goal('g1')],
+      transactions: [ledger('a', 'g1', 'deposit', 10e6)],
+    });
+
+    expect(ctx.savingsBalanceMicros).toBe(0);
+    expect(ctx.savingsGoals[0].currentAmountMicros).toBe(0);
+    expect(ctx.getGoalBalanceMicros('g1')).toBe(0);
+    expect(ctx.totalGoalsBalance).toBe(0);
+  });
+
+  it('scales goals down so they never exceed the SDK balance', async () => {
+    await init({
+      sdk: 8e6,
+      goals: [goal('g1'), goal('g2')],
+      transactions: [
+        ledger('a', 'g1', 'deposit', 12e6),
+        ledger('b', 'g2', 'deposit', 4e6),
+      ],
+    });
+
+    expect(ctx.getGoalBalanceMicros('g1')).toBe(6e6);
+    expect(ctx.getGoalBalanceMicros('g2')).toBe(2e6);
+    expect(ctx.totalGoalsBalance).toBe(8);
+  });
+
+  it('leaves goals alone when the wallet covers them', async () => {
+    await init({
+      sdk: 20e6,
+      goals: [goal('g1')],
+      transactions: [ledger('a', 'g1', 'deposit', 10e6)],
+    });
+
+    expect(ctx.savingsBalance).toBe(20);
+    expect(ctx.getGoalBalanceMicros('g1')).toBe(10e6);
+  });
+
+  it('keeps the last SDK balance when a read fails', async () => {
+    mockGetLocalStorageItem.mockImplementation(async key =>
+      key === 'savings_wallet_balance_micros' ? '5000000' : null,
+    );
+    await init({ sdk: null });
+
+    expect(ctx.savingsBalanceMicros).toBe(5e6);
+    expect(mockSetLocalStorageItem).not.toHaveBeenCalledWith(
+      'savings_wallet_balance_micros',
+      expect.anything(),
+    );
+  });
+});
+
+describe('refreshing after money moves', () => {
+  const expiredBeforeRead = () =>
+    expect(mockExpireViewerSync.mock.invocationCallOrder[0]).toBeLessThan(
+      mockGetTokensBalance.mock.invocationCallOrder.at(-1),
+    );
+
+  it.each([
+    [
+      'initializeSavings({ force: true })',
+      () => ctx.initializeSavings({ force: true }),
+    ],
+    ['refreshBalances()', () => ctx.refreshBalances()],
+  ])('%s forces a server resync before reading', async (_, refresh) => {
+    await act(async () => {
+      await ctx.initializeSavings();
+    });
+    jest.clearAllMocks();
+    mockGetTokensBalance.mockResolvedValue(2e6);
+
+    await act(async () => {
+      await refresh();
+    });
+
+    expiredBeforeRead();
+    expect(ctx.savingsBalanceMicros).toBe(2e6);
   });
 });
