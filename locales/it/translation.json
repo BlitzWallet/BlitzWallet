@@ -2942,6 +2942,7 @@
       },
       "confirmTxPage": {
         "failedToSend": "Invio fallito",
+        "messageNotDelivered": "Pagamento inviato, ma il tuo messaggio a questo contatto non è stato consegnato.",
         "paymentErrorMessage": "C'è stato un problema nell'inviare questo pagamento, riprova.",
         "sendReport": "Segnala un problema",
         "lnurlAuthSuccess": "Hai effettuato l'accesso e sei pronto.",

@@ -2968,6 +2968,7 @@
       },
       "confirmTxPage": {
         "failedToSend": "Не удалось отправить",
+        "messageNotDelivered": "Платёж отправлен, но ваше сообщение этому контакту не доставлено.",
         "confirmMessage": "{{direction}} успешно",
         "paymentErrorMessage": "Проблема с отправкой, попробуйте снова.",
         "sendReport": "Сообщить о проблеме",

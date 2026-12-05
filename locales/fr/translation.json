@@ -2942,6 +2942,7 @@
       },
       "confirmTxPage": {
         "failedToSend": "Échec de l'envoi",
+        "messageNotDelivered": "Paiement envoyé, mais votre message à ce contact n'a pas été délivré.",
         "confirmMessage": "{{direction}} avec succès",
         "paymentErrorMessage": "Il y a eu un problème lors de l'envoi de ce paiement, veuillez réessayer.",
         "sendReport": "Signaler un problème",

@@ -2942,6 +2942,7 @@
       },
       "confirmTxPage": {
         "failedToSend": "Misslyckades med att skicka",
+        "messageNotDelivered": "Betalningen har skickats, men ditt meddelande till den här kontakten levererades inte.",
         "confirmMessage": "{{direction}} framgångsrikt",
         "paymentErrorMessage": "Det uppstod ett problem med att skicka betalningen, vänligen försök igen.",
         "sendReport": "Rapportera ett problem",

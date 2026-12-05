@@ -18,6 +18,9 @@ export const LOCALSTORAGE_LAST_RECEIVED_TIME_KEY =
 export const CONTACTS_TRANSACTION_UPDATE_NAME = 'RECEIVED_CONTACTS EVENT';
 export const contactsSQLEventEmitter = new EventEmitter();
 
+const CURSOR_MAX_SKEW_MS = 600000;
+const isSaneCursor = ts => ts <= Date.now() + CURSOR_MAX_SKEW_MS;
+
 let messageQueue = [];
 let isProcessing = false;
 
@@ -61,7 +64,7 @@ export const getCachedMessages = async () => {
     for (const doc of result) {
       let savingKey = doc.contactPubKey;
       const parsedMessage = JSON.parse(doc.message);
-      if (doc.timestamp > newestTimestap) {
+      if (doc.timestamp > newestTimestap && isSaneCursor(doc.timestamp)) {
         newestTimestap = doc.timestamp;
       }
       const hasSavedConvorsation = returnObj[savingKey];
@@ -81,7 +84,9 @@ export const getCachedMessages = async () => {
     const retrivedLocalStorageItem = await getLocalStorageItem(
       LOCALSTORAGE_LAST_RECEIVED_TIME_KEY,
     );
-    const savedNewestTime = JSON.parse(retrivedLocalStorageItem) || 0;
+    const savedValue = JSON.parse(retrivedLocalStorageItem) || 0;
+    // Heal devices whose saved cursor was poisoned by a future timestamp.
+    const savedNewestTime = isSaneCursor(savedValue) ? savedValue : 0;
     const convertedTime = newestTimestap || getTwoWeeksAgoDate();
 
     console.log(
@@ -301,13 +306,19 @@ const setCashedMessages = async ({ newMessagesList, myPubKey }) => {
   } finally {
     if (newMessagesList?.length) {
       const newTimestamp = newMessagesList.reduce(
-        (max, item) => (item.timestamp > max ? item.timestamp : max),
+        (max, item) =>
+          item.timestamp > max && isSaneCursor(item.timestamp)
+            ? item.timestamp
+            : max,
         0,
       );
-      await setLocalStorageItem(
-        LOCALSTORAGE_LAST_RECEIVED_TIME_KEY,
-        JSON.stringify(newTimestamp),
-      );
+      // Only write a real value; 0 would rewind the stored cursor.
+      if (newTimestamp) {
+        await setLocalStorageItem(
+          LOCALSTORAGE_LAST_RECEIVED_TIME_KEY,
+          JSON.stringify(newTimestamp),
+        );
+      }
     }
     handleEventEmitterPost(
       contactsSQLEventEmitter,

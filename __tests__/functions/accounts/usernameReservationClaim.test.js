@@ -22,28 +22,51 @@ jest.mock('../../../app/functions', () => ({
   getLocalStorageItem: jest.fn(),
   setLocalStorageItem: jest.fn(),
 }));
-jest.mock('../../../app/functions/messaging/encodingAndDecodingMessages', () => ({
-  __esModule: true,
-  decryptMessage: jest.fn(),
-  encriptMessage: jest.fn(),
-}));
+jest.mock(
+  '../../../app/functions/messaging/encodingAndDecodingMessages',
+  () => ({
+    __esModule: true,
+    decryptMessage: jest.fn(),
+    encriptMessage: jest.fn(),
+  }),
+);
 jest.mock('../../../app/functions/accounts/childAccounts', () => ({
   __esModule: true,
   getNextChildDerivationIndex: jest.fn(),
 }));
 
+jest.mock('../../../app/functions/blitzProxyFetch', () => ({
+  __esModule: true,
+  blitzProxyFetch: jest.fn(),
+}));
+
 jest.mock('@react-native-firebase/firestore', () => {
   const store = new Map();
-  const snap = key => ({ exists: () => store.has(key), data: () => store.get(key) });
+  let __deniedFor = null; // uid whose reads of others' reservations are denied
+  const snap = key => ({
+    exists: () => store.has(key),
+    data: () => store.get(key),
+  });
   return {
     __esModule: true,
     __store: store,
+    __denyOthersFor: uid => {
+      __deniedFor = uid;
+    },
     getFirestore: () => ({}),
     doc: (_db, col, id) => ({ _key: `${col}/${id}` }),
     collection: (_db, col) => ({ _col: col }),
     query: (...args) => ({ _q: args }),
     where: (field, op, val) => ({ field, op, val }),
-    getDoc: async ref => snap(ref._key),
+    getDoc: async ref => {
+      const owner = store.get(ref._key)?.uid;
+      if (__deniedFor && owner && owner !== __deniedFor) {
+        const e = new Error('denied');
+        e.code = 'firestore/permission-denied';
+        throw e;
+      }
+      return snap(ref._key);
+    },
     getDocs: async () => ({ empty: true, docs: [] }), // blitzWalletUsers unseeded
     setDoc: async (ref, data) => {
       store.set(ref._key, data);
@@ -53,7 +76,15 @@ jest.mock('@react-native-firebase/firestore', () => {
     },
     runTransaction: async (_db, fn) => {
       const tx = {
-        get: async ref => snap(ref._key),
+        get: async ref => {
+          const owner = store.get(ref._key)?.uid;
+          if (__deniedFor && owner && owner !== __deniedFor) {
+            const e = new Error('denied');
+            e.code = 'firestore/permission-denied';
+            throw e;
+          }
+          return snap(ref._key);
+        },
         // Mirror `usernames/` rules: create is allowed, update is denied
         // (`allow update: if false`). A set on an existing doc is an update, so
         // reject it — this is the guard that catches a regression of the
@@ -87,14 +118,22 @@ const {
   ownsUniqueNameReservation,
   isUniqueNameAvailable,
 } = require('../../../db');
-const { __store } = require('@react-native-firebase/firestore');
+const {
+  __store,
+  __denyOthersFor,
+} = require('@react-native-firebase/firestore');
+const { blitzProxyFetch } = require('../../../app/functions/blitzProxyFetch');
 
 beforeEach(() => {
   __store.clear();
+  __denyOthersFor(null);
+  blitzProxyFetch.mockReset();
 });
 
 test('first claim succeeds and is owned by the caller', async () => {
-  expect(await claimUniqueName('uidA', null, 'Alice')).toEqual({ status: 'ok' });
+  expect(await claimUniqueName('uidA', null, 'Alice')).toEqual({
+    status: 'ok',
+  });
   expect(await ownsUniqueNameReservation('uidA', 'alice')).toBe(true);
   expect(await ownsUniqueNameReservation('uidB', 'alice')).toBe(false);
 });
@@ -121,7 +160,9 @@ test('successful rename releases the old reservation', async () => {
 
 test('self-reclaim of an own reservation returns ok', async () => {
   await claimUniqueName('uidA', null, 'alice');
-  expect(await claimUniqueName('uidA', null, 'alice')).toEqual({ status: 'ok' });
+  expect(await claimUniqueName('uidA', null, 'alice')).toEqual({
+    status: 'ok',
+  });
   expect(await ownsUniqueNameReservation('uidA', 'alice')).toBe(true);
 });
 
@@ -176,13 +217,32 @@ test('concurrent claims of the same name: exactly one wins, loser keeps its old 
   }
 });
 
-test('isUniqueNameAvailable: free, self-owned, and taken', async () => {
-  // Free (no reservation, blitzWalletUsers query empty).
-  expect(await isUniqueNameAvailable('uidA', 'alice')).toBe(true);
+test('old name owned by someone else is never read in the tx or deleted', async () => {
+  await claimUniqueName('uidA', null, 'theirs');
+  __denyOthersFor('uidB'); // rules: others' reservations are permission-denied
+  const res = await claimUniqueName('uidB', 'theirs', 'mine');
+  expect(res).toEqual({ status: 'ok' });
+  expect(__store.get('usernames/theirs')).toEqual({ uid: 'uidA' });
+  expect(__store.get('usernames/mine')).toEqual({ uid: 'uidB' });
+});
 
+test('permission-denied from the transaction returns NAME_TAKEN', async () => {
   await claimUniqueName('uidA', null, 'alice');
-  // Self-reclaim: owned by the same uid → still available.
-  expect(await isUniqueNameAvailable('uidA', 'alice')).toBe(true);
-  // Taken by someone else.
-  expect(await isUniqueNameAvailable('uidB', 'alice')).toBe(false);
+  __denyOthersFor('uidB'); // tx.get(newRef) on A's reservation is denied
+  expect(await claimUniqueName('uidB', null, 'alice')).toEqual({
+    status: 'NAME_TAKEN',
+  });
+});
+
+test('isUniqueNameAvailable delegates to names/available (unique)', async () => {
+  blitzProxyFetch.mockResolvedValue({
+    ok: true,
+    json: async () => ({ available: true }),
+  });
+  expect(await isUniqueNameAvailable('uidA', 'Alice')).toBe(true);
+  expect(blitzProxyFetch.mock.calls[0][0]).toBe(
+    '/app/names/available?kind=unique&name=alice',
+  );
+  blitzProxyFetch.mockRejectedValue(new Error('net'));
+  expect(await isUniqueNameAvailable('uidA', 'alice')).toBe(false);
 });

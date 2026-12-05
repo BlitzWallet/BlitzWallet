@@ -1,4 +1,4 @@
-import { getDataFromCollection } from '../../../../../../db';
+import { getPublicUser } from '../../../../../../db';
 
 export default async function getReceiveAddressAndContactForContactsPayment({
   sendingAmountSat,
@@ -37,10 +37,7 @@ export default async function getReceiveAddressAndContactForContactsPayment({
         receiveAddress = retrivedContact?.contacts?.myProfile?.sparkAddress;
       } else throw new Error('errormessages.legacyContactError');
     } else {
-      retrivedContact = await getDataFromCollection(
-        'blitzWalletUsers',
-        selectedContact.uuid,
-      );
+      retrivedContact = await getPublicUser(selectedContact.uuid);
 
       if (!retrivedContact) throw new Error('errormessages.fullDeeplinkError');
 

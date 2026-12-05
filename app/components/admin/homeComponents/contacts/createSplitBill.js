@@ -18,7 +18,7 @@ import { useServerTimeOnly } from '../../../../../context-store/serverTime';
 import { useSparkWallet } from '../../../../../context-store/sparkContext';
 import { useGlobalInsets } from '../../../../../context-store/insetsProvider';
 import { bulkPaymentRequest } from '../../../../functions/spark/bulkPaymentFunctions';
-import { getDocsByIds } from '../../../../../db';
+import { getPublicUsers } from '../../../../../db';
 import {
   CENTER,
   CONTENT_KEYBOARD_OFFSET,
@@ -456,10 +456,9 @@ export default function CreateSplitBill(props) {
         return;
       }
 
-      const users = await getDocsByIds(
-        'blitzWalletUsers',
-        recipients.map(r => r.contact.uuid),
-      );
+      const ids = recipients.map(r => r.contact.uuid);
+      const byId = await getPublicUsers(ids);
+      const users = ids.map(id => (byId[id] ? { id, ...byId[id] } : null));
       // Join docs to recipients by uuid — an index-based join after dropping
       // missing docs pairs payments with the wrong contact's spark address.
       const { matched, missing } = matchSplitRecipientsToUsers(

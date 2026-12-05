@@ -4,8 +4,8 @@ import { useGlobalContextProvider } from '../../../../../../context-store/contex
 import { useNavigation } from '@react-navigation/native';
 import FormattedSatText from '../../../../../functions/CustomElements/satTextDisplay';
 import GetThemeColors from '../../../../../hooks/themeColors';
-import { getDataFromCollection, updateMessage } from '../../../../../../db';
-import { sendPushNotification } from '../../../../../functions/messaging/publishMessage';
+import { getPublicUser, updateMessage } from '../../../../../../db';
+import { buildContactNotification } from '../../../../../functions/messaging/publishMessage';
 import { useGlobalThemeContext } from '../../../../../../context-store/theme';
 import { useKeysContext } from '../../../../../../context-store/keys';
 import CustomButton from '../../../../../functions/CustomElements/button';
@@ -290,35 +290,13 @@ export default function ContactsTransactionItem(props) {
         delete newMessage.didSend;
         delete newMessage.wasSeen;
 
-        const retrivedContact = await getDataFromCollection(
-          'blitzWalletUsers',
-          selectedContact.uuid,
-        );
+        const retrivedContact = await getPublicUser(selectedContact.uuid);
 
         if (!retrivedContact) {
           throw new Error(t('errormessages.userDataFetchError'));
         }
 
         const currentTime = getServerTime();
-
-        const useNewNotifications = !!retrivedContact.isUsingNewNotifications;
-
-        const notificationData = {
-          isUpdate: true,
-          [useNewNotifications ? 'option' : 'message']: useNewNotifications
-            ? didPay
-              ? 'paid'
-              : 'declined'
-            : t(
-                'contacts.internalComponents.contactsTransactions.pushNotificationUpdateMessage',
-                {
-                  name: myProfile.name || myProfile.uniqueName,
-                  option: didPay
-                    ? t('transactionLabelText.paidLower')
-                    : t('transactionLabelText.declinedLower'),
-                },
-              ),
-        };
 
         const updateMessageParams = retrivedContact.isUsingEncriptedMessaging
           ? {
@@ -338,23 +316,20 @@ export default function ContactsTransactionItem(props) {
               currentTime,
             };
 
-        const [didPublishNotification, didUpdateMessage] = await Promise.all([
-          sendPushNotification({
-            selectedContactUsername: selectedContact.uniqueName,
-            myProfile,
-            data: notificationData,
-            privateKey: contactsPrivateKey,
-            retrivedContact,
-            masterInfoObject,
+        const didUpdateMessage = await updateMessage({
+          ...updateMessageParams,
+          notification: buildContactNotification({
+            isUpdate: true,
+            option: didPay ? 'paid' : 'declined',
           }),
-          updateMessage(updateMessageParams),
-        ]);
+        });
 
         if (!didUpdateMessage && usingOnPage) {
           navigate.navigate('ErrorScreen', {
             errorMessage: t('errormessages.updateContactMessageError'),
           });
         }
+        return !!didUpdateMessage;
       } catch (err) {
         console.error('Update payment status error:', err);
         if (usingOnPage) {
@@ -362,6 +337,7 @@ export default function ContactsTransactionItem(props) {
             errorMessage: t('errormessages.declinePaymentError'),
           });
         }
+        return false;
       } finally {
         if (usingOnPage) {
           setIsLoading(prev => ({

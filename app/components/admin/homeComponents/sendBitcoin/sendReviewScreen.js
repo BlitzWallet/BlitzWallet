@@ -377,7 +377,7 @@ export default function SendReviewScreen(props) {
             }
           : {}),
       };
-      publishMessage({
+      return publishMessage({
         toPubKey: selectedContact.uuid,
         fromPubKey: globalContactsInformation.myProfile.uuid,
         data: {
@@ -530,6 +530,35 @@ export default function SendReviewScreen(props) {
         isSendingPayingEventEmiiter.emit(SENDING_PAYMENT_EVENT_NAME, false);
       }
 
+      // Payment succeeeded and we need to send a contact message
+      // Resolves false when the contact message didn't reach the server; the
+      // confirm page then says the payment went but the message didn't.
+      let messageDelivery = null;
+      if (
+        paymentResponse.didWork &&
+        ((fromPage === 'contacts' && paymentResponse.response?.id) ||
+          fromPage === 'paylink')
+      ) {
+        let timer;
+        try {
+          messageDelivery = await Promise.race([
+            Promise.resolve(
+              effectivePublishMessageFunc(
+                paymentResponse.response.id,
+                convertedSendAmount,
+              ),
+            ).catch(() => false),
+            new Promise(res => {
+              timer = setTimeout(() => res(false), 12000);
+            }),
+          ]);
+        } catch (err) {
+          messageDelivery = false;
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+
       // Success: the dust finishes spreading before the Sent screen
       // condenses it back into the amount.
       if (paymentResponse.didWork) await waitForDustSpread(reduced);
@@ -539,15 +568,6 @@ export default function SendReviewScreen(props) {
       }
 
       if (paymentResponse.didWork) {
-        if (
-          (fromPage === 'contacts' && paymentResponse.response?.id) ||
-          fromPage === 'paylink'
-        ) {
-          effectivePublishMessageFunc(
-            paymentResponse.response.id,
-            convertedSendAmount,
-          );
-        }
         requestAnimationFrame(() => {
           requestAnimationFrame(() => {
             navigate.navigate('ConfirmTxPage', {
@@ -560,6 +580,7 @@ export default function SendReviewScreen(props) {
               paymentDisplay: primaryDisplayRef.current,
               displayAmount,
               displayTokenTicker,
+              messageDelivery,
             });
           });
         });

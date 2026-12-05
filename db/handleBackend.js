@@ -66,6 +66,8 @@ async function callProxy(method, em, publicKey, signal) {
   }
   if (!response.ok) {
     const message = `backend ${method} failed: ${response.status}`;
+    // 4xx (incl. 429 per-IP limit) never falls back: routing around the
+    // proxy's limits would defeat them.
     throw response.status >= 500 ? unavailable(message) : new Error(message);
   }
   const body = await response.json();

@@ -2942,6 +2942,7 @@
       },
       "confirmTxPage": {
         "failedToSend": "Yónnee bi antuwul",
+        "messageNotDelivered": "Yónnee bi antu na, waaye sa bataaxal bi nga yónnee ci jokkoo bii jotul.",
         "confirmMessage": "{{direction}} antu na",
         "paymentErrorMessage": "Am na jafe-jafe ci yónnee fey bii, jéemaatal.",
         "sendReport": "Xamle jafe-jafe",

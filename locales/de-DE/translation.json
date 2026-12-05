@@ -2942,6 +2942,7 @@
       },
       "confirmTxPage": {
         "failedToSend": "Senden fehlgeschlagen",
+        "messageNotDelivered": "Zahlung gesendet, aber Ihre Nachricht an diesen Kontakt wurde nicht zugestellt.",
         "paymentErrorMessage": "Beim Senden dieser Zahlung ist ein Problem aufgetreten. Bitte versuchen Sie es erneut.",
         "sendReport": "Problem melden",
         "lnurlAuthSuccess": "Sie sind angemeldet und können loslegen.",

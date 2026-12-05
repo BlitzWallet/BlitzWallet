@@ -16,7 +16,7 @@ import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { CENTER, MAX_WEB_CONTENT_WIDTH } from '../../../../constants';
 import useBlockSendDuringExit from '../../../../functions/unilateralExit/useBlockSendDuringExit';
 import { useGlobalContactsInfo } from '../../../../../context-store/globalContacts';
-import { getDataFromCollection } from '../../../../../db';
+import { getPublicUser } from '../../../../../db';
 
 const EMPTY_PAYMENT_INFO = {};
 
@@ -91,7 +91,7 @@ export default function SendPaymentScreen(props) {
         ? decodedAddedContacts.find(contact => contact.uuid === uuid)
         : undefined;
       const retrivedContact = addedContact
-        ? await getDataFromCollection('blitzWalletUsers', addedContact.uuid)
+        ? await getPublicUser(addedContact.uuid)
         : null;
       if (!isMountedRef.current || requestId !== requestIdRef.current) return;
 

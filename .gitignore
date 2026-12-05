@@ -95,6 +95,7 @@ audit/
 opencode.json
 .opencodeignore
 firestore.rules
+firestore.post-migration.rules
 firestore-rules
 docs/firestore-rules-audit-2026-08.md
 security_reviews

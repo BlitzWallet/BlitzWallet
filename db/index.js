@@ -13,8 +13,6 @@ import {
   getDoc,
   doc,
   setDoc,
-  limit,
-  addDoc,
   writeBatch,
   or,
   orderBy,
@@ -40,6 +38,17 @@ import {
   normalizePairingName,
 } from '../app/functions/accounts/childPairing';
 import { blitzProxyFetch } from '../app/functions/blitzProxyFetch';
+import { postContactMessages } from './appProxy';
+export {
+  getPublicUser,
+  getPublicUsers,
+  searchUsers,
+  getSingleContact,
+  isUniqueNameAvailable,
+  canUsePOSName,
+  isValidNip5Name,
+  postContactMessages,
+} from './appProxy';
 export const LOCAL_STORED_USER_DATA_KEY = 'LOCAL_USER_OBJECT';
 
 export async function addDataToCollection(dataObject, collectionName, uuid) {
@@ -161,25 +170,47 @@ export async function claimUniqueName(uid, oldLower, newLower) {
     const oldRef =
       oldId && oldId !== newId ? doc(db, 'usernames', oldId) : null;
 
-    let status = 'ok';
-    await runTransaction(db, async tx => {
-      // Firestore requires all reads before any write.
-      const newSnap = await tx.get(newRef);
-      const oldSnap = oldRef ? await tx.get(oldRef) : null;
+    // Reservations owned by someone else are permission-denied on read, so
+    // only touch oldRef when a plain get proves it is ours.
+    let ownsOld = false;
+    if (oldRef) {
+      try {
+        const snap = await getDoc(oldRef);
+        ownsOld = snap.exists() && snap.data().uid === uid;
+      } catch {
+        ownsOld = false;
+      }
+    }
 
-      if (newSnap.exists() && newSnap.data().uid !== uid) {
-        status = 'NAME_TAKEN'; // do NOT touch oldRef — never orphan current name
-        return;
+    let status = 'ok';
+    try {
+      await runTransaction(db, async tx => {
+        // Firestore requires all reads before any write.
+        const newSnap = await tx.get(newRef);
+        const oldSnap = ownsOld ? await tx.get(oldRef) : null;
+
+        if (newSnap.exists() && newSnap.data().uid !== uid) {
+          status = 'NAME_TAKEN'; // do NOT touch oldRef — never orphan current name
+          return;
+        }
+        // Create-only: a set on an existing doc is an `update`, which the rules
+        // deny (usernames/ has `allow update: if false`). When the caller already
+        // owns the reservation (self-reclaim / rename-back), skip the write — the
+        // reservation is already ours, so returning ok is correct.
+        if (!newSnap.exists()) tx.set(newRef, { uid });
+        if (oldSnap && oldSnap.exists() && oldSnap.data().uid === uid) {
+          tx.delete(oldRef);
+        }
+      });
+    } catch (e) {
+      if (
+        e?.code === 'firestore/permission-denied' ||
+        e?.code === 'permission-denied'
+      ) {
+        return { status: 'NAME_TAKEN' };
       }
-      // Create-only: a set on an existing doc is an `update`, which the rules
-      // deny (usernames/ has `allow update: if false`). When the caller already
-      // owns the reservation (self-reclaim / rename-back), skip the write — the
-      // reservation is already ours, so returning ok is correct.
-      if (!newSnap.exists()) tx.set(newRef, { uid });
-      if (oldSnap && oldSnap.exists() && oldSnap.data().uid === uid) {
-        tx.delete(oldRef);
-      }
-    });
+      throw e;
+    }
     return { status };
   } catch (e) {
     console.error('Error claiming unique name:', e);
@@ -197,24 +228,6 @@ export async function ownsUniqueNameReservation(uid, lower) {
     return snap.exists() && snap.data().uid === uid;
   } catch (e) {
     console.error('Error checking name reservation:', e);
-    return false;
-  }
-}
-
-/**
- * Available iff no blitzWalletUsers profile displays the name AND the reservation
- * is free or already owned by `uid` (self-reclaim of an orphaned own name).
- */
-export async function isUniqueNameAvailable(uid, lower) {
-  try {
-    const id = normalizePairingName(lower);
-    if (!id) return false;
-    const nameFree = await isValidUniqueName('blitzWalletUsers', id);
-    if (!nameFree) return false;
-    const snap = await getDoc(doc(db, 'usernames', id));
-    return !snap.exists() || snap.data().uid === uid;
-  } catch (e) {
-    console.error('Error checking name availability:', e);
     return false;
   }
 }
@@ -282,21 +295,6 @@ export async function getDataFromCollection(collectionName, uuid) {
   }
 }
 
-export async function getDocsByIds(collectionName, docIds) {
-  if (!docIds || docIds.length === 0) return [];
-
-  const db = getFirestore();
-
-  const docRefs = docIds.map(id => doc(db, collectionName, id));
-
-  const snapshots = await Promise.all(docRefs.map(ref => getDoc(ref)));
-
-  return snapshots.map(snap => {
-    if (!snap.exists()) return null;
-    return { id: snap.id, ...snap.data() };
-  });
-}
-
 /**
  * Removes one id from the user's accountsLnurl registry map. setDoc merge can
  * add/overwrite map keys but never delete one, so pruning (deleted imported
@@ -349,154 +347,6 @@ export async function batchDeleteLnurlPayments(uuid, paymentIds) {
   }
 }
 
-// Might be able to change from get docs to get doc
-export async function isValidUniqueName(
-  collectionName = 'blitzWalletUsers',
-  wantedName,
-) {
-  try {
-    crashlyticsLogReport('Seeing if the unique name exists');
-    const usersRef = collection(db, collectionName);
-    const q = query(
-      usersRef,
-      where(
-        'contacts.myProfile.uniqueNameLower',
-        '==',
-        wantedName.toLowerCase(),
-      ),
-    );
-    const querySnapshot = await getDocs(q);
-    return querySnapshot.empty;
-  } catch (error) {
-    console.error('Error checking unique name:', error);
-    crashlyticsRecordErrorReport(error.message);
-    return false;
-  }
-}
-
-export async function getSingleContact(
-  wantedName,
-  collectionName = 'blitzWalletUsers',
-) {
-  try {
-    crashlyticsLogReport('Getting single contact');
-    const key = String(wantedName || '').toLowerCase();
-
-    const id = normalizePairingName(key);
-    const reservation = id ? await getDoc(doc(db, 'usernames', id)) : null;
-    if (reservation?.exists()) {
-      const owner = await getDoc(
-        doc(db, collectionName, reservation.data().uid),
-      );
-      const ownerName = owner.exists()
-        ? owner.data()?.contacts?.myProfile?.uniqueNameLower
-        : '';
-      return normalizePairingName(ownerName) === id ? [owner.data()] : [];
-    }
-
-    // Legacy unreserved name: only an unambiguous single holder resolves.
-    const usersRef = collection(db, collectionName);
-    const q = query(
-      usersRef,
-      where('contacts.myProfile.uniqueNameLower', '==', key),
-      limit(2),
-    );
-    const querySnapshot = await getDocs(q);
-    if (querySnapshot.size > 1) {
-      const duplicateError = new Error('Multiple users share this username');
-      duplicateError.code = 'DUPLICATE_USERNAME';
-      throw duplicateError;
-    }
-    return querySnapshot.docs.map(doc => doc.data());
-  } catch (error) {
-    if (error.code === 'DUPLICATE_USERNAME') throw error;
-    console.error('Error fetching contact:', error);
-    crashlyticsLogReport(error.message);
-    return [];
-  }
-}
-
-// Might be able to change from get docs to get doc
-export async function canUsePOSName(
-  collectionName = 'blitzWalletUsers',
-  wantedName,
-) {
-  try {
-    crashlyticsLogReport('Seeing if you can use point-of-sale name');
-    const usersRef = collection(db, collectionName);
-    const q = query(
-      usersRef,
-      where('posSettings.storeNameLower', '==', wantedName.toLowerCase()),
-    );
-    const querySnapshot = await getDocs(q);
-    return querySnapshot.empty;
-  } catch (error) {
-    console.error('Error checking POS name:', error);
-    crashlyticsLogReport(error.message);
-    return false;
-  }
-}
-
-export async function searchUsers(
-  searchTerm,
-  collectionName = 'blitzWalletUsers',
-) {
-  const parsedSearchTerm = searchTerm.trim();
-  if (!parsedSearchTerm) return [];
-
-  try {
-    crashlyticsLogReport('Searching database for users');
-    const usersRef = collection(db, collectionName);
-    const term = parsedSearchTerm.toLowerCase();
-
-    // Execute two separate queries and merge results
-    const uniqueNameQuery = query(
-      usersRef,
-      where('contacts.myProfile.uniqueNameLower', '>=', term),
-      where('contacts.myProfile.uniqueNameLower', '<=', term + '\uffff'),
-      limit(5),
-    );
-
-    const nameQuery = query(
-      usersRef,
-      where('contacts.myProfile.nameLower', '>=', term),
-      where('contacts.myProfile.nameLower', '<=', term + '\uffff'),
-      limit(5),
-    );
-
-    // Execute both queries
-    const [uniqueNameSnapshot, nameSnapshot] = await Promise.all([
-      getDocs(uniqueNameQuery),
-      getDocs(nameQuery),
-    ]);
-
-    // Combine results, removing duplicates using Map
-    const uniqueUsers = new Map();
-
-    // Process uniqueName results
-    uniqueNameSnapshot.docs.forEach(doc => {
-      const profile = doc.data().contacts?.myProfile;
-      if (profile?.uuid) {
-        uniqueUsers.set(profile.uuid, profile);
-      }
-    });
-
-    // Process name results
-    nameSnapshot.docs.forEach(doc => {
-      const profile = doc.data().contacts?.myProfile;
-      if (profile?.uuid) {
-        uniqueUsers.set(profile.uuid, profile);
-      }
-    });
-
-    return Array.from(uniqueUsers.values());
-  } catch (error) {
-    console.error('Error searching users:', error);
-    crashlyticsRecordErrorReport(error.message);
-    return [];
-  }
-}
-
 export async function updateMessage({
   newMessage,
   fromPubKey,
@@ -505,42 +355,49 @@ export async function updateMessage({
   retrivedContact,
   privateKey,
   currentTime,
+  notification,
 }) {
   try {
     crashlyticsLogReport('Starting updating contact message');
-    const messagesRef = collection(db, 'contactMessages');
     const timestamp = new Date().getTime();
-    const useEncription = retrivedContact.isUsingEncriptedMessaging;
-
-    let message = {
-      fromPubKey,
-      toPubKey,
-      message: newMessage,
-      timestamp,
-      serverTimestamp: currentTime,
-      isGiftCard: !!newMessage?.giftCardInfo,
-    };
 
     if (onlySaveToLocal) {
       queueSetCashedMessages({
-        newMessagesList: [message],
+        newMessagesList: [
+          {
+            fromPubKey,
+            toPubKey,
+            message: newMessage,
+            timestamp,
+            serverTimestamp: currentTime,
+            isGiftCard: !!newMessage?.giftCardInfo,
+          },
+        ],
         myPubKey: fromPubKey,
       });
       return true;
     }
 
-    if (useEncription) {
-      let messgae =
-        typeof message.message === 'string'
-          ? message.message
-          : JSON.stringify(message.message);
-      const encripted = encriptMessage(privateKey, toPubKey, messgae);
-      message.message = encripted;
+    let message = newMessage;
+    if (retrivedContact.isUsingEncriptedMessaging) {
+      message = encriptMessage(
+        privateKey,
+        toPubKey,
+        typeof newMessage === 'string'
+          ? newMessage
+          : JSON.stringify(newMessage),
+      );
     }
 
-    await addDoc(messagesRef, message);
-    console.log('New message was published:', message);
-    return true;
+    return await postContactMessages([
+      {
+        fromPubKey,
+        toPubKey,
+        message,
+        isGiftCard: !!newMessage?.giftCardInfo,
+        ...(notification ? { notification } : {}),
+      },
+    ]);
   } catch (err) {
     console.error('Error updating message:', err);
     return false;
@@ -550,45 +407,37 @@ export async function updateMessage({
 export async function bulkUpdateMessages(messages) {
   try {
     crashlyticsLogReport('Starting bulk update contact messages');
-    const batch = writeBatch(db);
-    const messagesRef = collection(db, 'contactMessages');
-    const timestamp = new Date().getTime();
-
-    for (const {
-      fromPubKey,
-      toPubKey,
-      newMessage,
-      retrivedContact,
-      privateKey,
-      currentTime,
-    } of messages) {
-      const useEncription = retrivedContact.isUsingEncriptedMessaging;
-      let message = {
+    const items = messages.map(
+      ({
         fromPubKey,
         toPubKey,
-        message: newMessage,
-        timestamp,
-        serverTimestamp: currentTime,
-        isGiftCard: !!newMessage?.giftCardInfo,
-      };
-
-      if (useEncription) {
-        const msgStr =
-          typeof message.message === 'string'
-            ? message.message
-            : JSON.stringify(message.message);
-        message.message = encriptMessage(privateKey, toPubKey, msgStr);
-      }
-
-      batch.set(doc(messagesRef), message);
-    }
-
-    await batch.commit();
-    console.log('Bulk messages committed:', messages.length);
-    return true;
+        newMessage,
+        retrivedContact,
+        privateKey,
+        notification,
+      }) => {
+        let message = newMessage;
+        if (retrivedContact.isUsingEncriptedMessaging) {
+          message = encriptMessage(
+            privateKey,
+            toPubKey,
+            typeof newMessage === 'string'
+              ? newMessage
+              : JSON.stringify(newMessage),
+          );
+        }
+        return {
+          fromPubKey,
+          toPubKey,
+          message,
+          isGiftCard: !!newMessage?.giftCardInfo,
+          ...(notification ? { notification } : {}),
+        };
+      },
+    );
+    return await postContactMessages(items);
   } catch (err) {
     console.error('Error bulk updating messages:', err);
-
     return false;
   }
 }
@@ -696,22 +545,6 @@ function processWithRAF(allMessages, myPubKey, privateKey) {
   });
 }
 
-export async function isValidNip5Name(wantedName) {
-  try {
-    crashlyticsLogReport('Seeing if the unique name exists');
-    const usersRef = collection(db, 'nip5Verification');
-    const q = query(
-      usersRef,
-      where('nameLower', '==', wantedName.toLowerCase()),
-    );
-    const querySnapshot = await getDocs(q);
-    return querySnapshot.empty;
-  } catch (error) {
-    console.error('Error checking unique name:', error);
-    crashlyticsRecordErrorReport(error.message);
-    return false;
-  }
-}
 export async function addNip5toCollection(dataObject, uuid) {
   try {
     if (!uuid) throw Error('Not authenticated');
