@@ -1365,7 +1365,8 @@
         "invoiceDetails": "Mingi yeb leerali yi",
         "timeoutError": "Liggéey bi yàgg na lool. Jéemaatal.",
         "payingToSameAddress": "Mënuloo yónnee fey {{addressType}} ci sa bopp",
-        "blitzUserNotFound": "Gisunu jëfandikukat bu Blitz bi"
+        "blitzUserNotFound": "Gisunu jëfandikukat bu Blitz bi",
+        "lnurlRateChanged": "Njëg gi soppiku na li dale ci bi nga bindee xaalis bi. Dellul te seet xaalis bi ci kanam."
       },
       "errorScreen": {
         "ok": "Baax na",
@@ -1427,6 +1428,11 @@
         "balanceError": "Sa xaalis doyul ngir matal fey bii",
         "swapMinimumError": "Wecci {{currency1}} jëm {{currency2}} war na tollu {{amount}} lu néew néew",
         "flashnetOffineError": "Wecci ci diggante Dolaar ak Bitcoin taxaw na léegi. Jéemaatal ci kanam."
+      },
+      "lnurlAuthConfirm": {
+        "title": "Dangay bëgg a dugg",
+        "desc": "{{domain}} dafa lay ñaan nga dugg ak sa portefeuille. Bul wéy su dul yaw ci boppam a tàmbali dugg bii.",
+        "button": "Dugg"
       }
     },
     "switchOption": {

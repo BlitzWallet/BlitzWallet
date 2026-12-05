@@ -1365,7 +1365,8 @@
         "invoiceDetails": "Loading details",
         "timeoutError": "The process took too long to complete. Please try again.",
         "payingToSameAddress": "You cannot send a {{addressType}} payment to yourself",
-        "blitzUserNotFound": "Blitz user not found"
+        "blitzUserNotFound": "Blitz user not found",
+        "lnurlRateChanged": "The price changed since you entered the amount. Go back and check the amount again."
       },
       "errorScreen": {
         "ok": "OK",
@@ -1427,6 +1428,11 @@
         "balanceError": "Insufficient balance to complete this payment",
         "swapMinimumError": "{{currency1}} to {{currency2}} swaps require a minimum of {{amount}}",
         "flashnetOffineError": "Conversions between Dollars and Bitcoin are currently offline. Please try again later."
+      },
+      "lnurlAuthConfirm": {
+        "title": "You're about to log in",
+        "desc": "{{domain}} is asking you to log in. Only continue if you started this login yourself.",
+        "button": "Log in"
       }
     },
     "switchOption": {

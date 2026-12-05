@@ -43,3 +43,9 @@ Reports of particular interest include:
 ## Supported Versions
 
 Only the latest release of Blitz is supported with security updates. Please make sure you are running the most recent version, and update before reporting if possible.
+
+## Acknowledgments
+
+Thank you to the researchers who have responsibly disclosed security issues to us:
+
+- [tcp-raw](https://github.com/tcp-raw): (December 2026)

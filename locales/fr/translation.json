@@ -1365,7 +1365,8 @@
         "invoiceDetails": "Détails du chargement",
         "timeoutError": "Le processus a pris trop de temps pour se terminer. Veuillez réessayer.",
         "payingToSameAddress": "Vous ne pouvez pas envoyer un paiement {{addressType}} à vous-même.",
-        "blitzUserNotFound": "Utilisateur Blitz introuvable"
+        "blitzUserNotFound": "Utilisateur Blitz introuvable",
+        "lnurlRateChanged": "Le prix a changé depuis que vous avez saisi le montant. Revenez en arrière et vérifiez à nouveau le montant."
       },
       "errorScreen": {
         "ok": "OK",
@@ -1427,6 +1428,11 @@
         "checkAddress": "Vérifiez qu'elle correspond à celle qu'on vous a donnée.",
         "checkAddress_receive": "Vérifiez qu'elle correspond à celle que vous avez partagée.",
         "splitType": "Type de partage"
+      },
+      "lnurlAuthConfirm": {
+        "title": "Vous êtes sur le point de vous connecter",
+        "desc": "{{domain}} vous demande de vous connecter avec votre portefeuille. Continuez uniquement si vous avez lancé cette connexion vous-même.",
+        "button": "Se connecter"
       }
     },
     "switchOption": {

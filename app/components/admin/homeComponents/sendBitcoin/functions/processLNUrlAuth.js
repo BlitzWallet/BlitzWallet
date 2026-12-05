@@ -1,33 +1,35 @@
 import { crashlyticsLogReport } from '../../../../../functions/crashlyticsLogs';
-import { lnurlAuth } from '../../../../../functions/lnurl/lnurlAuth';
+
+// Lightning Addresses are for paying, not logging in. A login reply there lets
+// any address owner point the wallet at another service's login.
+const LIGHTNING_ADDRESS = /^[^@\s/:]+@[^@\s/]+$/;
 
 export default async function processLNUrlAuth(input, context) {
-  const { navigate, setLoadingMessage, t, accountMnemoinc } = context;
+  const { navigate, t } = context;
 
   crashlyticsLogReport('Handling LNURL auth');
-  setLoadingMessage(
-    t('wallet.sendPages.handlingAddressErrors.lnurlAuthStartMeessage'),
-  );
 
+  let isValidCallback = false;
   try {
-    await lnurlAuth({
-      k1: input.data.k1,
-      callback: input.data.callback,
-      mnemonic: accountMnemoinc,
-    });
-  } catch (err) {
-    console.log('LNURL auth error', err);
+    isValidCallback = !!new URL(input.data.callback).hostname;
+  } catch {}
+
+  if (
+    LIGHTNING_ADDRESS.test(input.data.address || '') ||
+    !isValidCallback ||
+    !/^[0-9a-fA-F]{64}$/.test(input.data.k1 || '')
+  ) {
     throw new Error(
-      err.isServiceRejection
-        ? t('wallet.sendPages.handlingAddressErrors.lnurlFailedAuthMessage')
-        : t('errormessages.tryAgain'),
+      t('wallet.sendPages.handlingAddressErrors.lnurlFailedAuthMessage'),
     );
   }
 
+  // Nothing is signed here: the user confirms the service first.
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
-      navigate.navigate('ConfirmTxPage', {
-        useLNURLAuth: true,
+      navigate.replace('LNURLAuthConfirm', {
+        k1: input.data.k1,
+        callback: input.data.callback,
       });
     });
   });

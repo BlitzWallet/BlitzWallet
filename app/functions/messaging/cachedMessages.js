@@ -265,11 +265,21 @@ const setCashedMessages = async ({ newMessagesList, myPubKey }) => {
               ],
             );
           } else {
+            // A message is only ever updated to pay or decline a request. Only
+            // the other side of this chat may do that, and only the outcome
+            // fields may change: amounts, direction and labels stay as first
+            // received.
+            if (hasSavedMessage.contactPubKey !== contactsPubKey) continue;
+            if (!parsedMessage.message?.isRequest) continue;
+
             const updatedMessage = {
               ...parsedMessage,
               message: {
                 ...parsedMessage.message,
-                ...newMessage.message,
+                isRedeemed:
+                  newMessage.message.isRedeemed ??
+                  parsedMessage.message.isRedeemed,
+                txid: newMessage.message.txid ?? parsedMessage.message.txid,
               },
               timestamp: timestamp,
             };
@@ -277,11 +287,12 @@ const setCashedMessages = async ({ newMessagesList, myPubKey }) => {
             await sqlLiteDB.runAsync(
               `UPDATE ${SQL_TABLE_NAME} 
                SET message = ?, timestamp = ? 
-               WHERE messageUUID = ?;`,
+               WHERE messageUUID = ? AND contactPubKey = ?;`,
               [
                 JSON.stringify(updatedMessage),
                 timestamp,
                 parsedMessage.message.uuid,
+                contactsPubKey,
               ],
             );
           }

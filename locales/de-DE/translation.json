@@ -1365,7 +1365,8 @@
         "invoiceDetails": "Details werden geladen…",
         "timeoutError": "Der Vorgang hat zu lange gedauert. Bitte versuchen Sie es erneut.",
         "payingToSameAddress": "Sie können keine {{addressType}}-Zahlung an sich selbst senden.",
-        "blitzUserNotFound": "Blitz-Benutzer nicht gefunden"
+        "blitzUserNotFound": "Blitz-Benutzer nicht gefunden",
+        "lnurlRateChanged": "Der Preis hat sich geändert, seit du den Betrag eingegeben hast. Geh zurück und prüfe den Betrag noch einmal."
       },
       "errorScreen": {
         "ok": "OK",
@@ -1427,6 +1428,11 @@
         "checkAddress": "Prüfen Sie, ob sie mit der Ihnen gegebenen übereinstimmt.",
         "checkAddress_receive": "Prüfen Sie, ob sie mit der von Ihnen geteilten übereinstimmt.",
         "splitType": "Aufteilungstyp"
+      },
+      "lnurlAuthConfirm": {
+        "title": "Du bist dabei, dich anzumelden",
+        "desc": "{{domain}} möchte, dass du dich mit deiner Wallet anmeldest. Fahre nur fort, wenn du diese Anmeldung selbst gestartet hast.",
+        "button": "Anmelden"
       }
     },
     "switchOption": {

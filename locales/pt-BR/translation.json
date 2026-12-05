@@ -1365,7 +1365,8 @@
         "invoiceDetails": "Carregando detalhes",
         "timeoutError": "O processo demorou muito para ser concluído. Tente novamente.",
         "payingToSameAddress": "Você não pode enviar um pagamento {{addressType}} para si mesmo.",
-        "blitzUserNotFound": "Usuário Blitz não encontrado"
+        "blitzUserNotFound": "Usuário Blitz não encontrado",
+        "lnurlRateChanged": "O preço mudou desde que você digitou o valor. Volte e confira o valor novamente."
       },
       "errorScreen": {
         "ok": "OK",
@@ -1427,6 +1428,11 @@
         "checkAddress": "Confira o endereço.",
         "checkAddress_receive": "Confira o endereço.",
         "splitType": "Tipo de divisão"
+      },
+      "lnurlAuthConfirm": {
+        "title": "Você está prestes a entrar",
+        "desc": "{{domain}} está pedindo para você entrar com sua carteira. Só continue se foi você quem iniciou este login.",
+        "button": "Entrar"
       }
     },
     "switchOption": {

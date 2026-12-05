@@ -1365,7 +1365,8 @@
         "invoiceDetails": "Detaljer om lastning",
         "timeoutError": "Processen tog för lång tid att slutföra. Vänligen försök igen.",
         "payingToSameAddress": "Du kan inte skicka en {{addressType}}-betalning till dig själv.",
-        "blitzUserNotFound": "Blitz-användare hittades inte"
+        "blitzUserNotFound": "Blitz-användare hittades inte",
+        "lnurlRateChanged": "Priset har ändrats sedan du angav beloppet. Gå tillbaka och kontrollera beloppet igen."
       },
       "errorScreen": {
         "ok": "OK",
@@ -1427,6 +1428,11 @@
         "checkAddress": "Kontrollera att den matchar den du fick.",
         "checkAddress_receive": "Kontrollera att den matchar den du delade.",
         "splitType": "Delningstyp"
+      },
+      "lnurlAuthConfirm": {
+        "title": "Du håller på att logga in",
+        "desc": "{{domain}} ber dig logga in med din plånbok. Fortsätt bara om du själv startade den här inloggningen.",
+        "button": "Logga in"
       }
     },
     "switchOption": {

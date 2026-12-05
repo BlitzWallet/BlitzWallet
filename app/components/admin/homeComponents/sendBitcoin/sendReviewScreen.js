@@ -207,9 +207,14 @@ export default function SendReviewScreen(props) {
   }, []);
 
   // Fast pay logic. Never for a payment a deep link delivered: arriving from
-  // outside the app is not the user asking for this payment to be spent.
+  // outside the app is not the user asking for this payment to be spent. Nor
+  // for an amount someone else set (a contact's request) or priced at a rate
+  // the receiving service supplied (LNURL currency): the user must see the
+  // sats before they go.
   const canUseFastPay =
     !deeplinkOrigin &&
+    !enteredPaymentInfo?.payingContactsRequest &&
+    !paymentInfo?.lnurlCurrency &&
     sparkInformation.didConnect &&
     Object.keys(paymentInfo || {}).length > 0 &&
     masterInfoObject[QUICK_PAY_STORAGE_KEY]?.isFastPayEnabled &&
