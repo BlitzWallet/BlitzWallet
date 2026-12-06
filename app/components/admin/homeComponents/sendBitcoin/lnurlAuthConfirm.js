@@ -12,6 +12,8 @@ import { CENTER } from '../../../../constants';
 import { useKeysContext } from '../../../../../context-store/keys';
 import { lnurlAuth } from '../../../../functions/lnurl/lnurlAuth';
 
+const ACTIONS = ['register', 'login', 'link', 'auth'];
+
 // LUD-04 consent: nothing is signed until the user taps Log in. The domain shown
 // is the callback host, the same domain the linking key is derived for.
 export default function LNURLAuthConfirm(props) {
@@ -22,7 +24,12 @@ export default function LNURLAuthConfirm(props) {
   const contentWidth = useContentWidth();
   const [isLoggingIn, setIsLoggingIn] = useState(false);
 
-  const domain = new URL(callback).hostname;
+  const callbackUrl = new URL(callback);
+  const domain = callbackUrl.hostname;
+  const action = callbackUrl.searchParams.get('action');
+  const copy = `wallet.sendPages.lnurlAuthConfirm.${
+    ACTIONS.includes(action) ? action : 'login'
+  }`;
 
   const logIn = async () => {
     setIsLoggingIn(true);
@@ -49,15 +56,15 @@ export default function LNURLAuthConfirm(props) {
             icon={'Info'}
             iconTone="ink"
             size="large"
-            title={t('wallet.sendPages.lnurlAuthConfirm.title')}
-            sub={t('wallet.sendPages.lnurlAuthConfirm.desc', { domain })}
+            title={t(`${copy}.title`)}
+            sub={t(`${copy}.desc`, { domain })}
           />
         </View>
         <BottomActions>
           <CustomButton
             size={'regular'}
             useLoading={isLoggingIn}
-            textContent={t('wallet.sendPages.lnurlAuthConfirm.button')}
+            textContent={t(`${copy}.button`)}
             actionFunction={logIn}
           />
         </BottomActions>

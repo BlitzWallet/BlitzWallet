@@ -93,3 +93,28 @@ it('never stores a future timestamp as the saved cursor', async () => {
   await new Promise(r => setTimeout(r, 50));
   expect(JSON.parse(mockStore[KEY])).toBe(good);
 });
+
+it('persists wasSeen on a saved non-request message (no mark-seen loop)', async () => {
+  const saved = {
+    fromPubKey: 'peer',
+    toPubKey: 'me',
+    timestamp: 1,
+    message: { uuid: 'p1', amountMsat: 1000, wasSeen: false, didSend: false },
+  };
+  mockDb.getFirstAsync.mockResolvedValueOnce({
+    contactPubKey: 'peer',
+    message: JSON.stringify(saved),
+  });
+  mockDb.runAsync.mockClear();
+  queueSetCashedMessages({
+    newMessagesList: [
+      { ...saved, message: { ...saved.message, wasSeen: true, amountMsat: 9 } },
+    ],
+    myPubKey: 'me',
+  });
+  await new Promise(r => setTimeout(r, 50));
+  const update = mockDb.runAsync.mock.calls.find(c => /UPDATE/.test(c[0]));
+  const written = JSON.parse(update[1][0]).message;
+  expect(written.wasSeen).toBe(true);
+  expect(written.amountMsat).toBe(1000);
+});

@@ -1430,9 +1430,26 @@
         "splitType": "Tipo di divisione"
       },
       "lnurlAuthConfirm": {
-        "title": "Stai per accedere",
-        "desc": "{{domain}} ti chiede di accedere con il tuo wallet. Continua solo se hai avviato tu questo accesso.",
-        "button": "Accedi"
+        "login": {
+          "title": "Stai per accedere",
+          "desc": "{{domain}} ti chiede di accedere. Continua solo se hai avviato tu questo accesso.",
+          "button": "Accedi"
+        },
+        "register": {
+          "title": "Stai per creare un account",
+          "desc": "{{domain}} vuole crearti un account. Continua solo se l'hai avviato tu.",
+          "button": "Crea account"
+        },
+        "link": {
+          "title": "Stai per collegare il tuo wallet",
+          "desc": "{{domain}} vuole collegare il tuo wallet al tuo account sul sito. Continua solo se l'hai avviato tu.",
+          "button": "Collega wallet"
+        },
+        "auth": {
+          "title": "Stai per confermare che sei tu",
+          "desc": "{{domain}} ti chiede di confermare che sei tu. Continua solo se l'hai avviato tu.",
+          "button": "Conferma"
+        }
       }
     },
     "switchOption": {
@@ -1697,7 +1714,9 @@
         "send": "Inviare",
         "requestedAmount": "{{name}} ha richiesto {{amount}}",
         "theySentYou": "{{name}} ti ha inviato",
-        "youPaid": "Hai pagato {{name}}"
+        "youPaid": "Hai pagato {{name}}",
+        "paymentFrom": "Pagamento da {{name}}",
+        "waitingToArrive": "In attesa di arrivare"
       },
       "viewAllGiftCards": {
         "cardNamePlaceH": "Buono regalo",

@@ -1430,9 +1430,26 @@
         "splitType": "Aufteilungstyp"
       },
       "lnurlAuthConfirm": {
-        "title": "Du bist dabei, dich anzumelden",
-        "desc": "{{domain}} möchte, dass du dich mit deiner Wallet anmeldest. Fahre nur fort, wenn du diese Anmeldung selbst gestartet hast.",
-        "button": "Anmelden"
+        "login": {
+          "title": "Du bist dabei, dich anzumelden",
+          "desc": "{{domain}} möchte, dass du dich anmeldest. Fahre nur fort, wenn du diese Anmeldung selbst gestartet hast.",
+          "button": "Anmelden"
+        },
+        "register": {
+          "title": "Du bist dabei, ein Konto zu erstellen",
+          "desc": "{{domain}} möchte ein Konto für dich erstellen. Fahre nur fort, wenn du das selbst gestartet hast.",
+          "button": "Konto erstellen"
+        },
+        "link": {
+          "title": "Du bist dabei, deine Wallet zu verknüpfen",
+          "desc": "{{domain}} möchte deine Wallet mit deinem Konto dort verknüpfen. Fahre nur fort, wenn du das selbst gestartet hast.",
+          "button": "Wallet verknüpfen"
+        },
+        "auth": {
+          "title": "Du bist dabei zu bestätigen, dass du es bist",
+          "desc": "{{domain}} bittet dich zu bestätigen, dass du es bist. Fahre nur fort, wenn du das selbst gestartet hast.",
+          "button": "Bestätigen"
+        }
       }
     },
     "switchOption": {
@@ -1697,7 +1714,9 @@
         "send": "Senden",
         "requestedAmount": "{{name}} hat {{amount}} angefordert",
         "theySentYou": "{{name}} hat Ihnen gesendet",
-        "youPaid": "Sie haben {{name}} bezahlt"
+        "youPaid": "Sie haben {{name}} bezahlt",
+        "paymentFrom": "Zahlung von {{name}}",
+        "waitingToArrive": "Wartet auf Eingang"
       },
       "viewAllGiftCards": {
         "cardNamePlaceH": "Geschenkkarte",

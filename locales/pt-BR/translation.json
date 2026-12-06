@@ -1430,9 +1430,26 @@
         "splitType": "Tipo de divisão"
       },
       "lnurlAuthConfirm": {
-        "title": "Você está prestes a entrar",
-        "desc": "{{domain}} está pedindo para você entrar com sua carteira. Só continue se foi você quem iniciou este login.",
-        "button": "Entrar"
+        "login": {
+          "title": "Você está prestes a entrar",
+          "desc": "{{domain}} está pedindo para você entrar. Só continue se foi você quem iniciou este login.",
+          "button": "Entrar"
+        },
+        "register": {
+          "title": "Você está prestes a criar uma conta",
+          "desc": "{{domain}} quer criar uma conta para você. Só continue se foi você quem iniciou isso.",
+          "button": "Criar conta"
+        },
+        "link": {
+          "title": "Você está prestes a vincular sua carteira",
+          "desc": "{{domain}} quer vincular sua carteira à sua conta lá. Só continue se foi você quem iniciou isso.",
+          "button": "Vincular carteira"
+        },
+        "auth": {
+          "title": "Você está prestes a confirmar que é você",
+          "desc": "{{domain}} está pedindo para você confirmar que é você. Só continue se foi você quem iniciou isso.",
+          "button": "Confirmar"
+        }
       }
     },
     "switchOption": {
@@ -1697,7 +1714,9 @@
         "send": "Aprovar",
         "requestedAmount": "{{name}} solicitou {{amount}}",
         "theySentYou": "{{name}} enviou para você",
-        "youPaid": "Você pagou {{name}}"
+        "youPaid": "Você pagou {{name}}",
+        "paymentFrom": "Pagamento de {{name}}",
+        "waitingToArrive": "Aguardando chegar"
       },
       "viewAllGiftCards": {
         "cardNamePlaceH": "Cartão-presente",

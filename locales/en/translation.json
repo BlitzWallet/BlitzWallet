@@ -1430,9 +1430,26 @@
         "flashnetOffineError": "Conversions between Dollars and Bitcoin are currently offline. Please try again later."
       },
       "lnurlAuthConfirm": {
-        "title": "You're about to log in",
-        "desc": "{{domain}} is asking you to log in. Only continue if you started this login yourself.",
-        "button": "Log in"
+        "login": {
+          "title": "You're about to log in",
+          "desc": "{{domain}} is asking you to log in. Only continue if you started this login yourself.",
+          "button": "Log in"
+        },
+        "register": {
+          "title": "You're about to create an account",
+          "desc": "{{domain}} is asking to create an account for you. Only continue if you started this yourself.",
+          "button": "Create account"
+        },
+        "link": {
+          "title": "You're about to link your wallet",
+          "desc": "{{domain}} is asking to link your wallet to your account there. Only continue if you started this yourself.",
+          "button": "Link wallet"
+        },
+        "auth": {
+          "title": "You're about to confirm it's you",
+          "desc": "{{domain}} is asking you to confirm it's you. Only continue if you started this yourself.",
+          "button": "Confirm"
+        }
       }
     },
     "switchOption": {
@@ -1697,7 +1714,9 @@
         "requestedAmount": "{{name}} requested {{amount}}",
         "theySentYou": "{{name}} sent you",
         "youPaid": "You paid {{name}}",
-        "send": "Send"
+        "send": "Send",
+        "paymentFrom": "Payment from {{name}}",
+        "waitingToArrive": "Waiting to arrive"
       },
       "viewAllGiftCards": {
         "cardNamePlaceH": "Gift Card",

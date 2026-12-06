@@ -1430,9 +1430,26 @@
         "splitType": "Delningstyp"
       },
       "lnurlAuthConfirm": {
-        "title": "Du håller på att logga in",
-        "desc": "{{domain}} ber dig logga in med din plånbok. Fortsätt bara om du själv startade den här inloggningen.",
-        "button": "Logga in"
+        "login": {
+          "title": "Du håller på att logga in",
+          "desc": "{{domain}} ber dig logga in. Fortsätt bara om du själv startade den här inloggningen.",
+          "button": "Logga in"
+        },
+        "register": {
+          "title": "Du håller på att skapa ett konto",
+          "desc": "{{domain}} vill skapa ett konto åt dig. Fortsätt bara om du själv startade detta.",
+          "button": "Skapa konto"
+        },
+        "link": {
+          "title": "Du håller på att koppla din plånbok",
+          "desc": "{{domain}} vill koppla din plånbok till ditt konto där. Fortsätt bara om du själv startade detta.",
+          "button": "Koppla plånbok"
+        },
+        "auth": {
+          "title": "Du håller på att bekräfta att det är du",
+          "desc": "{{domain}} ber dig bekräfta att det är du. Fortsätt bara om du själv startade detta.",
+          "button": "Bekräfta"
+        }
       }
     },
     "switchOption": {
@@ -1697,7 +1714,9 @@
         "send": "Skicka",
         "requestedAmount": "{{name}} begärde {{amount}}",
         "theySentYou": "{{name}} skickade till dig",
-        "youPaid": "Du betalade {{name}}"
+        "youPaid": "Du betalade {{name}}",
+        "paymentFrom": "Betalning från {{name}}",
+        "waitingToArrive": "Väntar på att komma fram"
       },
       "viewAllGiftCards": {
         "cardNamePlaceH": "Presentkort",

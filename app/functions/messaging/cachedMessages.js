@@ -265,21 +265,30 @@ const setCashedMessages = async ({ newMessagesList, myPubKey }) => {
               ],
             );
           } else {
-            // A message is only ever updated to pay or decline a request. Only
-            // the other side of this chat may do that, and only the outcome
-            // fields may change: amounts, direction and labels stay as first
-            // received.
+            // A message is only ever updated to mark it seen, or to pay or
+            // decline a request. Only the other side of this chat may do that,
+            // and only those fields may change: amounts, direction and labels
+            // stay as first received.
             if (hasSavedMessage.contactPubKey !== contactsPubKey) continue;
-            if (!parsedMessage.message?.isRequest) continue;
+            const isRequest = !!parsedMessage.message?.isRequest;
+            // Without this the contact page's mark-seen write is dropped and
+            // it re-queues the same unseen messages forever.
+            const markSeen =
+              newMessage.message.wasSeen === true &&
+              !parsedMessage.message?.wasSeen;
+            if (!isRequest && !markSeen) continue;
 
             const updatedMessage = {
               ...parsedMessage,
               message: {
                 ...parsedMessage.message,
-                isRedeemed:
-                  newMessage.message.isRedeemed ??
-                  parsedMessage.message.isRedeemed,
-                txid: newMessage.message.txid ?? parsedMessage.message.txid,
+                ...(markSeen && { wasSeen: true }),
+                ...(isRequest && {
+                  isRedeemed:
+                    newMessage.message.isRedeemed ??
+                    parsedMessage.message.isRedeemed,
+                  txid: newMessage.message.txid ?? parsedMessage.message.txid,
+                }),
               },
               timestamp: timestamp,
             };

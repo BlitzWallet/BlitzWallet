@@ -1430,9 +1430,26 @@
         "splitType": "Type de partage"
       },
       "lnurlAuthConfirm": {
-        "title": "Vous êtes sur le point de vous connecter",
-        "desc": "{{domain}} vous demande de vous connecter avec votre portefeuille. Continuez uniquement si vous avez lancé cette connexion vous-même.",
-        "button": "Se connecter"
+        "login": {
+          "title": "Vous êtes sur le point de vous connecter",
+          "desc": "{{domain}} vous demande de vous connecter. Continuez uniquement si vous avez lancé cette connexion vous-même.",
+          "button": "Se connecter"
+        },
+        "register": {
+          "title": "Vous êtes sur le point de créer un compte",
+          "desc": "{{domain}} veut vous créer un compte. Continuez uniquement si vous l'avez lancé vous-même.",
+          "button": "Créer un compte"
+        },
+        "link": {
+          "title": "Vous êtes sur le point de lier votre portefeuille",
+          "desc": "{{domain}} veut lier votre portefeuille à votre compte sur ce site. Continuez uniquement si vous l'avez lancé vous-même.",
+          "button": "Lier le portefeuille"
+        },
+        "auth": {
+          "title": "Vous êtes sur le point de confirmer votre identité",
+          "desc": "{{domain}} vous demande de confirmer que c'est bien vous. Continuez uniquement si vous l'avez lancé vous-même.",
+          "button": "Confirmer"
+        }
       }
     },
     "switchOption": {
@@ -1697,7 +1714,9 @@
         "send": "Envoyer",
         "requestedAmount": "{{name}} a demandé {{amount}}",
         "theySentYou": "{{name}} vous a envoyé",
-        "youPaid": "Vous avez payé {{name}}"
+        "youPaid": "Vous avez payé {{name}}",
+        "paymentFrom": "Paiement de {{name}}",
+        "waitingToArrive": "En attente de réception"
       },
       "viewAllGiftCards": {
         "cardNamePlaceH": "Carte cadeau",

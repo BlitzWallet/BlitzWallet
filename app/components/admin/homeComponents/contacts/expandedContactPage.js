@@ -13,8 +13,14 @@ import {
   TYPE,
 } from '../../../../constants';
 import { useNavigation } from '@react-navigation/native';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  getReceivedContactPayments,
+  sparkTransactionsEventEmitter,
+  SPARK_TX_UPDATE_ENVENT_NAME,
+} from '../../../../functions/spark/transactions';
 import ContactsTransactionItem, {
+  isIncomingPaymentClaim,
   isAwaitingMyPayment,
 } from './internalComponents/contactsTransactions';
 import {
@@ -127,6 +133,30 @@ export default function ExpandedContactsPage(props) {
   const canShareProfile =
     !selectedContact?.isLNURL && !!selectedContact?.uniqueName;
 
+  // Payments this contact says they sent, checked against what the wallet
+  // actually received. null = still checking.
+  const claimedTxids = contactTransactions
+    .filter(m => isIncomingPaymentClaim(m.message) && m.message.txid)
+    .map(m => m.message.txid)
+    .join(',');
+  const [receivedPayments, setReceivedPayments] = useState(null);
+  useEffect(() => {
+    let isActive = true;
+    const load = () =>
+      getReceivedContactPayments(
+        claimedTxids ? claimedTxids.split(',') : [],
+      ).then(found => isActive && setReceivedPayments(found));
+    load();
+    sparkTransactionsEventEmitter.on(SPARK_TX_UPDATE_ENVENT_NAME, load);
+    return () => {
+      isActive = false;
+      sparkTransactionsEventEmitter.removeListener(
+        SPARK_TX_UPDATE_ENVENT_NAME,
+        load,
+      );
+    };
+  }, [claimedTxids]);
+
   const sections = useMemo(
     () => buildSections(contactTransactions, currentTime, t),
     [contactTransactions, currentTime, t],
@@ -235,6 +265,8 @@ export default function ExpandedContactsPage(props) {
               myProfile={myProfile}
               currentTime={currentTime}
               imageData={imageData}
+              isCheckingPayments={!receivedPayments}
+              receivedPayment={receivedPayments?.get(item.message?.txid)}
             />
           ))}
         </ListCard>
