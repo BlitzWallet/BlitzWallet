@@ -19,6 +19,7 @@ import EmptyState from '../../../../functions/CustomElements/redesign/EmptyState
 import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
 import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
 import Disc from '../../../../functions/CustomElements/redesign/Disc';
+import useAccountBalancePreviews from '../../../../hooks/useAccountBalancePreviews';
 import { displayDenominationWithDust } from '../../../../functions/displayCorrectDenomination';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import SectionHeader from '../../../../functions/CustomElements/redesign/SectionHeader';
@@ -32,6 +33,7 @@ export default function NosterWalletConnect({ route }) {
   const { masterInfoObject } = useGlobalContextProvider();
   const hasEnabledPushNotifications = useNWCNotificationsEnabled();
   const { fiatStats } = useNodeContext();
+  const { computeTotalSats } = useAccountBalancePreviews();
 
   const savedNWCAccounts = masterInfoObject.NWC;
   const didViewWarningMessage = masterInfoObject.didViewNWCMessage;
@@ -63,6 +65,17 @@ export default function NosterWalletConnect({ route }) {
     ? Object.entries(savedNWCAccounts?.accounts)
     : [];
 
+  // null = no balance known yet, so the row shows none.
+  const nwcSats = computeTotalSats({ uuid: NWC_ACCOUNT_UUID });
+  const nwcBalance =
+    nwcSats != null
+      ? displayDenominationWithDust({
+          amount: nwcSats,
+          masterInfoObject,
+          fiatStats,
+        })
+      : null;
+
   return (
     <CustomPageWrapper>
       <CustomScrollView contentContainerStyle={styles.scrollContent}>
@@ -73,6 +86,9 @@ export default function NosterWalletConnect({ route }) {
                 title={t('settings.nwc.accountBalance.title')}
                 sub={t('settings.nwc.accountBalance.subtitle')}
                 lead={<Disc icon={'Plug'} />}
+                value={nwcBalance?.text}
+                valueDust={nwcBalance?.isDust}
+                trailing={'value'}
                 showChevron={true}
                 onPress={() =>
                   navigate.popTo('EditAccountPage', {
