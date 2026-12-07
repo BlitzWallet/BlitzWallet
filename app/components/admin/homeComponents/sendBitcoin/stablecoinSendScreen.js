@@ -60,7 +60,11 @@ import useCurrencyDisplay from '../../../../hooks/useCurrencyDisplay';
 import useAmountInputConversion from '../../../../hooks/useAmountInputConversion';
 import useDisplayCurrencyController from '../../../../hooks/useDisplayCurrencyController';
 import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
-import { formatAmountText, formatFeeText } from './functions/formatSendText';
+import {
+  formatAmountText,
+  formatConvertedText,
+  formatFeeText,
+} from './functions/formatSendText';
 import { formatStablecoinAmount } from '../../../../functions/sendBitcoin';
 import { SliderProgressAnimation } from '../../../../functions/CustomElements/sendPaymentAnimation';
 import { formatBalanceAmount } from '../../../../functions';
@@ -718,7 +722,7 @@ export default function StablecoinSendScreen() {
     masterInfoObject: { ...masterInfoObject, userBalanceDenomination: 'sats' },
     fiatStats,
   });
-  const usdAmountText = displayCorrectDenomination({
+  const usdAmountText = formatConvertedText({
     amount: quote?.amountIn || 0,
     masterInfoObject: { ...masterInfoObject, userBalanceDenomination: 'fiat' },
     forceCurrency: 'USD',
