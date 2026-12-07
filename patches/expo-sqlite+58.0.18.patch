@@ -1,6 +1,7 @@
---- a/node_modules/expo-sqlite/web/wa-sqlite/AccessHandlePoolVFS.js
-+++ b/node_modules/expo-sqlite/web/wa-sqlite/AccessHandlePoolVFS.js
-@@ -22,7 +22,7 @@
+diff --git a/web/wa-sqlite/AccessHandlePoolVFS.js b/web/wa-sqlite/AccessHandlePoolVFS.js
+--- a/web/wa-sqlite/AccessHandlePoolVFS.js
++++ b/web/wa-sqlite/AccessHandlePoolVFS.js
+@@ -22,7 +22,7 @@ const PERSISTENT_FILE_TYPES =
    VFS.SQLITE_OPEN_SUPER_JOURNAL |
    VFS.SQLITE_OPEN_WAL;
  
@@ -9,7 +10,7 @@
  
  /**
   * This VFS uses the updated Access Handle API with all synchronous methods
-@@ -227,8 +227,13 @@
+@@ -239,8 +239,13 @@ export class AccessHandlePoolVFS extends FacadeVFS {
        this.#directoryHandle = handle;
  
        await this.#acquireAccessHandles();

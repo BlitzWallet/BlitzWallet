@@ -31,7 +31,9 @@ import {
 
 import { GlobalContextProvider } from './context-store/context';
 
-import { Linking, Platform, NativeModules } from 'react-native';
+import { Linking, Platform, NativeModules, View } from 'react-native';
+import { useGlobalInsets } from './context-store/insetsProvider';
+import { ANDROIDSAFEAREA } from './app/constants/styles';
 
 import SplashScreen from './app/screens/splashScreen';
 import sha256Hash from './app/functions/hash';
@@ -95,10 +97,7 @@ import { SparkWalletProvider } from './context-store/sparkContext';
 import { ActivitySeenProvider } from './context-store/activitySeen';
 import * as ExpoSplashScreen from 'expo-splash-screen';
 import * as NavigationBar from 'expo-navigation-bar';
-import {
-  setStatusBarBackgroundColor,
-  setStatusBarStyle,
-} from 'expo-status-bar';
+import { setStatusBarStyle } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { InsetsProvider } from './context-store/insetsProvider';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -198,6 +197,48 @@ function App(): JSX.Element {
   );
 }
 
+// Android 3-button nav sits over our content (edge-to-edge); give it a
+// translucent strip of the page colour so the buttons stay legible, like
+// system apps. Gesture nav (thin inset) keeps the fully transparent look.
+// While a half sheet is on top the strip takes the sheet's surface colour.
+// ponytail: inset size stands in for nav mode; 3-button = 48dp, gesture ≈ 24dp.
+const THREE_BUTTON_MIN_INSET = 32;
+function NavBarScrim({
+  backgroundColor,
+  surfaceColor,
+}: {
+  backgroundColor: string;
+  surfaceColor: string;
+}): JSX.Element | null {
+  const { bottomPadding } = useGlobalInsets();
+  const [isSheetOpen, setIsSheetOpen] = useState(false);
+  useEffect(
+    () =>
+      navigationRef.addListener('state', () =>
+        setIsSheetOpen(
+          navigationRef.getCurrentRoute()?.name === 'CustomHalfModal',
+        ),
+      ),
+    [],
+  );
+  const navInset = bottomPadding - ANDROIDSAFEAREA;
+  if (navInset < THREE_BUTTON_MIN_INSET) return null;
+  return (
+    <View
+      pointerEvents="none"
+      style={{
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        bottom: 0,
+        height: navInset,
+        backgroundColor: isSheetOpen ? surfaceColor : backgroundColor,
+        opacity: 0.9,
+      }}
+    />
+  );
+}
+
 function ResetStack(): JSX.Element | null {
   const [initSettings, setInitSettings] = useState<{
     isLoggedIn: boolean | null;
@@ -221,7 +262,7 @@ function ResetStack(): JSX.Element | null {
   const { publicKey, setAccountMnemonic } = useKeysContext();
   const didInitializeSettings = useRef(false);
   const lastBarKeyRef = useRef<string | null>(null);
-  const { backgroundColor } = GetThemeColors();
+  const { backgroundColor, backgroundOffset } = GetThemeColors();
 
   const handleDeepLink = useCallback(
     async (event: { url: string }, isInitialLoad = false) => {
@@ -315,9 +356,12 @@ function ResetStack(): JSX.Element | null {
       if (lastBarKeyRef.current === barKey) return;
       try {
         if (Platform.OS === 'android') {
-          await NavigationBar.setBackgroundColorAsync(backgroundColor);
-          await NavigationBar.setButtonStyleAsync(theme ? 'light' : 'dark');
-          setStatusBarBackgroundColor(backgroundColor, false);
+          // Edge-to-edge (SDK 55+): bar background colors can no longer be
+          // set; the bars are transparent and SystemUI's root color below
+          // shows through. Only icon contrast is set here. Natively setStyle
+          // names the icon colour like StatusBar ('dark' = dark icons), despite
+          // its d.ts wording; 'auto' resolves to 'dark' on a light scheme.
+          NavigationBar.NavigationBar.setStyle(theme ? 'light' : 'dark');
           setStatusBarStyle(theme ? 'light' : 'dark', false);
         }
         if (Platform.OS === 'web') {
@@ -1010,6 +1054,12 @@ function ResetStack(): JSX.Element | null {
           ))}
         </Stack.Group>
       </Stack.Navigator>
+      {Platform.OS === 'android' && (
+        <NavBarScrim
+          backgroundColor={backgroundColor}
+          surfaceColor={backgroundOffset}
+        />
+      )}
     </NavigationContainer>
   );
 }

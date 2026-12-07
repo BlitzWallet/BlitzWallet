@@ -7,6 +7,8 @@ import 'react-native-quick-base64';
 // needed for branta ops
 import 'react-native-url-polyfill/auto';
 
+import 'web-streams-polyfill/polyfill';
+
 import { Buffer } from '@craftzdog/react-native-buffer';
 import QuickCrypto, {
   pbkdf2Sync,

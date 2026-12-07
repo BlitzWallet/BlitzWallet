@@ -80,7 +80,10 @@ const CONDENSE_ALL_RELEASED_MS = DUST.CONDENSE_MS * 0.685;
 // Lazily allocates per-runtime Skia scratch objects on `globalThis.__dustPool`
 // (isolated per runtime: JS thread vs UI thread) so the frame loop does zero
 // JS allocations, reuses buffers across Review -> Sent hand-off, and caches
-// bound `RSXform.set` functions to bypass JsiHostObject::get lookups per grain.
+// bound `RSXform.set` functions to bypass the per-grain prototype lookup.
+// Since Skia 2.14 native objects are plain objects whose prototype methods
+// resolve `this`, so an extracted method must be bound (2.2.x host-object
+// methods ignored `this`, so `px.set` could be called unbound).
 function getPool() {
   'worklet';
   let pool = globalThis.__dustPool;
@@ -126,7 +129,7 @@ function ensureParticlePool(pool, count) {
   for (let i = pool.pCap; i < count; i++) {
     const px = Skia.RSXform(0, 0, 0, 0);
     pool.pX[i] = px;
-    pool.pSet[i] = px.set;
+    pool.pSet[i] = px.set.bind(px);
   }
   pool.pCap = count;
 }
@@ -137,7 +140,7 @@ function ensureHolePool(pool, count) {
   for (let i = pool.hCap; i < count; i++) {
     const hx = Skia.RSXform(0, 0, 0, 0);
     pool.hX[i] = hx;
-    pool.hSet[i] = hx.set;
+    pool.hSet[i] = hx.set.bind(hx);
   }
   pool.hCap = count;
 }

@@ -1,11 +1,5 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
-import {
-  View,
-  TouchableOpacity,
-  StyleSheet,
-  Platform,
-  InteractionManager,
-} from 'react-native';
+import { View, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
 import { useNavigation } from '@react-navigation/native';
 import { useBTCMap } from '../../../context-store/btcMapContext';
@@ -14,6 +8,7 @@ import GetThemeColors from '../../hooks/themeColors';
 import { FONT, ICONS, SIZES, TYPE } from '../../constants';
 import { useGlobalThemeContext } from '../../../context-store/theme';
 import { useGlobalInsets } from '../../../context-store/insetsProvider';
+import { ANDROIDSAFEAREA } from '../../constants/styles';
 import { useAppStatus } from '../../../context-store/appStatus';
 import ThemeIcon from '../../functions/CustomElements/themeIcon';
 import { COLORS, SHADOWS } from '../../constants/theme';
@@ -155,7 +150,7 @@ export default function BTCMapScreen() {
   useEffect(() => {
     return () => {
       if (markerTimerRef.current) clearTimeout(markerTimerRef.current);
-      if (markerTaskRef.current) markerTaskRef.current.cancel();
+      if (markerTaskRef.current) cancelIdleCallback(markerTaskRef.current);
     };
   }, []);
 
@@ -284,10 +279,15 @@ export default function BTCMapScreen() {
       if (markerTimerRef.current) clearTimeout(markerTimerRef.current);
       markerTimerRef.current = setTimeout(() => {
         lastQueryRef.current = { lat: newLat, lon: newLon, zoomFloor };
-        if (markerTaskRef.current) markerTaskRef.current.cancel();
-        markerTaskRef.current = InteractionManager.runAfterInteractions(() => {
-          buildClustersForViewport();
-        });
+        // InteractionManager was removed in React Native 0.87.
+        if (markerTaskRef.current) cancelIdleCallback(markerTaskRef.current);
+        markerTaskRef.current = requestIdleCallback(
+          () => {
+            markerTaskRef.current = null;
+            buildClustersForViewport();
+          },
+          { timeout: 1000 },
+        );
       }, 250);
     },
     [buildClustersForViewport, SCREEN_ASPECT_RATIO],
@@ -406,12 +406,15 @@ export default function BTCMapScreen() {
     // Sync on visit — the only place merchant data is pulled from the
     // network. Deferred so the navigation transition isn't blocked; throttled
     // to once per 4h inside syncPlaces.
-    const task = InteractionManager.runAfterInteractions(() => {
-      syncPlaces();
-    });
+    const task = requestIdleCallback(
+      () => {
+        syncPlaces();
+      },
+      { timeout: 1000 },
+    );
 
     return () => {
-      task.cancel();
+      cancelIdleCallback(task);
       // cleer cache to remove from ram
       clearBTCMapClusterCache();
     };
@@ -433,8 +436,20 @@ export default function BTCMapScreen() {
         {isMapReady && (
           <MapView
             ref={mapRef}
-            style={StyleSheet.absoluteFillObject}
+            style={StyleSheet.absoluteFill}
             provider={Platform.OS === 'android' ? PROVIDER_GOOGLE : undefined}
+            // Android edge-to-edge draws the map under the system bars; keep
+            // the Google logo/attribution (and camera centre) clear of them.
+            mapPadding={
+              Platform.OS === 'android'
+                ? {
+                    top: topPadding - ANDROIDSAFEAREA,
+                    bottom: bottomPadding - ANDROIDSAFEAREA,
+                    left: 0,
+                    right: 0,
+                  }
+                : undefined
+            }
             initialRegion={{
               latitude: cameraRef.current.lat,
               longitude: cameraRef.current.lon,

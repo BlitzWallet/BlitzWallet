@@ -10,6 +10,7 @@ import { StyleSheet, View, TouchableOpacity, Platform } from 'react-native';
 import {
   KeyboardAvoidingView,
   KeyboardController,
+  useKeyboardState,
 } from 'react-native-keyboard-controller';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import {
@@ -106,6 +107,14 @@ import useContentWidth from './redesign/useContentWidth';
 import ExitFeeSheet from '../../components/admin/homeComponents/settingsContent/leaves/unilateralExit/feeSheet';
 import ExitTxSheet from '../../components/admin/homeComponents/settingsContent/leaves/unilateralExit/txSheet';
 import ConfirmPinForLoginMode from '../../components/admin/homeComponents/settingsContent/loginSecurity/enterPinPage';
+// The bottom padding every sheet's hardcoded height already accounts for.
+const SHEET_ASSUMED_BOTTOM = 34;
+const IS_ANDROID = Platform.OS === 'android';
+const selectKeyboardVisible = state => state.isVisible;
+// Platform is fixed for the app's lifetime, so this hook choice is stable.
+const useAndroidKeyboardVisible = IS_ANDROID
+  ? () => useKeyboardState(selectKeyboardVisible)
+  : () => false;
 const CONTENT_TYPES_WITH_MOUNT_FOCUS = new Set([
   'AddMessageReceivePage',
   'addContacts',
@@ -152,6 +161,21 @@ export default function CustomHalfModal(props) {
   const animatedHeight = useSharedValue(
     Math.min(maxHeight, screenDimensions.height * slideHeight),
   );
+  // Sheets size themselves assuming SHEET_ASSUMED_BOTTOM of bottom padding
+  // (iOS home indicator). Android edge-to-edge insets can be larger (3-button
+  // nav ≈ 48 + gap), which would clip the content, so grow by the difference.
+  // While the keyboard is up it already covers the nav bar, so cap the pad at
+  // the iOS value instead of leaving a 58px gap above the keyboard.
+  // ponytail: never shrinks, so smaller-inset devices keep their old spacing.
+  const isAndroidKeyboardVisible = useAndroidKeyboardVisible();
+  const sheetBottomPadding = isAndroidKeyboardVisible
+    ? Math.min(bottomPadding, SHEET_ASSUMED_BOTTOM)
+    : bottomPadding;
+  const sheetHeight =
+    contentHeight && IS_ANDROID
+      ? contentHeight +
+        Math.max(0, sheetBottomPadding - SHEET_ASSUMED_BOTTOM)
+      : contentHeight;
 
   const slideIn = useCallback(() => {
     if (reduced) {
@@ -178,12 +202,12 @@ export default function CustomHalfModal(props) {
 
   useEffect(() => {
     // Reduced motion sizes the sheet with a plain style (below) instead.
-    if (contentHeight && !reduced) {
-      animatedHeight.value = withTiming(Math.min(contentHeight, maxHeight), {
+    if (sheetHeight && !reduced) {
+      animatedHeight.value = withTiming(Math.min(sheetHeight, maxHeight), {
         duration: 200,
       });
     }
-  }, [contentHeight, maxHeight]);
+  }, [sheetHeight, maxHeight]);
 
   useFocusEffect(
     useCallback(() => {
@@ -907,7 +931,7 @@ export default function CustomHalfModal(props) {
   // it, so the sheet never shows a frame at the old size.
   const reducedHeightStyle = reduced && {
     height: Math.min(
-      contentHeight || screenDimensions.height * slideHeight,
+      sheetHeight || screenDimensions.height * slideHeight,
       maxHeight,
     ),
   };
@@ -944,7 +968,7 @@ export default function CustomHalfModal(props) {
                 paddingLeft: leftPadding,
                 paddingRight: rightPadding,
               }),
-              paddingBottom: bottomPadding,
+              paddingBottom: sheetBottomPadding,
             }}
           >
             <View style={styles.topBarContainer}>
@@ -977,7 +1001,7 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
   },
   backdrop: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   // The one side inset for every sheet; content fills it and sets no width.
   gutter: {

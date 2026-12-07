@@ -114,7 +114,7 @@ export default function ScannerView({ children, onBack, actions = [], hint }) {
 
 const styles = StyleSheet.create({
   container: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     backgroundColor: '#121417',
     alignItems: 'center',
     justifyContent: 'center',

@@ -5,6 +5,8 @@ const esModules = [
   '(jest-)?react-native',
   '@react-native(-community)?',
   '@react-navigation',
+  // RN Skia 2.14's jest mock (lib/module/mock) is ESM-only.
+  '@shopify/react-native-skia',
   '@react-native-firebase',
   '@noble',
   'uuid',
@@ -22,7 +24,7 @@ const esModules = [
 ].join('|');
 
 module.exports = {
-  preset: 'react-native',
+  preset: '@react-native/jest-preset',
   // Ignore git worktrees so their duplicate test files / modules are not
   // collected (prevents haste naming collisions and phantom failures).
   modulePathIgnorePatterns: ['<rootDir>/.worktrees/'],

@@ -417,7 +417,7 @@ const styles = StyleSheet.create({
     ...CENTER,
   },
   loadingContainer: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
   },

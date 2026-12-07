@@ -50,7 +50,7 @@ export function migrateNWCDatabase(name) {
       `file://${defaultDatabaseDirectory}`,
       name + suffix,
     );
-    if (legacy.exists) legacy.move(new File(dir, name + suffix));
+    if (legacy.exists) legacy.moveSync(new File(dir, name + suffix));
   }
 }
 
@@ -90,7 +90,7 @@ export function writeNativeNWCConfig(nwcData) {
     strings.readBurst = i18next.t('pushNotifications.nwc.readBurst');
 
     const file = new File(dir, CONFIG_FILE);
-    file.write(
+    file.writeSync(
       JSON.stringify({
         version: NWC_NATIVE_HANDLER_VERSION,
         relayUrl: NOSTR_RELAY_URL,

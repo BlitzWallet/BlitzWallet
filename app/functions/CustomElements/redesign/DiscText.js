@@ -46,7 +46,10 @@ export default function DiscText({
         },
       ]}
     >
-      <ThemeText styles={{ fontSize, color }} content={text} />
+      <ThemeText
+        styles={{ fontSize, color, includeFontPadding: false }}
+        content={text}
+      />
     </View>
   );
 }

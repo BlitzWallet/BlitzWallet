@@ -167,7 +167,7 @@ const styles = StyleSheet.create({
   content: { flex: 1, alignSelf: 'center' },
   card: { flex: 1, marginTop: 16, borderRadius: 20, overflow: 'hidden' },
   skeleton: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     paddingHorizontal: 20,
     paddingTop: 24,
   },
