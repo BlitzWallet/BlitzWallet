@@ -143,7 +143,7 @@
     "emailSupport": "Support per E-Mail",
     "noName": "Kein Name",
     "noSearchResults": "Keine Treffer",
-    "noSearchResultsSub": "Versuche eine andere Suche."
+    "noSearchResultsSub": "Versuchen Sie eine andere Suche."
   },
   "languages": {
     "english": "Englisch",
@@ -1366,7 +1366,7 @@
         "timeoutError": "Der Vorgang hat zu lange gedauert. Bitte versuchen Sie es erneut.",
         "payingToSameAddress": "Sie können keine {{addressType}}-Zahlung an sich selbst senden.",
         "blitzUserNotFound": "Blitz-Benutzer nicht gefunden",
-        "lnurlRateChanged": "Der Preis hat sich geändert, seit du den Betrag eingegeben hast. Geh zurück und prüfe den Betrag noch einmal."
+        "lnurlRateChanged": "Der Preis hat sich geändert, seit Sie den Betrag eingegeben haben. Gehen Sie zurück und prüfen Sie den Betrag noch einmal."
       },
       "errorScreen": {
         "ok": "OK",
@@ -1414,8 +1414,8 @@
         "splitDifferent": "Unterschiedliche Beträge",
         "splitEven": "Gleicher Betrag",
         "sending": "Wird gesendet",
-        "to": "to",
-        "fiatAmount": "{{currency}} amount",
+        "to": "An",
+        "fiatAmount": "{{currency}}-Betrag",
         "slideToSend": "Zum Senden schieben",
         "verified": "Verifiziert",
         "viewAddress": "Adresse anzeigen",
@@ -1431,23 +1431,23 @@
       },
       "lnurlAuthConfirm": {
         "login": {
-          "title": "Du bist dabei, dich anzumelden",
-          "desc": "{{domain}} möchte, dass du dich anmeldest. Fahre nur fort, wenn du diese Anmeldung selbst gestartet hast.",
+          "title": "Sie sind dabei, sich anzumelden",
+          "desc": "{{domain}} möchte, dass Sie sich anmelden. Fahren Sie nur fort, wenn Sie diese Anmeldung selbst gestartet haben.",
           "button": "Anmelden"
         },
         "register": {
-          "title": "Du bist dabei, ein Konto zu erstellen",
-          "desc": "{{domain}} möchte ein Konto für dich erstellen. Fahre nur fort, wenn du das selbst gestartet hast.",
+          "title": "Sie sind dabei, ein Konto zu erstellen",
+          "desc": "{{domain}} möchte ein Konto für Sie erstellen. Fahren Sie nur fort, wenn Sie das selbst gestartet haben.",
           "button": "Konto erstellen"
         },
         "link": {
-          "title": "Du bist dabei, deine Wallet zu verknüpfen",
-          "desc": "{{domain}} möchte deine Wallet mit deinem Konto dort verknüpfen. Fahre nur fort, wenn du das selbst gestartet hast.",
+          "title": "Sie sind dabei, Ihre Wallet zu verknüpfen",
+          "desc": "{{domain}} möchte Ihre Wallet mit Ihrem Konto dort verknüpfen. Fahren Sie nur fort, wenn Sie das selbst gestartet haben.",
           "button": "Wallet verknüpfen"
         },
         "auth": {
-          "title": "Du bist dabei zu bestätigen, dass du es bist",
-          "desc": "{{domain}} bittet dich zu bestätigen, dass du es bist. Fahre nur fort, wenn du das selbst gestartet hast.",
+          "title": "Sie sind dabei zu bestätigen, dass Sie es sind",
+          "desc": "{{domain}} bittet Sie zu bestätigen, dass Sie es sind. Fahren Sie nur fort, wenn Sie das selbst gestartet haben.",
           "button": "Bestätigen"
         }
       }
@@ -1783,10 +1783,10 @@
       "totalSub": "{{amount}} gesamt",
       "splitWith": "Teilen mit {{names}}",
       "evenHint": "Gleichmäßig auf {{count}} Personen aufteilen",
-      "customHint": "Tippen Sie auf einen Betrag, um den Anteil einer Person zu ändern",
-      "tooSmall": "Der Betrag ist zu klein, um ihn unter allen aufzuteilen",
+      "customHint": "Tippen Sie auf einen Betrag, um den Anteil einer Person zu ändern.",
+      "tooSmall": "Der Betrag ist zu klein, um ihn unter allen aufzuteilen.",
       "editPeople": "Personen hinzufügen oder entfernen",
-      "notEnough": "Nicht genug {{currency}} für diese Aufteilung",
+      "notEnough": "Nicht genug {{currency}} für diese Aufteilung.",
       "noteSummary": "{{amount}} · in {{currency}}",
       "perPersonAbout": "Etwa {{amount}} / Person",
       "approxValue": "Ungefährer {{currency}}-Wert"
@@ -2986,7 +2986,7 @@
         "statusCompleted": "Ihre Zahlung ist durchgegangen.",
         "statusFailed": "Diese Zahlung ist nicht durchgegangen. Sie können sie bedenkenlos erneut senden.",
         "confirmMessage": "{{direction}} erfolgreich",
-        "splitPartialFailure": "Nicht alle in dieser Aufteilung wurden bezahlt. Einige Zahlungen sind fehlgeschlagen oder konnten nicht bestätigt werden. Prüfe deine Aktivität, bevor du sie erneut sendest.",
+        "splitPartialFailure": "Nicht alle in dieser Aufteilung wurden bezahlt. Einige Zahlungen sind fehlgeschlagen oder konnten nicht bestätigt werden. Prüfen Sie Ihre Aktivität, bevor Sie sie erneut senden.",
         "stablecoinDesc": "{{asset}} auf {{chain}}",
         "failedPaymentSupportSubject": "Support bei fehlgeschlagener Zahlung"
       },
@@ -4090,7 +4090,7 @@
       "noBudgetSub": "Tippen Sie hier, um ein monatliches Budget zu erstellen.",
       "leftToSpend": "{{amount}} zum Ausgeben übrig",
       "percentRemaining": "{{percent}}% verbleibend",
-      "totalBalance": "Gesamtsaldo",
+      "totalBalance": "Gesamtguthaben",
       "ofBudget": "von {{amount}}"
     },
     "breakdown": {
