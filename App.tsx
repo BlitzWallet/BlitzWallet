@@ -212,17 +212,22 @@ function NavBarScrim({
 }): JSX.Element | null {
   const { bottomPadding } = useGlobalInsets();
   const [isSheetOpen, setIsSheetOpen] = useState(false);
+  const [isOnTabs, setIsOnTabs] = useState(false);
   useEffect(
     () =>
-      navigationRef.addListener('state', () =>
+      navigationRef.addListener('state', () => {
+        const root = navigationRef.getRootState();
+        setIsOnTabs(root?.routes[root.index]?.name === 'HomeAdmin');
         setIsSheetOpen(
           navigationRef.getCurrentRoute()?.name === 'CustomHalfModal',
-        ),
-      ),
+        );
+      }),
     [],
   );
   const navInset = bottomPadding - ANDROIDSAFEAREA;
-  if (navInset < THREE_BUTTON_MIN_INSET) return null;
+  // Tab pages: the tab bar's BottomFade is already solid page colour down to
+  // the screen edge; a scrim on top would only clip the bar's shadow.
+  if (navInset < THREE_BUTTON_MIN_INSET || isOnTabs) return null;
   return (
     <View
       pointerEvents="none"
