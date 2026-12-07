@@ -1075,7 +1075,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   sendingTo: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
   },

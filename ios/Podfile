@@ -1,41 +1,31 @@
 require File.join(File.dirname(`node --print "require.resolve('expo/package.json')"`), "scripts/autolinking")
-# Resolve react_native_pods.rb with node to allow for hoisting
-require Pod::Executable.execute_command('node', ['-p',
-  'require.resolve(
-    "react-native/scripts/react_native_pods.rb",
-    {paths: [process.argv[1]]},
-  )', __dir__]).strip
+require File.join(File.dirname(`node --print "require.resolve('react-native/package.json')"`), "scripts/react_native_pods")
 
-platform :ios, '17.4'
+require 'json'
+podfile_properties = JSON.parse(File.read(File.join(__dir__, 'Podfile.properties.json'))) rescue {}
+
+ENV['RCT_USE_RN_DEP'] ||= podfile_properties['ios.buildReactNativeFromSource'] == 'true' ? '0' : '1'
+ENV['RCT_USE_PREBUILT_RNCORE'] ||= podfile_properties['ios.buildReactNativeFromSource'] == 'true' ? '0' : '1'
+ENV['EXPO_USE_PRECOMPILED_MODULES'] ||= '1'
+# # Resolve react_native_pods.rb with node to allow for hoisting
+# require Pod::Executable.execute_command('node', ['-p',
+#   'require.resolve(
+#     "react-native/scripts/react_native_pods.rb",
+#     {paths: [process.argv[1]]},
+#   )', __dir__]).strip
+
+platform :ios, podfile_properties['ios.deploymentTarget'] || '18.0'
 prepare_react_native_project!
 
 # RNFB 26.4.1 bundles Firebase iOS 12.19.3. 26.x defaults to SPM, which needs
 # dynamic frameworks; stay on CocoaPods + static frameworks. RNFB 27 removes this opt-out.
 $RNFirebaseDisableSPM = true
 
-linkage = ENV['USE_FRAMEWORKS']
-if linkage != nil
-  Pod::UI.puts "Configuring Pod with #{linkage}ally linked Frameworks".green
-  use_frameworks! :linkage => linkage.to_sym
-end
-
-# Bumpt fmt version to 12.1.0 to avoid build failure with Xcode 26.4+
-# Patch both fmt.podspec and RCT-Folly.podspec before CocoaPods resolves dependencies
-# TODO: remove after updating RN
-fmt_podspec_path = File.join(__dir__, '..', 'node_modules', 'react-native', 'third-party-podspecs', 'fmt.podspec')
-folly_podspec_path = File.join(__dir__, '..', 'node_modules', 'react-native', 'third-party-podspecs', 'RCT-Folly.podspec')
-
-if File.exist?(fmt_podspec_path)
-  fmt_content = File.read(fmt_podspec_path)
-  fmt_content.gsub!('"11.0.2"', '"12.1.0"')
-  File.write(fmt_podspec_path, fmt_content)
-end
-
-if File.exist?(folly_podspec_path)
-  folly_content = File.read(folly_podspec_path)
-  folly_content.gsub!('spec.dependency "fmt", "11.0.2"', 'spec.dependency "fmt", "12.1.0"')
-  File.write(folly_podspec_path, folly_content)
-end
+# linkage = ENV['USE_FRAMEWORKS']
+# if linkage != nil
+#   Pod::UI.puts "Configuring Pod with #{linkage}ally linked Frameworks".green
+#   use_frameworks! :linkage => linkage.to_sym
+# end
 
 # NWC Notification Service Extension (see docs/plans/2026-09-25-native-nwc-handler.md).
 # Deliberately no React Native: only libsecp256k1 and the Breez Spark SDK.
@@ -80,16 +70,16 @@ target 'BlitzWallet' do
 
   post_install do |installer|
     # temporary workaround for firebase
-    installer.pods_project.targets.each do |target|
-      if target.name == 'FirebaseFunctions' || target.name == 'FirebaseAuth'
-        target.build_configurations.each do |config|
-          if config.name == 'Release'
-            config.build_settings['SWIFT_OPTIMIZATION_LEVEL'] = '-Onone'
-            puts "Applied -Onone fix to #{target.name} for Swift 6.3 / Xcode 26.4 bug."
-          end
-        end
-      end
-    end
+    # installer.pods_project.targets.each do |target|
+    #   if target.name == 'FirebaseFunctions' || target.name == 'FirebaseAuth'
+    #     target.build_configurations.each do |config|
+    #       if config.name == 'Release'
+    #         config.build_settings['SWIFT_OPTIMIZATION_LEVEL'] = '-Onone'
+    #         puts "Applied -Onone fix to #{target.name} for Swift 6.3 / Xcode 26.4 bug."
+    #       end
+    #     end
+    #   end
+    # end
 
     # https://github.com/facebook/react-native/blob/main/packages/react-native/scripts/react_native_pods.rb#L197-L202
     react_native_post_install(
@@ -100,17 +90,13 @@ target 'BlitzWallet' do
     )
 
     # Xcode 26 rejects pod targets below iOS 15; let them inherit the Pods project's target
-    installer.pods_project.targets.each do |target|
-      target.build_configurations.each do |config|
-        # glog 0.3.5 #includes its own headers inside `namespace google`, which newer clang
-        # rejects once glog is a module. Nothing imports it as a module, so don't define one.
-        # TODO: remove after updating RN
-        config.build_settings['DEFINES_MODULE'] = 'NO' if target.name == 'glog'
-        target_version = config.build_settings['IPHONEOS_DEPLOYMENT_TARGET']
-        if target_version && Gem::Version.new(target_version) < Gem::Version.new('15.0')
-          config.build_settings.delete('IPHONEOS_DEPLOYMENT_TARGET')
-        end
-      end
-    end
+    # installer.pods_project.targets.each do |target|
+    #   target.build_configurations.each do |config|
+    #     target_version = config.build_settings['IPHONEOS_DEPLOYMENT_TARGET']
+    #     if target_version && Gem::Version.new(target_version) < Gem::Version.new('15.0')
+    #       config.build_settings.delete('IPHONEOS_DEPLOYMENT_TARGET')
+    #     end
+    #   end
+    # end
   end
 end

@@ -5,6 +5,10 @@
         <!-- Customize your theme here. -->
         <item name="android:editTextBackground">@mipmap/rn_edit_text_material</item>
         <item name="android:windowBackground">@color/colorAccent</item>
+        <!-- Edge-to-edge: no system scrim behind 3-button nav, so
+             our own surfaces show through (matches iOS). Icon colour is set
+             from JS via NavigationBar.setStyle / setStatusBarStyle. -->
+        <item name="android:enforceNavigationBarContrast">false</item>
         <!-- <item name="android:colorBackground">@android:color/transparent</item> -->
     </style>
 

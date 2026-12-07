@@ -264,7 +264,7 @@ const styles = StyleSheet.create({
   },
   floating: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   // Matches halfModal's redesign sheet: grab on top, 34 below the content.
-  sheet: { ...StyleSheet.absoluteFillObject, paddingBottom: 34 },
+  sheet: { ...StyleSheet.absoluteFill, paddingBottom: 34 },
   grabArea: { paddingTop: 10, alignItems: 'center' },
   grab: { width: 36, height: 5, borderRadius: 999 },
 });

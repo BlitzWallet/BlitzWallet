@@ -581,7 +581,7 @@ const styles = StyleSheet.create({
   },
   lineText: { ...TYPE.body, textAlign: 'center' },
   sendingTo: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
   },

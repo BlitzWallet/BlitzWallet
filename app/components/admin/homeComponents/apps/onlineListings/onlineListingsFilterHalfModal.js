@@ -1,8 +1,10 @@
 import { FlatList, StyleSheet, TouchableOpacity, View } from 'react-native';
 import CustomScrollView from '../../../../../functions/CustomElements/scrollView';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CountryCodeList } from 'react-native-country-picker-modal';
-import { getCountryInfoAsync } from 'react-native-country-picker-modal/lib/CountryService';
+import {
+  CountryCodeList,
+  getCountryInfoAsync,
+} from '../../../../../functions/countryCodes';
 import { useTranslation } from 'react-i18next';
 import Animated, {
   FadeIn,
@@ -486,7 +488,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   page: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   mainContent: {
     flex: 1,

@@ -1,2 +1,4 @@
-App.tsx
 public/maplibre-gl-worker.js
+.worktrees
+audit
+dist

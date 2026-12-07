@@ -107,8 +107,8 @@ jest.mock('expo-file-system', () => {
     exists = false;
     uri = 'file:///mock';
     create() {}
-    move() {}
-    write() {}
+    moveSync() {}
+    writeSync() {}
     delete() {}
   }
   return { Directory: Entry, File: Entry, Paths: { appleSharedContainers: {} } };

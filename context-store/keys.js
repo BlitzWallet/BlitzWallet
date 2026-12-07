@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { useAuthContext } from './authContext';
 // Initiate context
+/** @type {import('react').Context<any>} */
 const KeysContextManager = createContext(null);
 
 const KeysContextProvider = ({ children }) => {

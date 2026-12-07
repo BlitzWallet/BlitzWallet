@@ -231,6 +231,7 @@ const AppStatusProvider = ({ children }) => {
   // modules never load. Original effect kept above for re-enable.
 
   useEffect(() => {
+    if (Platform.OS === 'web') return;
     if (appState !== 'active') {
       console.log('Stopping network monitoring - app not active');
       if (hasInitializedNetworkMonitoring.current) {

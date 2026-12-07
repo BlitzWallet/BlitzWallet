@@ -1,0 +1,39 @@
+diff --git a/lib/commonjs/charts/line/CursorLine.js b/lib/commonjs/charts/line/CursorLine.js
+index 2b16412..3192a44 100644
+--- a/lib/commonjs/charts/line/CursorLine.js
++++ b/lib/commonjs/charts/line/CursorLine.js
+@@ -176,7 +176,7 @@ function LineChartCursorLine({
+ }
+ const styles = _reactNative.StyleSheet.create({
+   svg: {
+-    ..._reactNative.StyleSheet.absoluteFillObject,
++    ..._reactNative.StyleSheet.absoluteFill,
+     height: '100%'
+   }
+ });
+diff --git a/lib/module/charts/line/CursorLine.js b/lib/module/charts/line/CursorLine.js
+index 8550910..9a94fb5 100644
+--- a/lib/module/charts/line/CursorLine.js
++++ b/lib/module/charts/line/CursorLine.js
+@@ -168,7 +168,7 @@ export function LineChartCursorLine({
+ }
+ const styles = StyleSheet.create({
+   svg: {
+-    ...StyleSheet.absoluteFillObject,
++    ...StyleSheet.absoluteFill,
+     height: '100%'
+   }
+ });
+diff --git a/src/charts/line/CursorLine.tsx b/src/charts/line/CursorLine.tsx
+index 045b382..d82b76d 100644
+--- a/src/charts/line/CursorLine.tsx
++++ b/src/charts/line/CursorLine.tsx
+@@ -217,7 +217,7 @@ export function LineChartCursorLine({
+ 
+ const styles = StyleSheet.create({
+   svg: {
+-    ...StyleSheet.absoluteFillObject,
++    ...StyleSheet.absoluteFill,
+     height: '100%',
+   },
+ });

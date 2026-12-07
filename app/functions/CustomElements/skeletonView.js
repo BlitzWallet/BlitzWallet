@@ -53,7 +53,7 @@ const SkeletonPlaceholder = ({
         : animationWidth - progress.value * (2 * animationWidth);
 
     return {
-      ...StyleSheet.absoluteFillObject,
+      ...StyleSheet.absoluteFill,
       flexDirection: 'row',
       transform: [{translateX}],
     };
@@ -107,7 +107,7 @@ SkeletonPlaceholder.Item.displayName = 'SkeletonPlaceholderItem';
 const getGradientProps = width => ({
   start: {x: 0, y: 0},
   end: {x: 1, y: 0},
-  style: {...StyleSheet.absoluteFillObject, width},
+  style: {...StyleSheet.absoluteFill, width},
 });
 
 const getItemStyle = ({children: _, style, ...styleFromProps}) => {

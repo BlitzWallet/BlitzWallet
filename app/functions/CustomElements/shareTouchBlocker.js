@@ -83,5 +83,5 @@ export default function ShareTouchBlocker() {
 }
 
 const styles = StyleSheet.create({
-  blocker: { ...StyleSheet.absoluteFillObject, zIndex: 1001 },
+  blocker: { ...StyleSheet.absoluteFill, zIndex: 1001 },
 });

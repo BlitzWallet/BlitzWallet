@@ -102,7 +102,7 @@ const styles = StyleSheet.create({
   },
   pressed: { opacity: 0.8 },
   badgeWrap: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
   },

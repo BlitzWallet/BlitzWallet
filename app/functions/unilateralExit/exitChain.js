@@ -50,7 +50,11 @@ export async function broadcastTx(hex) {
   let lastMessage = i18next.t('settings.unilateralExit.errBroadcastFailed');
   for (const base of [MEMPOOL, BLOCKSTREAM]) {
     try {
-      const res = await request(base + '/tx', { method: 'POST', body: hex });
+      const res = await request(base + '/tx', {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body: hex,
+      });
       if (res.ok) return;
       lastMessage = await res.text();
       if (isAlreadyKnown(lastMessage)) return;

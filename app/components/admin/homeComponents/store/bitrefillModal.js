@@ -61,6 +61,8 @@ import PageHeader from '../../../../functions/CustomElements/redesign/PageHeader
 import UserInput from '../../../../functions/CustomElements/redesign/UserInput';
 import TextButton from '../../../../functions/CustomElements/redesign/TextButton';
 import { msatToPaidSats } from '../../../../functions/msatToPaidSats';
+import { useGlobalInsets } from '../../../../../context-store/insetsProvider';
+import { ANDROIDSAFEAREA } from '../../../../constants/styles';
 
 const BITREFILL_REFERRAL_TOKEN = 'blitzwallet_brtoken_26';
 const BITREFILL_PAYMENT_METHODS = ['lightning'].join(',');
@@ -129,6 +131,7 @@ export default function BitrefillShopModal() {
   const { theme, darkModeType } = useGlobalThemeContext();
   const { backgroundColor, backgroundOffset, textColor, tokens } =
     GetThemeColors();
+  const { bottomPadding } = useGlobalInsets();
   const [isLoading, setIsLoading] = useState(true);
   const { t } = useTranslation();
   const { masterInfoObject, toggleMasterInfoObject } =
@@ -567,7 +570,16 @@ export default function BitrefillShopModal() {
         <View style={styles.overlayContainr}>
           {/* WebView — lazy-mounted only when step === 'webview' to save ~20–40 MB renderer until user shops */}
           <Animated.View style={[styles.webViewWrapper, webViewStyle]}>
-            <View style={styles.webViewContainer}>
+            {/* Android edge-to-edge: stop the page at the nav bar so Bitrefill's
+                footer/checkout isn't under it (its WebView has no safe-area env()). */}
+            <View
+              style={[
+                styles.webViewContainer,
+                Platform.OS === 'android' && {
+                  marginBottom: bottomPadding - ANDROIDSAFEAREA,
+                },
+              ]}
+            >
               {step === 'webview' && (
                 <WebView
                   source={{ uri: bitrefillHomeUrl }}
@@ -704,7 +716,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   loadingOverlay: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -10,9 +10,8 @@ module.exports = api => {
   return {
     // import.meta in the Breez wasm glue would otherwise white-screen the web
     // bundle (classic script). Clear the Metro cache when this changes.
-    presets: [
-      ['babel-preset-expo', { web: { unstable_transformImportMeta: true } }],
-    ],
+    // (babel-preset-expo 55+ renamed `unstable_transformImportMeta`.)
+    presets: [['babel-preset-expo', { web: { transformImportMeta: true } }]],
     plugins: [
       ['module:react-native-dotenv'],
       ['@babel/plugin-transform-class-static-block'],

@@ -6,6 +6,7 @@ import React, {
   useEffect,
   useMemo,
 } from 'react';
+import {Platform} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {ANDROIDSAFEAREA} from '../app/constants/styles';
 
@@ -42,9 +43,16 @@ export function InsetsProvider({children}) {
 
   const contextValues = useMemo(() => {
     return {
-      topPadding: insets.topPadding !== 0 ? insets.topPadding : ANDROIDSAFEAREA,
+      // Android edge-to-edge insets end exactly at the system bars (iOS insets
+      // already include breathing room), so add a fixed gap on Android.
+      topPadding:
+        Platform.OS === 'android'
+          ? insets.topPadding + ANDROIDSAFEAREA
+          : insets.topPadding || ANDROIDSAFEAREA,
       bottomPadding:
-        insets.bottomPadding !== 0 ? insets.bottomPadding : ANDROIDSAFEAREA,
+        Platform.OS === 'android'
+          ? insets.bottomPadding + ANDROIDSAFEAREA
+          : insets.bottomPadding || ANDROIDSAFEAREA,
       leftPadding: insets.leftPadding,
       rightPadding: insets.rightPadding,
     };

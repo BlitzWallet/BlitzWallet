@@ -62,13 +62,13 @@ jest.mock('expo-file-system', () => {
     get exists() {
       return files.has(this.uri);
     }
-    write(text) {
+    writeSync(text) {
       files.set(this.uri, text);
     }
     delete() {
       files.delete(this.uri);
     }
-    move(target) {
+    moveSync(target) {
       files.set(target.uri, files.get(this.uri));
       files.delete(this.uri);
     }
@@ -354,7 +354,7 @@ describe('storage writes', () => {
   test('a failed native config write removes the old config, so native handlers hand off to JS (6)', async () => {
     expect(Object.keys((await stored()).native)).toHaveLength(2);
     const spy = jest
-      .spyOn(fileSystem.File.prototype, 'write')
+      .spyOn(fileSystem.File.prototype, 'writeSync')
       .mockImplementationOnce(() => {
         throw new Error('ENOSPC');
       });

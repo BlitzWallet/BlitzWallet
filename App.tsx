@@ -6,8 +6,16 @@
  */
 
 import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
-import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { useReducedMotion, screenAnimation } from './app/constants/motion';
+import {
+  createNativeStackNavigator,
+  NativeStackNavigationOptions,
+} from '@react-navigation/native-stack';
+import {
+  useReducedMotion,
+  screenAnimation,
+  fadeMs,
+} from './app/constants/motion';
+import Animated from 'react-native-reanimated';
 import React, {
   JSX,
   useCallback,
@@ -31,7 +39,18 @@ import {
 
 import { GlobalContextProvider } from './context-store/context';
 
-import { Linking, Platform, NativeModules } from 'react-native';
+import {
+  DeviceEventEmitter,
+  Linking,
+  Platform,
+  NativeModules,
+} from 'react-native';
+import {
+  SCANNER_BACKGROUND,
+  SCANNER_EVENT,
+} from './app/functions/CustomElements/camera/scannerView';
+import { useGlobalInsets } from './context-store/insetsProvider';
+import { ANDROIDSAFEAREA } from './app/constants/styles';
 
 import SplashScreen from './app/screens/splashScreen';
 import sha256Hash from './app/functions/hash';
@@ -95,10 +114,7 @@ import { SparkWalletProvider } from './context-store/sparkContext';
 import { ActivitySeenProvider } from './context-store/activitySeen';
 import * as ExpoSplashScreen from 'expo-splash-screen';
 import * as NavigationBar from 'expo-navigation-bar';
-import {
-  setStatusBarBackgroundColor,
-  setStatusBarStyle,
-} from 'expo-status-bar';
+import { setStatusBarStyle } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { InsetsProvider } from './context-store/insetsProvider';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -114,10 +130,7 @@ import { FlashnetProvider } from './context-store/flashnetContext';
 import { AnalyticsNumbersProvider } from './context-store/analyticsContext';
 import { BTCMapProvider } from './context-store/btcMapContext';
 import { SpendAndReplaceProvider } from './context-store/spendAndReplaceContext';
-import {
-  crashlyticsLogReport,
-  crashlyticsRecordErrorReport,
-} from './app/functions/crashlyticsLogs';
+import { crashlyticsLogReport } from './app/functions/crashlyticsLogs';
 const DeepLinkIntentModule = NativeModules.DeepLinkIntentModule;
 // Last URL handled via getInitialURL in this JS context. Belt-and-braces only:
 // getInitialURL runs once per JS context, and this resets on a JS reload, so
@@ -198,6 +211,124 @@ function App(): JSX.Element {
   );
 }
 
+// Android 3-button nav sits over our content (edge-to-edge); give it a
+// translucent strip of the page colour so the buttons stay legible, like
+// system apps. Gesture nav (thin inset) keeps the fully transparent look.
+// The strip matches whatever touches it: a surface panel or sheet, or the
+// scanner's dark ground. Popups get none so their dim reaches the screen edge.
+// ponytail: inset size stands in for nav mode; 3-button = 48dp, gesture ≈ 24dp.
+const THREE_BUTTON_MIN_INSET = 32;
+const SURFACE_ROUTES = ['CustomHalfModal', 'SendList', 'ReceiveHomeRedesign'];
+const DIM_ROUTES = [
+  'AddOrDeleteContactImage',
+  'ConfirmActionPage',
+  'ConfirmDialog',
+  'ConfirmLeaveChatGPT',
+  'ConfirmSMSReceivePage',
+  'ErrorScreen',
+  'InformationPopup',
+  'SkipCreateAccountPathMessage',
+];
+// How long react-native-screens' Android transitions take, so the strip changes
+// in step with the screen. animationDuration options only apply on iOS.
+const SLIDE_MS = 400; // config_mediumAnimTime
+const SHEET_MS = 200; // CustomHalfModal's own slide
+const transitionMs = (name: string) => {
+  if (name === 'CustomHalfModal') return SHEET_MS;
+  const fades =
+    ['Home', 'TabInUse', 'ConnectingToNodeLoadingScreen'].includes(name) ||
+    FADE_SCREENS.some(screen => screen.name === name);
+  return fades ? fadeMs : SLIDE_MS;
+};
+function NavBarScrim({
+  backgroundColor,
+  surfaceColor,
+  isDarkTheme,
+}: {
+  backgroundColor: string;
+  surfaceColor: string;
+  isDarkTheme: boolean;
+}): JSX.Element | null {
+  const { bottomPadding } = useGlobalInsets();
+  const reduced = useReducedMotion();
+  const [scannerKey, setScannerKey] = useState<string | null>(null);
+  // Root stack, the focused (possibly nested) route, and the screen whose
+  // transition the strip keeps pace with.
+  const [nav, setNav] = useState<{
+    routes: { key: string; name: string }[];
+    top?: { key: string; name: string };
+    routeName: string;
+    animName: string;
+  }>({ routes: [], routeName: '', animName: '' });
+  // A strip that is fading out keeps its colour.
+  const lastColorRef = useRef(backgroundColor);
+  useEffect(
+    () =>
+      navigationRef.addListener('state', () => {
+        const root = navigationRef.getRootState();
+        const routes = root?.routes ?? [];
+        const top = root?.routes[root.index];
+        const routeName = navigationRef.getCurrentRoute()?.name ?? '';
+        setNav(prev => {
+          // Going back animates the screen that left, going forward the new one.
+          const previous = prev.top;
+          let animName = prev.animName;
+          if (top && top.key !== previous?.key) {
+            const wentBack =
+              previous && !routes.some(route => route.key === previous.key);
+            animName = wentBack ? previous.name : top.name;
+          }
+          return { routes, top, routeName, animName };
+        });
+      }),
+    [],
+  );
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener(SCANNER_EVENT, setScannerKey);
+    return () => sub.remove();
+  }, []);
+  const { routes, top, routeName, animName } = nav;
+  // The page itself, looking through any popups on top of it.
+  const pageKey = [...routes]
+    .reverse()
+    .find(route => !DIM_ROUTES.includes(route.name))?.key;
+  const isScanning = !!scannerKey && scannerKey === pageKey;
+  // White buttons over the dark scanner, including while a popup dims it.
+  useEffect(() => {
+    NavigationBar.NavigationBar.setStyle(
+      isScanning || isDarkTheme ? 'light' : 'dark',
+    );
+  }, [isScanning, isDarkTheme]);
+  const navInset = bottomPadding - ANDROIDSAFEAREA;
+  if (navInset < THREE_BUTTON_MIN_INSET) return null;
+  // Tab pages: the tab bar's BottomFade is already solid page colour down to
+  // the screen edge; a scrim on top would only clip the bar's shadow.
+  const hidden = top?.name === 'HomeAdmin' || DIM_ROUTES.includes(routeName);
+  if (!hidden) {
+    lastColorRef.current = isScanning
+      ? SCANNER_BACKGROUND
+      : SURFACE_ROUTES.includes(routeName)
+      ? surfaceColor
+      : backgroundColor;
+  }
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={{
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        bottom: 0,
+        height: navInset,
+        backgroundColor: lastColorRef.current,
+        opacity: hidden ? 0 : 0.9,
+        transitionProperty: ['backgroundColor', 'opacity'],
+        transitionDuration: reduced ? fadeMs : transitionMs(animName),
+      }}
+    />
+  );
+}
+
 function ResetStack(): JSX.Element | null {
   const [initSettings, setInitSettings] = useState<{
     isLoggedIn: boolean | null;
@@ -221,7 +352,7 @@ function ResetStack(): JSX.Element | null {
   const { publicKey, setAccountMnemonic } = useKeysContext();
   const didInitializeSettings = useRef(false);
   const lastBarKeyRef = useRef<string | null>(null);
-  const { backgroundColor } = GetThemeColors();
+  const { backgroundColor, backgroundOffset } = GetThemeColors();
 
   const handleDeepLink = useCallback(
     async (event: { url: string }, isInitialLoad = false) => {
@@ -315,9 +446,12 @@ function ResetStack(): JSX.Element | null {
       if (lastBarKeyRef.current === barKey) return;
       try {
         if (Platform.OS === 'android') {
-          await NavigationBar.setBackgroundColorAsync(backgroundColor);
-          await NavigationBar.setButtonStyleAsync(theme ? 'light' : 'dark');
-          setStatusBarBackgroundColor(backgroundColor, false);
+          // Edge-to-edge (SDK 55+): bar background colors can no longer be
+          // set; the bars are transparent and SystemUI's root color below
+          // shows through. Only icon contrast is set here. Natively setStyle
+          // names the icon colour like StatusBar ('dark' = dark icons), despite
+          // its d.ts wording; 'auto' resolves to 'dark' on a light scheme.
+          NavigationBar.NavigationBar.setStyle(theme ? 'light' : 'dark');
           setStatusBarStyle(theme ? 'light' : 'dark', false);
         }
         if (Platform.OS === 'web') {
@@ -334,7 +468,7 @@ function ResetStack(): JSX.Element | null {
   }, [backgroundColor, theme, appState]);
 
   useEffect(() => {
-    let debounceTimer: NodeJS.Timeout | null = null;
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     let cancelled = false;
 
     debounceTimer = setTimeout(async () => {
@@ -361,6 +495,7 @@ function ResetStack(): JSX.Element | null {
 
       // Web: discard localhost dev origin if it was stored before the
       // handleDeepLink/getInitialURL guards existed. Web-only.
+      // @ts-expect-error unreachable: web already returned above
       if (Platform.OS === 'web' && WEB_DEV_URL_REGEX.test(url)) {
         console.log(`[deeplink] discarding web dev pending link url=${url}`);
         await removeLocalStorageItem('pendingDeepLinkData');
@@ -659,7 +794,7 @@ function ResetStack(): JSX.Element | null {
       await runSecureStoreMigrationV2();
       crashlyticsLogReport('initWallet: secure store migrations done');
       const [
-        initialURL,
+        _initialURL,
         loginModeType,
         pin,
         mnemonic,
@@ -739,7 +874,7 @@ function ResetStack(): JSX.Element | null {
             ...parsedSettings,
             usesPasskey: isPasskeyMnemonicFormat(mnemonic.value),
           };
-      setSecuritySettings(prev =>
+      setSecuritySettings((prev: any) =>
         JSON.stringify(prev) === JSON.stringify(nextSecuritySettings)
           ? prev
           : nextSecuritySettings,
@@ -975,7 +1110,7 @@ function ResetStack(): JSX.Element | null {
             <Stack.Screen
               key={name}
               name={name}
-              options={{ ...options }}
+              options={{ ...options } as NativeStackNavigationOptions}
               component={Component as React.ComponentType<any>}
             />
           ))}
@@ -1010,6 +1145,13 @@ function ResetStack(): JSX.Element | null {
           ))}
         </Stack.Group>
       </Stack.Navigator>
+      {Platform.OS === 'android' && (
+        <NavBarScrim
+          backgroundColor={backgroundColor}
+          surfaceColor={backgroundOffset}
+          isDarkTheme={theme}
+        />
+      )}
     </NavigationContainer>
   );
 }

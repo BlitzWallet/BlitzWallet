@@ -1,4 +1,11 @@
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { useEffect } from 'react';
+import {
+  DeviceEventEmitter,
+  StyleSheet,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { useRoute } from '@react-navigation/native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useReducedMotion, enterAnim } from '../../../constants/motion';
 import { useTranslation } from 'react-i18next';
@@ -7,6 +14,10 @@ import { useGlobalInsets } from '../../../../context-store/insetsProvider';
 import ThemeText from '../textTheme';
 import ThemeIcon from '../themeIcon';
 import GetThemeColors from '../../../hooks/themeColors';
+
+export const SCANNER_BACKGROUND = '#121417';
+// Tells App.tsx's NavBarScrim which route is showing a scanner.
+export const SCANNER_EVENT = 'scannerRoute';
 
 const CHROME = 'rgba(255,255,255,0.16)';
 const CORNERS = [
@@ -49,6 +60,16 @@ export default function ScannerView({ children, onBack, actions = [], hint }) {
   const { t } = useTranslation();
   const { topPadding, bottomPadding } = useGlobalInsets();
   const { tokens } = GetThemeColors();
+  const { key } = useRoute();
+
+  // An event rather than a route-name check, so the scanner screens' light
+  // "no camera" states keep the normal nav bar.
+  useEffect(() => {
+    DeviceEventEmitter.emit(SCANNER_EVENT, key);
+    return () => {
+      DeviceEventEmitter.emit(SCANNER_EVENT, null);
+    };
+  }, [key]);
 
   return (
     <View style={styles.container}>
@@ -114,8 +135,8 @@ export default function ScannerView({ children, onBack, actions = [], hint }) {
 
 const styles = StyleSheet.create({
   container: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: '#121417',
+    ...StyleSheet.absoluteFill,
+    backgroundColor: SCANNER_BACKGROUND,
     alignItems: 'center',
     justifyContent: 'center',
   },

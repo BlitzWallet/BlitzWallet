@@ -1003,7 +1003,7 @@ const styles = StyleSheet.create({
   spacer: { flexGrow: 1, minHeight: 24 },
   rows: { marginBottom: CONTENT_KEYBOARD_OFFSET },
   sendingTo: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
   },
