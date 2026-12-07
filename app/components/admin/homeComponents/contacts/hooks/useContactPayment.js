@@ -169,7 +169,7 @@ export default function useContactPayment({
     const fetchWithBackoff = async (attempt = 0) => {
       try {
         const result = await getContactReceiveOption(selectedContact.uuid);
-        // getDataFromCollection swallows its errors and returns null, so a
+        // getPublicUser swallows its errors and returns null, so a
         // missing doc is the only signal a read failed. Throw so the retry runs.
         if (!result.contactDoc) throw new Error('contact doc unavailable');
         if (isCurrent) {

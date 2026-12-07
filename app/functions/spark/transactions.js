@@ -8,10 +8,7 @@ import {
 } from './spendAndReplaceStorage';
 import { labelSpendAndReplaceIncoming } from './spendAndReplaceCorrelation';
 import { isFlashnetTransfer } from './handleFlashnetTransferIds';
-import {
-  buildSnapshotFiatValue,
-  shouldReplaceFiatValue,
-} from '../txFiatValue';
+import { buildSnapshotFiatValue, shouldReplaceFiatValue } from '../txFiatValue';
 import { getCurrentMarketRate, SNAPSHOT_WINDOW_MS } from '../money';
 
 export const SPARK_TRANSACTIONS_DATABASE_NAME = 'SPARK_INFORMATION_DATABASE';
@@ -1062,6 +1059,43 @@ export const getBulkSparkTransactions = async (sparkIDs, accountId = null) => {
     console.error('Error fetching bulk spark transactions:', error);
     return new Map();
   }
+};
+
+// Real incoming payments for the txids contacts say they sent. A contact
+// message is only a claim; the wallet's own row is the proof. Token rows are
+// keyed by txHash, so match the sender's id against the row id, its txHash and
+// its Breez payment id. Returns Map(txid -> { amount, isToken, decimals, status }).
+export const getReceivedContactPayments = async txids => {
+  const map = new Map();
+  if (!txids?.length) return map;
+  try {
+    await ensureSparkDatabaseReady();
+    const ph = txids.map(() => '?').join(',');
+    const rows = await sqlLiteDB.getAllAsync(
+      `SELECT sparkID, paymentStatus, details FROM ${SPARK_TRANSACTIONS_TABLE_NAME}
+       WHERE json_extract(details, '$.direction') = 'INCOMING'
+       AND (sparkID IN (${ph})
+         OR json_extract(details, '$.txHash') IN (${ph})
+         OR json_extract(details, '$.breezPaymentId') IN (${ph}))`,
+      [...txids, ...txids, ...txids],
+    );
+    const wanted = new Set(txids);
+    for (const row of rows) {
+      const d = JSON.parse(row.details);
+      const payment = {
+        amount: Number(d.amount) || 0,
+        isToken: !!d.isLRC20Payment,
+        decimals: Number(d.tokenMetadata?.decimals ?? 6),
+        status: row.paymentStatus,
+      };
+      for (const key of [row.sparkID, d.txHash, d.breezPaymentId]) {
+        if (key && wanted.has(key)) map.set(key, payment);
+      }
+    }
+  } catch (error) {
+    console.error('Error fetching received contact payments:', error);
+  }
+  return map;
 };
 
 export const deleteBulkSparkContactTransactions = async sparkIDs => {

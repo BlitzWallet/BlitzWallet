@@ -4,8 +4,8 @@ import { useGlobalContextProvider } from '../../../../../../context-store/contex
 import { useNavigation } from '@react-navigation/native';
 import FormattedSatText from '../../../../../functions/CustomElements/satTextDisplay';
 import GetThemeColors from '../../../../../hooks/themeColors';
-import { getDataFromCollection, updateMessage } from '../../../../../../db';
-import { sendPushNotification } from '../../../../../functions/messaging/publishMessage';
+import { getPublicUser, updateMessage } from '../../../../../../db';
+import { buildContactNotification } from '../../../../../functions/messaging/publishMessage';
 import { useGlobalThemeContext } from '../../../../../../context-store/theme';
 import { useKeysContext } from '../../../../../../context-store/keys';
 import CustomButton from '../../../../../functions/CustomElements/button';
@@ -36,6 +36,25 @@ export const isAwaitingMyPayment = message =>
   !!message.isRequest &&
   message.isRedeemed == null;
 
+// A payment the contact says they sent me. The message alone proves nothing:
+// anyone can write one, so its amount is only shown from my wallet's own
+// record of the matching incoming payment.
+export const isIncomingPaymentClaim = message =>
+  !!message &&
+  !message.isRequest &&
+  !message.didSend &&
+  !message.giftCardInfo &&
+  !message[PARENT_ACCOUNT_TRANSFER_MARKER];
+
+// What my wallet actually received for a claim: { sats } or { dollars },
+// or null while not (yet) received.
+export const receivedAmount = payment =>
+  payment?.status !== 'completed'
+    ? null
+    : payment.isToken
+    ? { dollars: payment.amount / Math.pow(10, payment.decimals) }
+    : { sats: payment.amount };
+
 const ConfirmedOrSentTransaction = React.memo(
   ({
     txParsed,
@@ -47,6 +66,7 @@ const ConfirmedOrSentTransaction = React.memo(
     isPendingRequest,
     contactName,
     onPress,
+    claim,
   }) => {
     const { t } = useTranslation();
     const { tokens, backgroundOffset } = GetThemeColors();
@@ -54,6 +74,11 @@ const ConfirmedOrSentTransaction = React.memo(
 
     const didDeclinePayment =
       txParsed.isRedeemed != null && !txParsed.isRedeemed;
+    // claim: undefined = not a claim; { checking } / { received } otherwise.
+    const isUnreceivedClaim = !!claim && !claim.checking && !claim.received;
+    const isUSD = claim
+      ? claim.received?.dollars != null
+      : txParsed?.paymentDenomination === 'USD';
     const isOutgoingPayment = useMemo(() => {
       if (txParsed?.[PARENT_ACCOUNT_TRANSFER_MARKER]) {
         if (typeof txParsed.isDeposit === 'boolean') {
@@ -80,6 +105,12 @@ const ConfirmedOrSentTransaction = React.memo(
       const isTransfer =
         txParsed?.[PARENT_ACCOUNT_TRANSFER_MARKER] &&
         typeof txParsed.isDeposit === 'boolean';
+      if (isUnreceivedClaim) {
+        return t(
+          'contacts.internalComponents.contactsTransactions.paymentFrom',
+          { name: contactName },
+        );
+      }
       if (!isTransfer && !txParsed.isRequest) {
         return t(
           txParsed.didSend
@@ -94,16 +125,19 @@ const ConfirmedOrSentTransaction = React.memo(
         txParsed,
         t,
       });
-    }, [didDeclinePayment, txParsed, t, contactName]);
+    }, [didDeclinePayment, txParsed, t, contactName, isUnreceivedClaim]);
 
     const timeText = useMemo(() => formatDate(timestamp, 'time'), [timestamp]);
 
     const balanceValue = useMemo(
       () =>
-        txParsed?.paymentDenomination === 'USD'
+        claim
+          ? claim.received?.dollars ?? claim.received?.sats ?? 0
+          : txParsed?.paymentDenomination === 'USD'
           ? parseFloat(txParsed.amountDollars || 0)
           : txParsed.amountMsat / 1000,
       [
+        claim,
         txParsed?.paymentDenomination,
         txParsed?.amountDollars,
         txParsed?.amountMsat,
@@ -142,7 +176,7 @@ const ConfirmedOrSentTransaction = React.memo(
             icon={
               didDeclinePayment
                 ? 'CircleX'
-                : isPendingRequest
+                : isPendingRequest || isUnreceivedClaim
                 ? 'Clock'
                 : isOutgoingPayment
                 ? 'ArrowUp'
@@ -151,30 +185,37 @@ const ConfirmedOrSentTransaction = React.memo(
           />
         }
         title={title}
-        sub={[paymentDescription, timeText].filter(Boolean).join(' · ')}
+        sub={[
+          paymentDescription,
+          isUnreceivedClaim &&
+            t('contacts.internalComponents.contactsTransactions.waitingToArrive'),
+          timeText,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
         trailing={
-          <FormattedSatText
-            frontText={
-              didDeclinePayment ||
-              masterInfoObject.userBalanceDenomination === 'hidden'
-                ? ''
-                : isOutgoingPayment
-                ? '-'
-                : '+'
-            }
-            styles={{
-              ...styles.amount,
-              ...(didDeclinePayment && { color: tokens.danger }),
-            }}
-            balance={balanceValue}
-            neverHideBalance={true}
-            useMillionDenomination
-            useBalance={txParsed?.paymentDenomination === 'USD'}
-            useCustomLabel={txParsed?.paymentDenomination === 'USD'}
-            customLabel={
-              txParsed?.paymentDenomination === 'USD' ? 'USDB' : null
-            }
-          />
+          claim && !claim.received ? null : (
+            <FormattedSatText
+              frontText={
+                didDeclinePayment ||
+                masterInfoObject.userBalanceDenomination === 'hidden'
+                  ? ''
+                  : isOutgoingPayment
+                  ? '-'
+                  : '+'
+              }
+              styles={{
+                ...styles.amount,
+                ...(didDeclinePayment && { color: tokens.danger }),
+              }}
+              balance={balanceValue}
+              neverHideBalance={true}
+              useMillionDenomination
+              useBalance={isUSD}
+              useCustomLabel={isUSD}
+              customLabel={isUSD ? 'USDB' : null}
+            />
+          )
         }
       />
     );
@@ -184,8 +225,15 @@ const ConfirmedOrSentTransaction = React.memo(
 ConfirmedOrSentTransaction.displayName = 'ConfirmedOrSentTransaction';
 
 export default function ContactsTransactionItem(props) {
-  const { selectedContact, transaction, myProfile, currentTime, imageData } =
-    props;
+  const {
+    selectedContact,
+    transaction,
+    myProfile,
+    currentTime,
+    imageData,
+    receivedPayment,
+    isCheckingPayments,
+  } = props;
 
   const { t } = useTranslation();
   const { fiatStats } = useNodeContext();
@@ -226,7 +274,37 @@ export default function ContactsTransactionItem(props) {
 
   const isPendingRequest = txParsed?.isRequest && txParsed.isRedeemed === null;
 
+  const claim = useMemo(
+    () =>
+      isIncomingPaymentClaim(txParsed)
+        ? {
+            checking: !!isCheckingPayments,
+            received: receivedAmount(receivedPayment),
+          }
+        : undefined,
+    [txParsed, isCheckingPayments, receivedPayment],
+  );
+
   const requestAmount = useMemo(() => {
+    if (claim) {
+      const { dollars, sats } = claim.received || {};
+      if (dollars != null)
+        return {
+          text: formatDollarBalance({
+            amount: dollars,
+            masterInfoObject,
+            fiatStats,
+          }),
+          isDust: isDollarDust(dollars),
+        };
+      if (sats == null) return { text: '', isDust: false };
+      return displayDenominationWithDust({
+        amount: sats,
+        masterInfoObject,
+        fiatStats,
+        useMillionDenomination: true,
+      });
+    }
     if (txParsed?.paymentDenomination === 'USD') {
       const amount = parseFloat(txParsed?.amountDollars || 0);
       return {
@@ -246,6 +324,7 @@ export default function ContactsTransactionItem(props) {
       });
     }
   }, [
+    claim,
     txParsed?.paymentDenomination,
     txParsed?.amountDollars,
     txParsed?.amountMsat,
@@ -290,35 +369,13 @@ export default function ContactsTransactionItem(props) {
         delete newMessage.didSend;
         delete newMessage.wasSeen;
 
-        const retrivedContact = await getDataFromCollection(
-          'blitzWalletUsers',
-          selectedContact.uuid,
-        );
+        const retrivedContact = await getPublicUser(selectedContact.uuid);
 
         if (!retrivedContact) {
           throw new Error(t('errormessages.userDataFetchError'));
         }
 
         const currentTime = getServerTime();
-
-        const useNewNotifications = !!retrivedContact.isUsingNewNotifications;
-
-        const notificationData = {
-          isUpdate: true,
-          [useNewNotifications ? 'option' : 'message']: useNewNotifications
-            ? didPay
-              ? 'paid'
-              : 'declined'
-            : t(
-                'contacts.internalComponents.contactsTransactions.pushNotificationUpdateMessage',
-                {
-                  name: myProfile.name || myProfile.uniqueName,
-                  option: didPay
-                    ? t('transactionLabelText.paidLower')
-                    : t('transactionLabelText.declinedLower'),
-                },
-              ),
-        };
 
         const updateMessageParams = retrivedContact.isUsingEncriptedMessaging
           ? {
@@ -338,23 +395,20 @@ export default function ContactsTransactionItem(props) {
               currentTime,
             };
 
-        const [didPublishNotification, didUpdateMessage] = await Promise.all([
-          sendPushNotification({
-            selectedContactUsername: selectedContact.uniqueName,
-            myProfile,
-            data: notificationData,
-            privateKey: contactsPrivateKey,
-            retrivedContact,
-            masterInfoObject,
+        const didUpdateMessage = await updateMessage({
+          ...updateMessageParams,
+          notification: buildContactNotification({
+            isUpdate: true,
+            option: didPay ? 'paid' : 'declined',
           }),
-          updateMessage(updateMessageParams),
-        ]);
+        });
 
         if (!didUpdateMessage && usingOnPage) {
           navigate.navigate('ErrorScreen', {
             errorMessage: t('errormessages.updateContactMessageError'),
           });
         }
+        return !!didUpdateMessage;
       } catch (err) {
         console.error('Update payment status error:', err);
         if (usingOnPage) {
@@ -362,6 +416,7 @@ export default function ContactsTransactionItem(props) {
             errorMessage: t('errormessages.declinePaymentError'),
           });
         }
+        return false;
       } finally {
         if (usingOnPage) {
           setIsLoading(prev => ({
@@ -492,6 +547,7 @@ export default function ContactsTransactionItem(props) {
         masterInfoObject={masterInfoObject}
         isPendingRequest={isPendingRequest}
         contactName={contactName}
+        claim={claim}
         onPress={
           paymentDescription && !txParsed?.[PARENT_ACCOUNT_TRANSFER_MARKER]
             ? handlePress

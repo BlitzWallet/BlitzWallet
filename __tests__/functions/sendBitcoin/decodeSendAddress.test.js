@@ -149,7 +149,7 @@ describe('Blitz LNURLs resolve to the Blitz contact (Spark)', () => {
   ])('%s', async (_, input) => {
     const { goBackFunction, setPaymentInfo } = await run(input);
 
-    expect(mockGetSingleContact).toHaveBeenCalledWith('oliver');
+    expect(mockGetSingleContact).toHaveBeenCalledWith('oliver', undefined);
     expect(mockParseInput).not.toHaveBeenCalled();
     expect(goBackFunction).not.toHaveBeenCalled();
     expect(setPaymentInfo).toHaveBeenCalledWith(
@@ -178,7 +178,9 @@ describe('Blitz LNURLs resolve to the Blitz contact (Spark)', () => {
     const { setPaymentInfo } = await run(
       toLNURL('https://blitzwalletapp.com/.well-known/lnurlp/oliver-abc123'),
     );
-    expect(mockGetSingleContact).toHaveBeenCalledWith('oliver');
+    expect(mockGetSingleContact).toHaveBeenCalledWith('oliver', {
+      lnurlId: 'abc123',
+    });
     expect(setPaymentInfo).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'spark' }),
     );
@@ -245,7 +247,7 @@ describe('existing Blitz paths still work', () => {
     ['@ contact tag', '@oliver'],
   ])('%s', async (_, input) => {
     const { setPaymentInfo } = await run(input);
-    expect(mockGetSingleContact).toHaveBeenCalledWith('oliver');
+    expect(mockGetSingleContact).toHaveBeenCalledWith('oliver', undefined);
     expect(mockParseInput).not.toHaveBeenCalled();
     expect(setPaymentInfo).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'spark' }),

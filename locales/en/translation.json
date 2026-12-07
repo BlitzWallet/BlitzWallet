@@ -1365,7 +1365,8 @@
         "invoiceDetails": "Loading details",
         "timeoutError": "The process took too long to complete. Please try again.",
         "payingToSameAddress": "You cannot send a {{addressType}} payment to yourself",
-        "blitzUserNotFound": "Blitz user not found"
+        "blitzUserNotFound": "Blitz user not found",
+        "lnurlRateChanged": "The price changed since you entered the amount. Go back and check the amount again."
       },
       "errorScreen": {
         "ok": "OK",
@@ -1427,6 +1428,28 @@
         "balanceError": "Insufficient balance to complete this payment",
         "swapMinimumError": "{{currency1}} to {{currency2}} swaps require a minimum of {{amount}}",
         "flashnetOffineError": "Conversions between Dollars and Bitcoin are currently offline. Please try again later."
+      },
+      "lnurlAuthConfirm": {
+        "login": {
+          "title": "You're about to log in",
+          "desc": "{{domain}} is asking you to log in. Only continue if you started this login yourself.",
+          "button": "Log in"
+        },
+        "register": {
+          "title": "You're about to create an account",
+          "desc": "{{domain}} is asking to create an account for you. Only continue if you started this yourself.",
+          "button": "Create account"
+        },
+        "link": {
+          "title": "You're about to link your wallet",
+          "desc": "{{domain}} is asking to link your wallet to your account there. Only continue if you started this yourself.",
+          "button": "Link wallet"
+        },
+        "auth": {
+          "title": "You're about to confirm it's you",
+          "desc": "{{domain}} is asking you to confirm it's you. Only continue if you started this yourself.",
+          "button": "Confirm"
+        }
       }
     },
     "switchOption": {
@@ -1691,7 +1714,9 @@
         "requestedAmount": "{{name}} requested {{amount}}",
         "theySentYou": "{{name}} sent you",
         "youPaid": "You paid {{name}}",
-        "send": "Send"
+        "send": "Send",
+        "paymentFrom": "Payment from {{name}}",
+        "waitingToArrive": "Waiting to arrive"
       },
       "viewAllGiftCards": {
         "cardNamePlaceH": "Gift Card",
@@ -2942,6 +2967,7 @@
       },
       "confirmTxPage": {
         "failedToSend": "Failed to send",
+        "messageNotDelivered": "Payment sent, but your message to this contact wasn't delivered.",
         "confirmMessage": "{{direction}} successfully",
         "paymentErrorMessage": "There was an issue sending this payment, please try again.",
         "sendReport": "Report a problem",

@@ -1,6 +1,6 @@
 /**
  * Joins split-payment recipients with their Firestore user docs, keyed by uuid
- * instead of array position. getDocsByIds returns null for missing docs, and
+ * instead of array position. getPublicUsers returns null for missing docs, and
  * filtering those out before an index-based join silently shifts every
  * subsequent recipient onto the wrong contact's spark address — so the join is
  * done by explicit id lookup here.
@@ -9,7 +9,7 @@
  * Spark address; callers must abort the payment rather than drop or remap it.
  *
  * @param {Array<{contact: {uuid: string}}>} recipients
- * @param {Array<object|null>} users - Docs from getDocsByIds ({id, ...data})
+ * @param {Array<object|null>} users - Docs from getPublicUsers ({id, ...data})
  * @returns {{matched: Array<object>, missing: string[]}}
  */
 export function matchSplitRecipientsToUsers(recipients, users) {

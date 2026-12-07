@@ -8,7 +8,8 @@ import React, {
 } from 'react';
 import {
   addDataToCollection,
-  getDataFromCollection,
+  getPublicUser,
+  getPublicUsers,
   getSingleContact,
 } from '../db';
 import {
@@ -101,10 +102,7 @@ export const GlobalContactsList = ({ children }) => {
   const getContactReceiveOption = useCallback(async contactUUID => {
     if (!contactUUID) return { receiveOption: null, contactDoc: null };
 
-    const contactDoc = await getDataFromCollection(
-      'blitzWalletUsers',
-      contactUUID,
-    );
+    const contactDoc = await getPublicUser(contactUUID);
 
     if (!contactDoc) return { receiveOption: null, contactDoc: null };
 
@@ -150,22 +148,21 @@ export const GlobalContactsList = ({ children }) => {
 
       const currentDecoded = decodedAddedContactsRef.current;
 
-      const unknownContacts = await Promise.all(
-        Object.keys(savedMessages)
-          .filter(key => key !== 'lastMessageTimestamp')
-          .filter(
-            contact =>
-              !currentDecoded.find(
-                contactElement => contactElement.uuid === contact,
-              ) && contact !== currentInfo.myProfile.uuid,
-          )
-          // Parent↔child account transfers are description-only: the sender is
-          // not a real contact and must never be auto-added.
-          .filter(
-            contact => !isParentAccountTransferSender(savedMessages, contact),
-          )
-          .map(contact => getDataFromCollection('blitzWalletUsers', contact)),
-      );
+      const unknownIds = Object.keys(savedMessages)
+        .filter(key => key !== 'lastMessageTimestamp')
+        .filter(
+          contact =>
+            !currentDecoded.find(
+              contactElement => contactElement.uuid === contact,
+            ) && contact !== currentInfo.myProfile.uuid,
+        )
+        // Parent↔child account transfers are description-only: the sender is
+        // not a real contact and must never be auto-added.
+        .filter(
+          contact => !isParentAccountTransferSender(savedMessages, contact),
+        );
+      const byId = await getPublicUsers(unknownIds);
+      const unknownContacts = unknownIds.map(id => byId[id]);
 
       const newContats = unknownContacts
         .filter(

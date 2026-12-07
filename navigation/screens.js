@@ -105,6 +105,7 @@ import MobileMoneyPhoneScreen from '../app/components/admin/homeComponents/homeL
 import SendAmountScreen from '../app/components/admin/homeComponents/sendBitcoin/sendAmountScreen';
 import SendDescriptionScreen from '../app/components/admin/homeComponents/sendBitcoin/sendDescriptionScreen';
 import SendReviewScreen from '../app/components/admin/homeComponents/sendBitcoin/sendReviewScreen';
+import LNURLAuthConfirm from '../app/components/admin/homeComponents/sendBitcoin/lnurlAuthConfirm';
 import BalancePage from '../app/components/admin/homeComponents/homeLightning/balancePage';
 import TokensPage from '../app/components/admin/homeComponents/homeLightning/tokensPage';
 import AllTokensPage from '../app/components/admin/homeComponents/homeLightning/allTokensPage';
@@ -156,6 +157,7 @@ const SLIDE_FROM_RIGHT_SCREENS = [
     component: SendReviewScreen,
     options: { gestureEnabled: false },
   },
+  { name: 'LNURLAuthConfirm', component: LNURLAuthConfirm },
   { name: 'ExpandedContactsPage', component: ExpandedContactsPage },
   { name: 'ReceiveBTC', component: ReceivePaymentHome },
   // { name: 'MyContactProfilePage', component: MyContactProfilePage },

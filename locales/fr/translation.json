@@ -1365,7 +1365,8 @@
         "invoiceDetails": "Détails du chargement",
         "timeoutError": "Le processus a pris trop de temps pour se terminer. Veuillez réessayer.",
         "payingToSameAddress": "Vous ne pouvez pas envoyer un paiement {{addressType}} à vous-même.",
-        "blitzUserNotFound": "Utilisateur Blitz introuvable"
+        "blitzUserNotFound": "Utilisateur Blitz introuvable",
+        "lnurlRateChanged": "Le prix a changé depuis que vous avez saisi le montant. Revenez en arrière et vérifiez à nouveau le montant."
       },
       "errorScreen": {
         "ok": "OK",
@@ -1427,6 +1428,28 @@
         "checkAddress": "Vérifiez qu'elle correspond à celle qu'on vous a donnée.",
         "checkAddress_receive": "Vérifiez qu'elle correspond à celle que vous avez partagée.",
         "splitType": "Type de partage"
+      },
+      "lnurlAuthConfirm": {
+        "login": {
+          "title": "Vous êtes sur le point de vous connecter",
+          "desc": "{{domain}} vous demande de vous connecter. Continuez uniquement si vous avez lancé cette connexion vous-même.",
+          "button": "Se connecter"
+        },
+        "register": {
+          "title": "Vous êtes sur le point de créer un compte",
+          "desc": "{{domain}} veut vous créer un compte. Continuez uniquement si vous l'avez lancé vous-même.",
+          "button": "Créer un compte"
+        },
+        "link": {
+          "title": "Vous êtes sur le point de lier votre portefeuille",
+          "desc": "{{domain}} veut lier votre portefeuille à votre compte sur ce site. Continuez uniquement si vous l'avez lancé vous-même.",
+          "button": "Lier le portefeuille"
+        },
+        "auth": {
+          "title": "Vous êtes sur le point de confirmer votre identité",
+          "desc": "{{domain}} vous demande de confirmer que c'est bien vous. Continuez uniquement si vous l'avez lancé vous-même.",
+          "button": "Confirmer"
+        }
       }
     },
     "switchOption": {
@@ -1691,7 +1714,9 @@
         "send": "Envoyer",
         "requestedAmount": "{{name}} a demandé {{amount}}",
         "theySentYou": "{{name}} vous a envoyé",
-        "youPaid": "Vous avez payé {{name}}"
+        "youPaid": "Vous avez payé {{name}}",
+        "paymentFrom": "Paiement de {{name}}",
+        "waitingToArrive": "En attente de réception"
       },
       "viewAllGiftCards": {
         "cardNamePlaceH": "Carte cadeau",
@@ -2942,6 +2967,7 @@
       },
       "confirmTxPage": {
         "failedToSend": "Échec de l'envoi",
+        "messageNotDelivered": "Paiement envoyé, mais votre message à ce contact n'a pas été délivré.",
         "confirmMessage": "{{direction}} avec succès",
         "paymentErrorMessage": "Il y a eu un problème lors de l'envoi de ce paiement, veuillez réessayer.",
         "sendReport": "Signaler un problème",

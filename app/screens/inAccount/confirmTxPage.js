@@ -214,6 +214,9 @@ export default function ConfirmTxPage(props) {
   // Contact requests (single or split) have no transaction; they show the
   // requested amount and recipient(s) like a send.
   const isRequest = !!props.route.params?.isRequest;
+  // Contact payments: the message is posted after the payment settles. If it
+  // fails, say so here; the payment itself is unaffected.
+  const messageDelivery = props.route.params?.messageDelivery;
   // Split send or request: [{ contact }] shown as one avatars + names row.
   const splitRecipients = props.route.params?.isSplitPayment
     ? props.route.params?.splitRecipients
@@ -649,6 +652,15 @@ export default function ConfirmTxPage(props) {
               content={paragraph}
             />
           </Reveal>
+        )}
+
+        {messageDelivery === false && (
+          <View style={styles.paragraphWrap}>
+            <ThemeText
+              styles={[styles.paragraph, { color: tokens.muted }]}
+              content={t('screens.inAccount.confirmTxPage.messageNotDelivered')}
+            />
+          </View>
         )}
       </View>
     ),

@@ -207,7 +207,10 @@ export default async function decodeSendAddress(props) {
           : formatted;
         const lnurlId = isSubAccountLnurl ? formatted.slice(lastDash + 1) : '';
 
-        const [results] = await getSingleContact(parentUsername);
+        const [results] = await getSingleContact(
+          parentUsername,
+          isSubAccountLnurl ? { lnurlId } : undefined,
+        );
 
         const subAccountEntry =
           isSubAccountLnurl && results?.accountsLnurl?.[lnurlId]?.identityPubKey

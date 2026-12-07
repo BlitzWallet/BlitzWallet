@@ -17,6 +17,7 @@ import normalizeLNURLAddress from '../../../../../functions/lnurl/normalizeLNURL
 import {
   normalizeLNURLCurrency,
   lnurlCurrencyToRate,
+  MAX_LNURL_OVERPAY,
 } from '../../../../../functions/sendBitcoin/lnurlCurrencyRate';
 import {
   getPhonePaymentCountry,
@@ -107,13 +108,24 @@ export default async function processLNUrlPay(input, context) {
     );
     const { multiplier, decimals } =
       fresh?.code === lnurlCurrency.code ? fresh : lnurlCurrency;
-    enteredAmount =
+    const requotedAmount =
       Math.ceil(
         (Number(enteredPaymentInfo.displayAmount) *
           Math.pow(10, decimals) *
           multiplier) /
           1000,
       ) * 1000;
+    // The service sets this rate. Never let the re-quote charge much more
+    // than the sats the user saw for this amount on the previous screen.
+    if (
+      !(enteredAmount > 0) ||
+      requotedAmount > enteredAmount * (1 + MAX_LNURL_OVERPAY)
+    ) {
+      throw new Error(
+        t('wallet.sendPages.handlingAddressErrors.lnurlRateChanged'),
+      );
+    }
+    enteredAmount = requotedAmount;
     isRequoted = true;
   }
 

@@ -1365,7 +1365,8 @@
         "invoiceDetails": "Details werden geladen…",
         "timeoutError": "Der Vorgang hat zu lange gedauert. Bitte versuchen Sie es erneut.",
         "payingToSameAddress": "Sie können keine {{addressType}}-Zahlung an sich selbst senden.",
-        "blitzUserNotFound": "Blitz-Benutzer nicht gefunden"
+        "blitzUserNotFound": "Blitz-Benutzer nicht gefunden",
+        "lnurlRateChanged": "Der Preis hat sich geändert, seit du den Betrag eingegeben hast. Geh zurück und prüfe den Betrag noch einmal."
       },
       "errorScreen": {
         "ok": "OK",
@@ -1427,6 +1428,28 @@
         "checkAddress": "Prüfen Sie, ob sie mit der Ihnen gegebenen übereinstimmt.",
         "checkAddress_receive": "Prüfen Sie, ob sie mit der von Ihnen geteilten übereinstimmt.",
         "splitType": "Aufteilungstyp"
+      },
+      "lnurlAuthConfirm": {
+        "login": {
+          "title": "Du bist dabei, dich anzumelden",
+          "desc": "{{domain}} möchte, dass du dich anmeldest. Fahre nur fort, wenn du diese Anmeldung selbst gestartet hast.",
+          "button": "Anmelden"
+        },
+        "register": {
+          "title": "Du bist dabei, ein Konto zu erstellen",
+          "desc": "{{domain}} möchte ein Konto für dich erstellen. Fahre nur fort, wenn du das selbst gestartet hast.",
+          "button": "Konto erstellen"
+        },
+        "link": {
+          "title": "Du bist dabei, deine Wallet zu verknüpfen",
+          "desc": "{{domain}} möchte deine Wallet mit deinem Konto dort verknüpfen. Fahre nur fort, wenn du das selbst gestartet hast.",
+          "button": "Wallet verknüpfen"
+        },
+        "auth": {
+          "title": "Du bist dabei zu bestätigen, dass du es bist",
+          "desc": "{{domain}} bittet dich zu bestätigen, dass du es bist. Fahre nur fort, wenn du das selbst gestartet hast.",
+          "button": "Bestätigen"
+        }
       }
     },
     "switchOption": {
@@ -1691,7 +1714,9 @@
         "send": "Senden",
         "requestedAmount": "{{name}} hat {{amount}} angefordert",
         "theySentYou": "{{name}} hat Ihnen gesendet",
-        "youPaid": "Sie haben {{name}} bezahlt"
+        "youPaid": "Sie haben {{name}} bezahlt",
+        "paymentFrom": "Zahlung von {{name}}",
+        "waitingToArrive": "Wartet auf Eingang"
       },
       "viewAllGiftCards": {
         "cardNamePlaceH": "Geschenkkarte",
@@ -2942,6 +2967,7 @@
       },
       "confirmTxPage": {
         "failedToSend": "Senden fehlgeschlagen",
+        "messageNotDelivered": "Zahlung gesendet, aber Ihre Nachricht an diesen Kontakt wurde nicht zugestellt.",
         "paymentErrorMessage": "Beim Senden dieser Zahlung ist ein Problem aufgetreten. Bitte versuchen Sie es erneut.",
         "sendReport": "Problem melden",
         "lnurlAuthSuccess": "Sie sind angemeldet und können loslegen.",

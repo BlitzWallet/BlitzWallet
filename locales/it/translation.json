@@ -1365,7 +1365,8 @@
         "timeoutError": "Il processo ha richiesto troppo tempo. Riprova.",
         "payingToSameAddress": "Non puoi inviare un pagamento {{addressType}} a te stesso.",
         "lnurlWithdrawlSuccess": "Prelievo di successo! Il tuo pagamento è in arrivo.",
-        "blitzUserNotFound": "Utente Blitz non trovato"
+        "blitzUserNotFound": "Utente Blitz non trovato",
+        "lnurlRateChanged": "Il prezzo è cambiato da quando hai inserito l'importo. Torna indietro e controlla di nuovo l'importo."
       },
       "errorScreen": {
         "ok": "OK",
@@ -1427,6 +1428,28 @@
         "checkAddress": "Controlla che corrisponda a quella che ti è stata fornita.",
         "checkAddress_receive": "Controlla che corrisponda a quella che hai condiviso.",
         "splitType": "Tipo di divisione"
+      },
+      "lnurlAuthConfirm": {
+        "login": {
+          "title": "Stai per accedere",
+          "desc": "{{domain}} ti chiede di accedere. Continua solo se hai avviato tu questo accesso.",
+          "button": "Accedi"
+        },
+        "register": {
+          "title": "Stai per creare un account",
+          "desc": "{{domain}} vuole crearti un account. Continua solo se l'hai avviato tu.",
+          "button": "Crea account"
+        },
+        "link": {
+          "title": "Stai per collegare il tuo wallet",
+          "desc": "{{domain}} vuole collegare il tuo wallet al tuo account sul sito. Continua solo se l'hai avviato tu.",
+          "button": "Collega wallet"
+        },
+        "auth": {
+          "title": "Stai per confermare che sei tu",
+          "desc": "{{domain}} ti chiede di confermare che sei tu. Continua solo se l'hai avviato tu.",
+          "button": "Conferma"
+        }
       }
     },
     "switchOption": {
@@ -1691,7 +1714,9 @@
         "send": "Inviare",
         "requestedAmount": "{{name}} ha richiesto {{amount}}",
         "theySentYou": "{{name}} ti ha inviato",
-        "youPaid": "Hai pagato {{name}}"
+        "youPaid": "Hai pagato {{name}}",
+        "paymentFrom": "Pagamento da {{name}}",
+        "waitingToArrive": "In attesa di arrivare"
       },
       "viewAllGiftCards": {
         "cardNamePlaceH": "Buono regalo",
@@ -2942,6 +2967,7 @@
       },
       "confirmTxPage": {
         "failedToSend": "Invio fallito",
+        "messageNotDelivered": "Pagamento inviato, ma il tuo messaggio a questo contatto non è stato consegnato.",
         "paymentErrorMessage": "C'è stato un problema nell'inviare questo pagamento, riprova.",
         "sendReport": "Segnala un problema",
         "lnurlAuthSuccess": "Hai effettuato l'accesso e sei pronto.",

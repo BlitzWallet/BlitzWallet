@@ -44,3 +44,7 @@ export function lnurlCurrencyToRate(descriptor) {
 
   return { coin: code, value };
 }
+
+// An LNURL service sets its own rate and may change it between the amount
+// screen and the invoice. Allow the re-quoted sats to rise at most this much.
+export const MAX_LNURL_OVERPAY = 0.05;

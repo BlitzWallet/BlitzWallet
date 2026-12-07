@@ -1365,7 +1365,8 @@
         "invoiceDetails": "Detaljer om lastning",
         "timeoutError": "Processen tog för lång tid att slutföra. Vänligen försök igen.",
         "payingToSameAddress": "Du kan inte skicka en {{addressType}}-betalning till dig själv.",
-        "blitzUserNotFound": "Blitz-användare hittades inte"
+        "blitzUserNotFound": "Blitz-användare hittades inte",
+        "lnurlRateChanged": "Priset har ändrats sedan du angav beloppet. Gå tillbaka och kontrollera beloppet igen."
       },
       "errorScreen": {
         "ok": "OK",
@@ -1427,6 +1428,28 @@
         "checkAddress": "Kontrollera att den matchar den du fick.",
         "checkAddress_receive": "Kontrollera att den matchar den du delade.",
         "splitType": "Delningstyp"
+      },
+      "lnurlAuthConfirm": {
+        "login": {
+          "title": "Du håller på att logga in",
+          "desc": "{{domain}} ber dig logga in. Fortsätt bara om du själv startade den här inloggningen.",
+          "button": "Logga in"
+        },
+        "register": {
+          "title": "Du håller på att skapa ett konto",
+          "desc": "{{domain}} vill skapa ett konto åt dig. Fortsätt bara om du själv startade detta.",
+          "button": "Skapa konto"
+        },
+        "link": {
+          "title": "Du håller på att koppla din plånbok",
+          "desc": "{{domain}} vill koppla din plånbok till ditt konto där. Fortsätt bara om du själv startade detta.",
+          "button": "Koppla plånbok"
+        },
+        "auth": {
+          "title": "Du håller på att bekräfta att det är du",
+          "desc": "{{domain}} ber dig bekräfta att det är du. Fortsätt bara om du själv startade detta.",
+          "button": "Bekräfta"
+        }
       }
     },
     "switchOption": {
@@ -1691,7 +1714,9 @@
         "send": "Skicka",
         "requestedAmount": "{{name}} begärde {{amount}}",
         "theySentYou": "{{name}} skickade till dig",
-        "youPaid": "Du betalade {{name}}"
+        "youPaid": "Du betalade {{name}}",
+        "paymentFrom": "Betalning från {{name}}",
+        "waitingToArrive": "Väntar på att komma fram"
       },
       "viewAllGiftCards": {
         "cardNamePlaceH": "Presentkort",
@@ -2942,6 +2967,7 @@
       },
       "confirmTxPage": {
         "failedToSend": "Misslyckades med att skicka",
+        "messageNotDelivered": "Betalningen har skickats, men ditt meddelande till den här kontakten levererades inte.",
         "confirmMessage": "{{direction}} framgångsrikt",
         "paymentErrorMessage": "Det uppstod ett problem med att skicka betalningen, vänligen försök igen.",
         "sendReport": "Rapportera ett problem",
