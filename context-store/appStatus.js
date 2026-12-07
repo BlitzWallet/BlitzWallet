@@ -58,7 +58,6 @@ const AppStatusProvider = ({ children }) => {
   const timeInBackgroundRef = useRef(0);
 
   const hasInitializedNavListener = useRef(false);
-  const hasInitializedNetworkMonitoring = useRef(null);
 
   const toggleDidGetToHomepage = useCallback(newInfo => {
     setDidGetToHomePage(newInfo);
@@ -234,18 +233,21 @@ const AppStatusProvider = ({ children }) => {
     if (Platform.OS === 'web') return;
     if (appState !== 'active') {
       console.log('Stopping network monitoring - app not active');
-      if (hasInitializedNetworkMonitoring.current) {
-        clearInterval(hasInitializedNetworkMonitoring.current);
-        hasInitializedNetworkMonitoring.current = null;
-      }
       return;
     }
 
     console.log('Setting up network monitoring');
+    let isCancelled = false;
+
+    const handleNetworkState = networkState => {
+      console.log(networkState, 'network state in listener');
+      setIsConnectedToTheInternet(networkState.isInternetReachable);
+    };
 
     const checkNetworkState = async () => {
       try {
         const networkState = await Network.getNetworkStateAsync();
+        if (isCancelled) return;
         console.log(networkState, 'network state in startup function');
         setIsConnectedToTheInternet(networkState.isInternetReachable);
       } catch (error) {
@@ -255,17 +257,12 @@ const AppStatusProvider = ({ children }) => {
 
     checkNetworkState();
 
-    hasInitializedNetworkMonitoring.current = setInterval(
-      checkNetworkState,
-      5000,
-    );
+    const subscription = Network.addNetworkStateListener(handleNetworkState);
 
     return () => {
       console.log('Cleaning up network monitoring');
-      if (hasInitializedNetworkMonitoring.current) {
-        clearInterval(hasInitializedNetworkMonitoring.current);
-        hasInitializedNetworkMonitoring.current = null;
-      }
+      isCancelled = true;
+      subscription?.remove();
     };
   }, [appState]);
 

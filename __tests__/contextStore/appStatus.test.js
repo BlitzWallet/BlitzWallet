@@ -1,14 +1,17 @@
 /* eslint-env jest */
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
-import { Dimensions, Platform, Text } from 'react-native';
+import { AppState, Dimensions, Platform, Text } from 'react-native';
+import * as Network from 'expo-network';
 import { AppStatusProvider, useAppStatus } from '../../context-store/appStatus';
 
 const mockRemove = jest.fn();
+const mockNetworkRemove = jest.fn();
 let addListenerSpy = null;
 
 jest.mock('expo-network', () => ({
   getNetworkStateAsync: jest.fn(async () => ({ isInternetReachable: true })),
+  addNetworkStateListener: jest.fn(() => ({ remove: mockNetworkRemove })),
 }));
 
 jest.mock('../../navigation/navigationService', () => ({
@@ -127,6 +130,51 @@ describe('AppStatusProvider screenDimensions', () => {
       expect(read().width).toBe(1512);
     } finally {
       get.mockRestore();
+    }
+  });
+});
+
+describe('AppStatusProvider network monitoring', () => {
+  it('subscribes with Network.addNetworkStateListener when active, updates connectivity, and removes on unmount', async () => {
+    const prevAppState = AppState.currentState;
+    AppState.currentState = 'active';
+    let latest;
+    function Probe() {
+      latest = useAppStatus().isConnectedToTheInternet;
+      return null;
+    }
+
+    try {
+      await act(async () => {
+        renderer = ReactTestRenderer.create(
+          <AppStatusProvider>
+            <Probe />
+          </AppStatusProvider>,
+        );
+      });
+
+      expect(Network.getNetworkStateAsync).toHaveBeenCalledTimes(1);
+      expect(Network.addNetworkStateListener).toHaveBeenCalledTimes(1);
+      expect(latest).toBe(true);
+
+      const listener = Network.addNetworkStateListener.mock.calls[0][0];
+      await act(async () => {
+        listener({ isInternetReachable: false });
+      });
+      expect(latest).toBe(false);
+
+      await act(async () => {
+        listener({ isInternetReachable: true });
+      });
+      expect(latest).toBe(true);
+
+      await act(async () => {
+        renderer.unmount();
+      });
+      renderer = null;
+      expect(mockNetworkRemove).toHaveBeenCalledTimes(1);
+    } finally {
+      AppState.currentState = prevAppState;
     }
   });
 });

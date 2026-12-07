@@ -10,6 +10,7 @@
 
 jest.mock('expo-network', () => ({
   getNetworkStateAsync: jest.fn(async () => ({ isInternetReachable: true })),
+  addNetworkStateListener: jest.fn(() => ({ remove: jest.fn() })),
 }));
 
 jest.mock('../../app/functions/crashlyticsLogs', () => ({
