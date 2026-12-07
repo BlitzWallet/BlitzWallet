@@ -10,7 +10,12 @@ import {
   createNativeStackNavigator,
   NativeStackNavigationOptions,
 } from '@react-navigation/native-stack';
-import { useReducedMotion, screenAnimation } from './app/constants/motion';
+import {
+  useReducedMotion,
+  screenAnimation,
+  fadeMs,
+} from './app/constants/motion';
+import Animated from 'react-native-reanimated';
 import React, {
   JSX,
   useCallback,
@@ -34,7 +39,16 @@ import {
 
 import { GlobalContextProvider } from './context-store/context';
 
-import { Linking, Platform, NativeModules, View } from 'react-native';
+import {
+  DeviceEventEmitter,
+  Linking,
+  Platform,
+  NativeModules,
+} from 'react-native';
+import {
+  SCANNER_BACKGROUND,
+  SCANNER_EVENT,
+} from './app/functions/CustomElements/camera/scannerView';
 import { useGlobalInsets } from './context-store/insetsProvider';
 import { ANDROIDSAFEAREA } from './app/constants/styles';
 
@@ -203,36 +217,105 @@ function App(): JSX.Element {
 // Android 3-button nav sits over our content (edge-to-edge); give it a
 // translucent strip of the page colour so the buttons stay legible, like
 // system apps. Gesture nav (thin inset) keeps the fully transparent look.
-// While a half sheet is on top the strip takes the sheet's surface colour.
+// The strip matches whatever touches it: a surface panel or sheet, or the
+// scanner's dark ground. Popups get none so their dim reaches the screen edge.
 // ponytail: inset size stands in for nav mode; 3-button = 48dp, gesture ≈ 24dp.
 const THREE_BUTTON_MIN_INSET = 32;
+const SURFACE_ROUTES = ['CustomHalfModal', 'SendList', 'ReceiveHomeRedesign'];
+const DIM_ROUTES = [
+  'AddOrDeleteContactImage',
+  'ConfirmActionPage',
+  'ConfirmDialog',
+  'ConfirmLeaveChatGPT',
+  'ConfirmSMSReceivePage',
+  'ErrorScreen',
+  'InformationPopup',
+  'SkipCreateAccountPathMessage',
+];
+// How long react-native-screens' Android transitions take, so the strip changes
+// in step with the screen. animationDuration options only apply on iOS.
+const SLIDE_MS = 400; // config_mediumAnimTime
+const SHEET_MS = 200; // CustomHalfModal's own slide
+const transitionMs = (name: string) => {
+  if (name === 'CustomHalfModal') return SHEET_MS;
+  const fades =
+    ['Home', 'TabInUse', 'ConnectingToNodeLoadingScreen'].includes(name) ||
+    FADE_SCREENS.some(screen => screen.name === name);
+  return fades ? fadeMs : SLIDE_MS;
+};
 function NavBarScrim({
   backgroundColor,
   surfaceColor,
+  isDarkTheme,
 }: {
   backgroundColor: string;
   surfaceColor: string;
+  isDarkTheme: boolean;
 }): JSX.Element | null {
   const { bottomPadding } = useGlobalInsets();
-  const [isSheetOpen, setIsSheetOpen] = useState(false);
-  const [isOnTabs, setIsOnTabs] = useState(false);
+  const reduced = useReducedMotion();
+  const [scannerKey, setScannerKey] = useState<string | null>(null);
+  // Root stack, the focused (possibly nested) route, and the screen whose
+  // transition the strip keeps pace with.
+  const [nav, setNav] = useState<{
+    routes: { key: string; name: string }[];
+    top?: { key: string; name: string };
+    routeName: string;
+    animName: string;
+  }>({ routes: [], routeName: '', animName: '' });
+  // A strip that is fading out keeps its colour.
+  const lastColorRef = useRef(backgroundColor);
   useEffect(
     () =>
       navigationRef.addListener('state', () => {
         const root = navigationRef.getRootState();
-        setIsOnTabs(root?.routes[root.index]?.name === 'HomeAdmin');
-        setIsSheetOpen(
-          navigationRef.getCurrentRoute()?.name === 'CustomHalfModal',
-        );
+        const routes = root?.routes ?? [];
+        const top = root?.routes[root.index];
+        const routeName = navigationRef.getCurrentRoute()?.name ?? '';
+        setNav(prev => {
+          // Going back animates the screen that left, going forward the new one.
+          const previous = prev.top;
+          let animName = prev.animName;
+          if (top && top.key !== previous?.key) {
+            const wentBack =
+              previous && !routes.some(route => route.key === previous.key);
+            animName = wentBack ? previous.name : top.name;
+          }
+          return { routes, top, routeName, animName };
+        });
       }),
     [],
   );
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener(SCANNER_EVENT, setScannerKey);
+    return () => sub.remove();
+  }, []);
+  const { routes, top, routeName, animName } = nav;
+  // The page itself, looking through any popups on top of it.
+  const pageKey = [...routes]
+    .reverse()
+    .find(route => !DIM_ROUTES.includes(route.name))?.key;
+  const isScanning = !!scannerKey && scannerKey === pageKey;
+  // White buttons over the dark scanner, including while a popup dims it.
+  useEffect(() => {
+    NavigationBar.NavigationBar.setStyle(
+      isScanning || isDarkTheme ? 'light' : 'dark',
+    );
+  }, [isScanning, isDarkTheme]);
   const navInset = bottomPadding - ANDROIDSAFEAREA;
+  if (navInset < THREE_BUTTON_MIN_INSET) return null;
   // Tab pages: the tab bar's BottomFade is already solid page colour down to
   // the screen edge; a scrim on top would only clip the bar's shadow.
-  if (navInset < THREE_BUTTON_MIN_INSET || isOnTabs) return null;
+  const hidden = top?.name === 'HomeAdmin' || DIM_ROUTES.includes(routeName);
+  if (!hidden) {
+    lastColorRef.current = isScanning
+      ? SCANNER_BACKGROUND
+      : SURFACE_ROUTES.includes(routeName)
+      ? surfaceColor
+      : backgroundColor;
+  }
   return (
-    <View
+    <Animated.View
       pointerEvents="none"
       style={{
         position: 'absolute',
@@ -240,8 +323,10 @@ function NavBarScrim({
         right: 0,
         bottom: 0,
         height: navInset,
-        backgroundColor: isSheetOpen ? surfaceColor : backgroundColor,
-        opacity: 0.9,
+        backgroundColor: lastColorRef.current,
+        opacity: hidden ? 0 : 0.9,
+        transitionProperty: ['backgroundColor', 'opacity'],
+        transitionDuration: reduced ? fadeMs : transitionMs(animName),
       }}
     />
   );
@@ -1067,6 +1152,7 @@ function ResetStack(): JSX.Element | null {
         <NavBarScrim
           backgroundColor={backgroundColor}
           surfaceColor={backgroundOffset}
+          isDarkTheme={theme}
         />
       )}
     </NavigationContainer>
