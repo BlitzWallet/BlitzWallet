@@ -6,7 +6,10 @@
  */
 
 import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
-import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import {
+  createNativeStackNavigator,
+  NativeStackNavigationOptions,
+} from '@react-navigation/native-stack';
 import { useReducedMotion, screenAnimation } from './app/constants/motion';
 import React, {
   JSX,
@@ -410,6 +413,7 @@ function ResetStack(): JSX.Element | null {
 
       // Web: discard localhost dev origin if it was stored before the
       // handleDeepLink/getInitialURL guards existed. Web-only.
+      // @ts-expect-error unreachable: web already returned above
       if (Platform.OS === 'web' && WEB_DEV_URL_REGEX.test(url)) {
         console.log(`[deeplink] discarding web dev pending link url=${url}`);
         await removeLocalStorageItem('pendingDeepLinkData');
@@ -788,7 +792,7 @@ function ResetStack(): JSX.Element | null {
             ...parsedSettings,
             usesPasskey: isPasskeyMnemonicFormat(mnemonic.value),
           };
-      setSecuritySettings(prev =>
+      setSecuritySettings((prev: any) =>
         JSON.stringify(prev) === JSON.stringify(nextSecuritySettings)
           ? prev
           : nextSecuritySettings,
@@ -1024,7 +1028,7 @@ function ResetStack(): JSX.Element | null {
             <Stack.Screen
               key={name}
               name={name}
-              options={{ ...options }}
+              options={{ ...options } as NativeStackNavigationOptions}
               component={Component as React.ComponentType<any>}
             />
           ))}
