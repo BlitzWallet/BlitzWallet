@@ -62,6 +62,10 @@ describe('exitChain', () => {
       .mockResolvedValueOnce(bad('first'))
       .mockResolvedValueOnce(bad('second'));
     await expect(broadcastTx('00')).rejects.toThrow('second');
+    // expo/fetch adds no Content-Type to string bodies
+    for (const [, opts] of global.fetch.mock.calls) {
+      expect(opts.headers).toEqual({ 'Content-Type': 'text/plain' });
+    }
   });
 
   it('package: package_msg success resolves', async () => {

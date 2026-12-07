@@ -130,10 +130,7 @@ import { FlashnetProvider } from './context-store/flashnetContext';
 import { AnalyticsNumbersProvider } from './context-store/analyticsContext';
 import { BTCMapProvider } from './context-store/btcMapContext';
 import { SpendAndReplaceProvider } from './context-store/spendAndReplaceContext';
-import {
-  crashlyticsLogReport,
-  crashlyticsRecordErrorReport,
-} from './app/functions/crashlyticsLogs';
+import { crashlyticsLogReport } from './app/functions/crashlyticsLogs';
 const DeepLinkIntentModule = NativeModules.DeepLinkIntentModule;
 // Last URL handled via getInitialURL in this JS context. Belt-and-braces only:
 // getInitialURL runs once per JS context, and this resets on a JS reload, so
@@ -471,7 +468,7 @@ function ResetStack(): JSX.Element | null {
   }, [backgroundColor, theme, appState]);
 
   useEffect(() => {
-    let debounceTimer: NodeJS.Timeout | null = null;
+    let debounceTimer: ReturnType<typeof setTimeout> | null = null;
     let cancelled = false;
 
     debounceTimer = setTimeout(async () => {
@@ -797,7 +794,7 @@ function ResetStack(): JSX.Element | null {
       await runSecureStoreMigrationV2();
       crashlyticsLogReport('initWallet: secure store migrations done');
       const [
-        initialURL,
+        _initialURL,
         loginModeType,
         pin,
         mnemonic,
