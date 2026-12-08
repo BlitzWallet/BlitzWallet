@@ -1415,7 +1415,7 @@
         "splitEven": "Mesmo valor",
         "sending": "Enviando",
         "to": "para",
-        "fiatAmount": "Quantia em {{currency}}",
+        "fiatAmount": "Valor em {{currency}}",
         "slideToSend": "Deslize para enviar",
         "verified": "Verificado",
         "viewAddress": "Ver endereço",
