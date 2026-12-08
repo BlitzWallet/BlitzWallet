@@ -1391,8 +1391,8 @@
         "splitDifferent": "Lim yu wuute",
         "splitEven": "Lim bu yem",
         "sending": "Mingi yónnee",
-        "to": "to",
-        "fiatAmount": "{{currency}} amount",
+        "to": "ci",
+        "fiatAmount": "Limu xaalis ci {{currency}}",
         "slideToSend": "Xëccal ngir yónnee",
         "verified": "Wóoral na",
         "viewAddress": "Xool adrees bi",
@@ -1517,7 +1517,8 @@
       "title": "Génneel jaar-jaaru sa fey yi ci melo CSV (comma separated value).",
       "paymentsCounter": "{{number}} fey",
       "paymentsCounterTracker": "{{number}} ci {{total}}",
-      "loadingMessage": "Mingi yeb jëflante yi ñu denc"
+      "loadingMessage": "Mingi yeb jëflante yi ñu denc",
+      "unit": "Unite"
     },
     "stablecoinSend": {
       "sendStablecoins": "Yónnee stablecoin",
@@ -2411,7 +2412,7 @@
         "title": "Sos nañu lëkkaloo bi",
         "subtitle": "Kopi connection string bi te taqal ko ci {{connection}}.",
         "copyConnection": "Kopi connection string bi",
-        "connectionStringLabel": "Connection string"
+        "connectionStringLabel": "Kod bu lëkkaloo"
       },
       "accountPage": {
         "title": "Toppatoo lëkkaloo bi",
@@ -2421,7 +2422,7 @@
         "permissionsCount_other": "{{count}} sañ-sañ",
         "renewalLabel": "Diiru yeesal",
         "amountLabel": "Budget",
-        "viewSecretLabel": "Connection string",
+        "viewSecretLabel": "Kod bu lëkkaloo",
         "deleteAccount": "Far lëkkaloo bi"
       },
       "createNWCAccount": {
@@ -3447,7 +3448,7 @@
         "swapSlippageError": "\n\nJéemal yokk slippage bi nga nangu walla xaar ba marse bi gën a baax.",
         "swapLiquidityError": "\n\nJéemal wecci lim bu gën a tuuti walla xaar ba liquidity bi yokku.",
         "fullSwapError": "Am na njuumte gu ñu séentuwul ci wecci bi. Jéemaatal.",
-        "checkSwapMessage": "Coppitey njëg bu rëy",
+        "checkSwapMessage": "Coppitey njëg bu mag",
         "COMMENT": "MAKE SURE check swap message matches the high price imact spelling and order exactly",
         "swapConfimred": "Wecci bi antu na",
         "youSent": "Yónnee nga",

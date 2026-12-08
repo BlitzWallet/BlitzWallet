@@ -343,15 +343,15 @@
       "restoreDesc": "Har du redan en plånbok? Ta med dig den."
     },
     "legacyWebMigration": {
-      "title": "Blitz has been updated",
-      "description": "Log in once with your existing password to move your wallet over. Your balance, accounts and history stay the same.",
-      "passwordPlaceholder": "Password",
-      "button": "Log in & update",
+      "title": "Blitz har uppdaterats",
+      "description": "Logga in en gång med ditt nuvarande lösenord för att flytta över din plånbok. Ditt saldo, dina konton och din historik förblir desamma.",
+      "passwordPlaceholder": "Lösenord",
+      "button": "Logga in och uppdatera",
       "useRecoveryPhrase": "Använd min återställningsfras i stället",
       "recoveryConfirm": "Detta tar bort den gamla plånboken som sparats i den här webbläsaren och tar dig tillbaka till inställningen, där du kan återställa eller skapa en plånbok. Du behöver din återställningsfras för att komma åt dina befintliga medel.",
       "recoveryError": "Det gick inte att ta bort den gamla plånboken. Försök igen.",
-      "wrongPassword": "Wrong password, try again",
-      "error": "Update failed. Your wallet has not been changed — reload the page and try again."
+      "wrongPassword": "Fel lösenord, försök igen",
+      "error": "Uppdateringen misslyckades. Din plånbok har inte ändrats — ladda om sidan och försök igen."
     }
   },
   "adminLogin": {
@@ -1414,8 +1414,8 @@
         "splitDifferent": "Olika belopp",
         "splitEven": "Samma belopp",
         "sending": "Skickar",
-        "to": "to",
-        "fiatAmount": "{{currency}} amount",
+        "to": "till",
+        "fiatAmount": "Belopp i {{currency}}",
         "slideToSend": "Skjut för att skicka",
         "verified": "Verifierad",
         "viewAddress": "Visa adress",
@@ -1504,7 +1504,7 @@
         "allTokens": "Alla tokens",
         "searchTokens": "Sök tokens",
         "tokenOnSpark": "Token på Spark",
-        "ticker": "Ticker"
+        "ticker": "Tickersymbol"
       }
     },
     "exportTransactions": {
@@ -1517,7 +1517,8 @@
       "title": "Exportera din betalningshistorik i CSV-format (kommaseparerat värde).",
       "paymentsCounter": "{{number}} Betalningar",
       "paymentsCounterTracker": "{{number}} av {{total}}",
-      "loadingMessage": "Läser in sparade transaktioner"
+      "loadingMessage": "Läser in sparade transaktioner",
+      "unit": "Enhet"
     },
     "stablecoinSend": {
       "sendStablecoins": "Skicka Stablecoins",
@@ -1851,7 +1852,7 @@
       "theme": "Tema",
       "light": "Ljus",
       "lightsOut": "Släck lamporna",
-      "dim": "Dim",
+      "dim": "Dämpad",
       "balDisplay": "Saldo",
       "prev": "Förhandsgranskning",
       "denomination": "Visa saldo som",
@@ -1873,7 +1874,7 @@
       "unknownSenderDesc": "Dölj transaktioner från personer som inte finns bland dina kontakter",
       "text1": "Stil för mörkt läge",
       "text2": "Släck lamporna",
-      "text3": "Dim",
+      "text3": "Dämpad",
       "text4": "Saldo Benämning",
       "text5": "Nuvarande valör",
       "text6": "Vänligen återanslut till internet för att byta valör",
@@ -2056,7 +2057,7 @@
       "swap.expired": "Utgången"
     },
     "rootstockSwapInfo": {
-      "title": "Byte av ubåt",
+      "title": "Submarine Swap",
       "subtitle": "Rootstock-överföring",
       "id": "ID",
       "swapDetails": "Överför detaljer",
@@ -2082,7 +2083,7 @@
       "incoming": "{{amount}} avvaktande inkommande",
       "outgoing": "{{amount}} väntande utgående",
       "balance": "{{amount}} Liquid-saldo",
-      "rescan": "Rescan",
+      "rescan": "Skanna igen",
       "totalBalance": "Totalt saldo",
       "swapMessage": "Blitz Wallet kommer att försöka överföra dina Liquid-medel till Spark när du först laddar appen eller när du tar emot Liquid-betalningar.\n\nMen i vissa fall kan en överföring missas. För att flytta dessa medel till Spark manuellt, klicka bara på knappen Överför nedan.",
       "swap": "Överföring",

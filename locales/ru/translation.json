@@ -351,15 +351,15 @@
       "restoreDesc": "Уже есть кошелёк? Импортируйте его."
     },
     "legacyWebMigration": {
-      "title": "Blitz has been updated",
-      "description": "Log in once with your existing password to move your wallet over. Your balance, accounts and history stay the same.",
-      "passwordPlaceholder": "Password",
-      "button": "Log in & update",
+      "title": "Blitz обновлён",
+      "description": "Войдите один раз со своим текущим паролем, чтобы перенести кошелёк. Ваш баланс, аккаунты и история останутся прежними.",
+      "passwordPlaceholder": "Пароль",
+      "button": "Войти и обновить",
       "useRecoveryPhrase": "Использовать фразу восстановления",
       "recoveryConfirm": "Старый кошелёк, сохранённый в этом браузере, будет удалён. Вы вернётесь к настройке, где сможете восстановить или создать кошелёк. Для доступа к имеющимся средствам вам понадобится фраза восстановления.",
       "recoveryError": "Не удалось удалить старый кошелёк. Попробуйте ещё раз.",
-      "wrongPassword": "Wrong password, try again",
-      "error": "Update failed. Your wallet has not been changed — reload the page and try again."
+      "wrongPassword": "Неверный пароль, попробуйте ещё раз",
+      "error": "Не удалось обновить. Ваш кошелёк не был изменён — перезагрузите страницу и попробуйте ещё раз."
     }
   },
   "adminLogin": {
@@ -1208,6 +1208,8 @@
       "goal": "Цель: ",
       "payment_one": "{{count}} платёж",
       "payment_other": "{{count}} платежей",
+      "payment_few": "{{count}} платежа",
+      "payment_many": "{{count}} платежей",
       "closed": "Закрыт ",
       "pool": "Пул",
       "createdBy": "От ",
@@ -1227,6 +1229,8 @@
       "organizer": "Организатор",
       "contributorCount_one": "{{count}} человек",
       "contributorCount_other": "{{count}} человек",
+      "contributorCount_few": "{{count}} человека",
+      "contributorCount_many": "{{count}} человек",
       "pool_contribution_label": "Взнос в пул \"{{poolName}}\"",
       "closing_pool_label": "Закрытие пула: {{poolName}}",
       "late_pool_contribution_label": "Поздний взнос в \"{{poolName}}\"",
@@ -1424,8 +1428,8 @@
         "splitDifferent": "Разные суммы",
         "splitEven": "Одинаковая сумма",
         "sending": "Отправка",
-        "to": "to",
-        "fiatAmount": "{{currency}} amount",
+        "to": "к",
+        "fiatAmount": "Сумма в {{currency}}",
         "slideToSend": "Сдвиньте для отправки",
         "verified": "Проверено",
         "viewAddress": "Показать адрес",
@@ -1527,7 +1531,8 @@
       "title": "Экспорт истории в CSV.",
       "paymentsCounter": "{{number}} платежей",
       "paymentsCounterTracker": "{{number}} из {{total}}",
-      "loadingMessage": "Загрузка транзакций"
+      "loadingMessage": "Загрузка транзакций",
+      "unit": "Единица"
     },
     "stablecoinSend": {
       "sendStablecoins": "Отправить стейблкоины",
@@ -3491,7 +3496,7 @@
         "swapSlippageError": "\n\nУвеличьте допустимое проскальзывание или дождитесь лучших рыночных условий.",
         "swapLiquidityError": "\n\nПопробуйте обменять меньшую сумму или дождитесь большей ликвидности.",
         "fullSwapError": "Во время обмена произошла непредвиденная ошибка. Попробуйте снова.",
-        "checkSwapMessage": "High price impact",
+        "checkSwapMessage": "Сильное влияние на цену",
         "COMMENT": "DO NOT TRANSLATE 'High price impact' key above if used for matching logic",
         "swapConfimred": "Обмен успешен",
         "youSent": "Вы отправили",
@@ -4121,6 +4126,8 @@
     "transactions": "Транзакции",
     "numberOfTxs_one": "{{count}} транзакция",
     "numberOfTxs_other": "{{count}} транзакций",
+    "numberOfTxs_few": "{{count}} транзакции",
+    "numberOfTxs_many": "{{count}} транзакций",
     "remaining": "Осталось",
     "overBy": "Превышено на",
     "preview": {
