@@ -17,6 +17,7 @@ import {
 import { deleteAccountBalanceSnapshotsTable } from './spark/balanceSnapshots';
 import { deleteGiftsTable } from './gift/giftsStorage';
 import { deleteGiftCardsTable } from './contacts/giftCardStorage';
+import { deleteAppDataTable } from './appData/appDataStorage';
 import {
   deleteContributionsTable,
   deletePoolTable,
@@ -77,6 +78,7 @@ const tableDeletes = [
   deleteAccountBalanceSnapshotsTable,
   deleteGiftsTable,
   deleteGiftCardsTable,
+  deleteAppDataTable,
   deletePoolTable,
   deleteContributionsTable,
   deleteSavingsGoalsTable,

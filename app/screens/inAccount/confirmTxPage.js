@@ -22,7 +22,10 @@ import GetThemeColors from '../../hooks/themeColors';
 import { useSparkWallet } from '../../../context-store/sparkContext';
 import formatTokensNumber from '../../functions/lrc20/formatTokensBalance';
 import { useTranslation } from 'react-i18next';
-import customUUID from '../../functions/customUUID';
+import {
+  createBlitzContact,
+  createLNURLContact,
+} from '../../functions/contacts/contactStorage';
 import { useGlobalContactsInfo } from '../../../context-store/globalContacts';
 import { getSingleContact } from '../../../db';
 import { getCachedProfileImage } from '../../functions/cachedImage';
@@ -739,16 +742,9 @@ export default function ConfirmTxPage(props) {
                   }
                   const user = results[0];
                   await getCachedProfileImage(user.contacts.myProfile.uuid);
-                  const newContact = {
-                    name: user.contacts.myProfile.name || '',
-                    bio: user.contacts.myProfile.bio || '',
-                    uniqueName: user.contacts.myProfile.uniqueName || '',
-                    uuid: user.contacts.myProfile.uuid,
-                    isFavorite: false,
-                    transactions: [],
-                    unlookedTransactions: 0,
-                    isAdded: true,
-                  };
+                  const newContact = createBlitzContact(
+                    user.contacts.myProfile,
+                  );
                   navigate.replace('ExpandedAddContactsPage', { newContact });
                 } catch (err) {
                   setIsAddingContact(false);
@@ -758,21 +754,10 @@ export default function ConfirmTxPage(props) {
                     });
                 }
               } else {
-                const uuid = customUUID();
-                if (!uuid) return;
-                const newContact = {
+                const newContact = createLNURLContact({
                   name: lnurlAddress.split('@')[0],
-                  bio: '',
-                  uniqueName: '',
-                  isFavorite: false,
-                  transactions: [],
-                  unlookedTransactions: 0,
                   receiveAddress: lnurlAddress,
-                  isAdded: true,
-                  isLNURL: true,
-                  profileImage: '',
-                  uuid,
-                };
+                });
                 navigate.replace('ExpandedAddContactsPage', { newContact });
               }
             }}
@@ -789,16 +774,7 @@ export default function ConfirmTxPage(props) {
               backgroundColor: 'unset',
             }}
             actionFunction={() => {
-              const newContact = {
-                name: blitzContactInfo.name || '',
-                bio: blitzContactInfo.bio || '',
-                uniqueName: blitzContactInfo.uniqueName || '',
-                uuid: blitzContactInfo.uuid,
-                isFavorite: false,
-                transactions: [],
-                unlookedTransactions: 0,
-                isAdded: true,
-              };
+              const newContact = createBlitzContact(blitzContactInfo);
               navigate.replace('ExpandedAddContactsPage', { newContact });
             }}
             textContent={t('contacts.contactsPage.addContactButton')}

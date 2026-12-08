@@ -16,13 +16,11 @@ import {
 } from '../../../../../constants';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
-import { useKeysContext } from '../../../../../../context-store/keys';
 import { useGlobalContextProvider } from '../../../../../../context-store/context';
 import { useSparkWallet } from '../../../../../../context-store/sparkContext';
 import { useActiveCustodyAccount } from '../../../../../../context-store/activeAccount';
 import { useGlobalAppData } from '../../../../../../context-store/appData';
 import { useNodeContext } from '../../../../../../context-store/nodeContext';
-import { encriptMessage } from '../../../../../functions/messaging/encodingAndDecodingMessages';
 import sendStorePayment from '../../../../../functions/apps/payments';
 import { formatSats } from '../../../../../functions/displayAmount';
 import { keyboardNavigate } from '../../../../../functions/customNavigation';
@@ -40,13 +38,11 @@ import { FADE_TOP } from '../../../../../functions/CustomElements/redesign/TopFa
 export default function SMSMessagingSendDescriptionPage(props) {
   const navigate = useNavigation();
   const { t } = useTranslation();
-  const { contactsPrivateKey, publicKey } = useKeysContext();
   const { masterInfoObject } = useGlobalContextProvider();
   const { sparkInformation } = useSparkWallet();
   const { currentWalletMnemoinc } = useActiveCustodyAccount();
   const { fiatStats } = useNodeContext();
-  const { decodedMessages, toggleGlobalAppDataInformation } =
-    useGlobalAppData();
+  const { decodedMessages, saveMessagesApp } = useGlobalAppData();
   const contentWidth = useContentWidth();
   const [description, setDescription] = useState(
     props.route?.params?.description || '',
@@ -61,22 +57,6 @@ export default function SMSMessagingSendDescriptionPage(props) {
 
   const normalizedPhoneNumber =
     props.route?.params?.normalizedPhoneNumber || '';
-
-  const saveMessagesToDB = useCallback(
-    async messageObject => {
-      const encryptedMessages = encriptMessage(
-        contactsPrivateKey,
-        publicKey,
-        JSON.stringify(messageObject),
-      );
-
-      await toggleGlobalAppDataInformation(
-        { messagesApp: encryptedMessages },
-        true,
-      );
-    },
-    [contactsPrivateKey, publicKey, toggleGlobalAppDataInformation],
-  );
 
   // Called by the confirm sheet with the order it created and priced.
   const sendTextMessage = useCallback(
@@ -115,7 +95,7 @@ export default function SMSMessagingSendDescriptionPage(props) {
           throw new Error(paymentResponse.reason);
         }
 
-        await saveMessagesToDB(savedMessages);
+        await saveMessagesApp(savedMessages);
         setSentTotal(invoiceInformation.amountSat + fee);
         setIsSending(false);
         setIsConfirmed(true);
@@ -136,7 +116,7 @@ export default function SMSMessagingSendDescriptionPage(props) {
       normalizedPhoneNumber,
       sparkInformation,
       t,
-      saveMessagesToDB,
+      saveMessagesApp,
     ],
   );
 
