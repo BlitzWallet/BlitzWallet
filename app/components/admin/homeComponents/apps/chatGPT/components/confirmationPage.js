@@ -77,11 +77,7 @@ export default function ConfirmChatGPTPage({
   const { fiatStats } = useNodeContext();
   const usdFiatStats = useDisplayUsdRate();
   const { sparkInformation } = useSparkWallet();
-  const {
-    decodedChatGPT,
-    toggleGlobalAppDataInformation,
-    globalAppDataInformation,
-  } = useGlobalAppData();
+  const { decodedChatGPT, saveChatGPTCredits } = useGlobalAppData();
   const { tokens } = GetThemeColors();
   const { t } = useTranslation();
 
@@ -274,15 +270,7 @@ export default function ConfirmChatGPTPage({
         mnemonic: currentWalletMnemoinc,
       });
       if (!paymentResponse.didWork) throw new Error(paymentResponse.error);
-      toggleGlobalAppDataInformation(
-        {
-          chatGPT: {
-            conversation: globalAppDataInformation.chatGPT.conversation || [],
-            credits: decodedChatGPT.credits + selectedAmountSats,
-          },
-        },
-        true,
-      );
+      saveChatGPTCredits(decodedChatGPT.credits + selectedAmountSats);
       // The page behind swaps to the chat once the credits land.
       handleBackPressFunction();
     } catch (err) {
@@ -300,8 +288,7 @@ export default function ConfirmChatGPTPage({
     masterInfoObject,
     currentWalletMnemoinc,
     decodedChatGPT,
-    globalAppDataInformation,
-    toggleGlobalAppDataInformation,
+    saveChatGPTCredits,
     handleBackPressFunction,
     pushStep,
     navigate,

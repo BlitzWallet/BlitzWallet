@@ -140,11 +140,8 @@ export default function ChatGPTHome(props) {
   const { t } = useTranslation();
 
   const chatHistoryFromProps = props.route.params?.chatHistory;
-  const {
-    decodedChatGPT,
-    toggleGlobalAppDataInformation,
-    globalAppDataInformation,
-  } = useGlobalAppData();
+  const { decodedChatGPT, saveChatGPTConversation, saveChatGPTCredits } =
+    useGlobalAppData();
   const { globalContactsInformation } = useGlobalContactsInfo();
 
   const flatListRef = useRef(null);
@@ -234,11 +231,10 @@ export default function ChatGPTHome(props) {
 
     const saveChat = () =>
       saveChatGPTChat({
-        contactsPrivateKey,
-        globalAppDataInformation,
+        savedConversation: decodedChatGPT.conversation,
         chatHistory,
         newChats,
-        toggleGlobalAppDataInformation,
+        saveChatGPTConversation,
         navigate,
         errorMessage: t('apps.chatGPT.saveChat.errorMessage'),
       });
@@ -259,10 +255,9 @@ export default function ChatGPTHome(props) {
   }, [
     newChats.length,
     navigate,
-    contactsPrivateKey,
-    globalAppDataInformation,
+    decodedChatGPT.conversation,
     chatHistory,
-    toggleGlobalAppDataInformation,
+    saveChatGPTConversation,
     t,
   ]);
 
@@ -314,15 +309,7 @@ export default function ChatGPTHome(props) {
           ];
         });
 
-        toggleGlobalAppDataInformation(
-          {
-            chatGPT: {
-              conversation: globalAppDataInformation.chatGPT.conversation || [],
-              credits: newCredits,
-            },
-          },
-          true,
-        );
+        saveChatGPTCredits(newCredits);
       } catch (err) {
         console.log('Error with chatGPT request', err);
         setNewChats(prev => {
@@ -347,8 +334,7 @@ export default function ChatGPTHome(props) {
       publicKey,
       usdFiatStats,
       totalAvailableCredits,
-      toggleGlobalAppDataInformation,
-      globalAppDataInformation.chatGPT.conversation,
+      saveChatGPTCredits,
       t,
     ],
   );

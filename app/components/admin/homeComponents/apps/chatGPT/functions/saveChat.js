@@ -1,35 +1,19 @@
-import {getPublicKey} from 'nostr-tools';
-import {
-  decryptMessage,
-  encriptMessage,
-} from '../../../../../../functions/messaging/encodingAndDecodingMessages';
 import customUUID from '../../../../../../functions/customUUID';
 
 export default function saveChatGPTChat({
-  contactsPrivateKey,
-  globalAppDataInformation,
+  savedConversation,
   chatHistory,
   newChats,
-  toggleGlobalAppDataInformation,
+  saveChatGPTConversation,
   navigate,
   errorMessage,
 }) {
   try {
-    const publicKey = getPublicKey(contactsPrivateKey);
     const currentTime = new Date();
 
-    let savedHistory =
-      typeof globalAppDataInformation.chatGPT.conversation === 'string'
-        ? [
-            ...JSON.parse(
-              decryptMessage(
-                contactsPrivateKey,
-                publicKey,
-                globalAppDataInformation.chatGPT.conversation,
-              ),
-            ),
-          ]
-        : [];
+    let savedHistory = Array.isArray(savedConversation)
+      ? [...savedConversation]
+      : [];
 
     const filteredHistory = savedHistory.find(
       item => item.uuid === chatHistory.uuid,
@@ -63,19 +47,7 @@ export default function saveChatGPTChat({
         })
       : savedHistory;
 
-    toggleGlobalAppDataInformation(
-      {
-        chatGPT: {
-          conversation: encriptMessage(
-            contactsPrivateKey,
-            publicKey,
-            JSON.stringify(newHisotry),
-          ),
-          credits: globalAppDataInformation.chatGPT.credits,
-        },
-      },
-      true,
-    );
+    saveChatGPTConversation(newHisotry);
 
     navigate.popTo('HomeAdmin');
   } catch (err) {

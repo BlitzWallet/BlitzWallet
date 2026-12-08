@@ -320,6 +320,30 @@ export async function deleteLnurlRegistryEntry(publicKey, id) {
   }
 }
 
+/**
+ * Remove fields from the user's blitzWalletUsers doc. `fieldPaths` must be
+ * code constants (dotted paths), never user input.
+ * @param {string} publicKey - User's blitzWalletUsers doc id
+ * @param {string[]} fieldPaths - e.g. ['appData.messagesApp']
+ * @returns {Promise<boolean>}
+ */
+export async function deleteUserDocFields(publicKey, fieldPaths) {
+  try {
+    if (!publicKey) throw Error('Not authenticated');
+    if (!fieldPaths.length) return true;
+    const docRef = doc(db, 'blitzWalletUsers', publicKey);
+    await updateDoc(
+      docRef,
+      Object.fromEntries(fieldPaths.map(path => [path, deleteField()])),
+    );
+    return true;
+  } catch (e) {
+    console.error('Error deleting user doc fields:', e);
+    crashlyticsRecordErrorReport(e.message);
+    return false;
+  }
+}
+
 export async function batchDeleteLnurlPayments(uuid, paymentIds) {
   try {
     if (!uuid) throw Error('User ID missing');

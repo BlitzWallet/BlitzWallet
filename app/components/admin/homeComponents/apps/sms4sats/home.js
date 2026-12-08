@@ -10,8 +10,6 @@ import CustomButton from '../../../../../functions/CustomElements/button';
 import { CENTER, CONTENT_KEYBOARD_OFFSET } from '../../../../../constants';
 import { getLocalStorageItem, copyToClipboard } from '../../../../../functions';
 import { useGlobalAppData } from '../../../../../../context-store/appData';
-import { useKeysContext } from '../../../../../../context-store/keys';
-import { encriptMessage } from '../../../../../functions/messaging/encodingAndDecodingMessages';
 import GetThemeColors from '../../../../../hooks/themeColors';
 import { useToast } from '../../../../../../context-store/toastManager';
 import {
@@ -49,31 +47,13 @@ export default function SMSMessagingHome() {
   const { t } = useTranslation();
   const { showToast } = useToast();
   const contentWidth = useContentWidth();
-  const { decodedMessages, toggleGlobalAppDataInformation } =
-    useGlobalAppData();
-  const { contactsPrivateKey, publicKey } = useKeysContext();
+  const { decodedMessages, saveMessagesApp } = useGlobalAppData();
   const [isBootstrapping, setIsBootstrapping] = useState(true);
   const clickData = useRef({});
   const hasBootstrappedLocalHistory = useRef(false);
 
   const sendLabel = t('constants.send');
   const receiveLabel = t('constants.receive');
-
-  const saveMessagesToDB = useCallback(
-    async nextMessages => {
-      const encryptedMessages = encriptMessage(
-        contactsPrivateKey,
-        publicKey,
-        JSON.stringify(nextMessages),
-      );
-
-      await toggleGlobalAppDataInformation(
-        { messagesApp: encryptedMessages },
-        true,
-      );
-    },
-    [contactsPrivateKey, publicKey, toggleGlobalAppDataInformation],
-  );
 
   useEffect(() => {
     if (!decodedMessages || hasBootstrappedLocalHistory.current) {
@@ -107,7 +87,7 @@ export default function SMSMessagingHome() {
         const mergedSerialized = JSON.stringify(mergedMessages.sent);
 
         if (currentSerialized !== mergedSerialized) {
-          await saveMessagesToDB(mergedMessages);
+          await saveMessagesApp(mergedMessages);
         }
       } catch (error) {
         console.log('Error bootstrapping sms history', error);
@@ -115,7 +95,7 @@ export default function SMSMessagingHome() {
         setIsBootstrapping(false);
       }
     })();
-  }, [decodedMessages, saveMessagesToDB]);
+  }, [decodedMessages, saveMessagesApp]);
 
   const localMessages = decodedMessages || EMPTY_SMS_MESSAGES;
 
@@ -170,10 +150,10 @@ export default function SMSMessagingHome() {
       savedMessages.received = (savedMessages.received || []).map(item =>
         item.orderId === selectedItem.orderId ? updatedItem : item,
       );
-      await saveMessagesToDB(savedMessages);
+      await saveMessagesApp(savedMessages);
       return updatedItem;
     },
-    [localMessages, saveMessagesToDB],
+    [localMessages, saveMessagesApp],
   );
 
   const openCode = useCallback(

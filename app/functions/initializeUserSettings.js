@@ -195,10 +195,9 @@ export default async function initializeUserSettingsFromHistory({
 
     const liquidSwaps = blitzStoredData.liquidSwaps || [];
 
-    const chatGPT = blitzStoredData.chatGPT || {
-      conversation: [],
-      credits: 0,
-    };
+    // Pre-appData accounts kept chatGPT at the top level; passed through so its
+    // conversation still gets imported into local storage.
+    const chatGPT = blitzStoredData.chatGPT || { credits: 0 };
     const liquidWalletSettings = blitzStoredData.liquidWalletSettings || {
       autoChannelRebalance: true,
       autoChannelRebalancePercantage: 90,
@@ -221,11 +220,6 @@ export default async function initializeUserSettingsFromHistory({
     //     //   isCurrentMint: null,
     //     // },
     //   ];
-    const messagesApp = blitzStoredData.messagesApp || {
-      sent: [],
-      received: [],
-    };
-    const VPNplans = blitzStoredData.VPNplans || [];
 
     const posSettings = blitzStoredData.posSettings || {
       storeName: contacts.myProfile.uniqueName,
@@ -235,11 +229,9 @@ export default async function initializeUserSettingsFromHistory({
       receiveAddress: null,
     };
 
-    const appData = blitzStoredData.appData || {
-      VPNplans: VPNplans,
-      chatGPT: chatGPT,
-      messagesApp: messagesApp,
-    };
+    // Only chatGPT.credits lives remotely now; the rest of appData is
+    // device-local SQLite (see context-store/appData.js).
+    const appData = blitzStoredData.appData || { chatGPT };
 
     const offlineReceiveAddresses = blitzStoredData.offlineReceiveAddresses || {
       lastUpdated: new Date().getTime(),
@@ -480,7 +472,11 @@ export default async function initializeUserSettingsFromHistory({
     // tempObject['eCashInformation'] = eCashInformation;
 
     // store in app context
-    tempObject['appData'] = appData;
+    // Echo only credits: echoing the snapshot would re-add the legacy appData
+    // fields the provider deletes after moving them to local storage.
+    tempObject['appData'] = {
+      chatGPT: { credits: appData.chatGPT?.credits || 0 },
+    };
     tempObject[QUICK_PAY_STORAGE_KEY] = fastPaySettings;
     tempObject['crashReportingSettings'] = crashReportingSettings;
     tempObject['enabledDeveloperSupport'] = enabledDeveloperSupport;
