@@ -1,9 +1,18 @@
 const { getDefaultConfig } = require('expo/metro-config');
-const { mergeConfig } = require('@react-native/metro-config');
 const path = require('path');
 
 const shim = p => path.resolve(__dirname, 'web-shims', p);
 const EMPTY_NATIVE = shim('empty-native-module.js');
+
+const RN_HMR_CLIENT = path.join(
+  'react-native/Libraries/Utilities/HMRClient.js',
+);
+const EXPO_HMR_CLIENT = path.resolve(
+  __dirname,
+  // build/, not src/: without Expo CLI's `expo-source` condition, expo's
+  // import() loader (loadBundle.js) requires build/async-require/hmr.js.
+  'node_modules/expo/build/async-require/hmr.js',
+);
 
 // Web-only module substitutions. Applied in resolveRequest before the default
 // resolver so the browser bundle never pulls a native-only package. This is
@@ -46,97 +55,34 @@ const WEB_STUBS = {
   tls: EMPTY_NATIVE,
 };
 
-/**
- * Metro configuration
- * https://reactnative.dev/docs/metro
- *
- * @type {import('@react-native/metro-config').MetroConfig}
- */
-// const config = {};
-const config = {
-  resolver: {
-    /**
-     * needed for spark. should be safe to remove after we bump RN version since it will default to 'true'
-     * (`npm ls metro` should be >= 0.82.0)
-     * @see https://metrobundler.dev/docs/configuration/#unstable_enablepackageexports-experimental
-     */
-    extraNodeModules: {
-      ws: path.resolve(__dirname, 'ws-shim.js'),
-      stream: path.resolve(
-        __dirname,
-        'node_modules/stream-browserify/index.js',
-      ),
-      net: path.resolve(
-        __dirname,
-        'node_modules/react-native-tcp-socket/src/index.js',
-      ),
-      tls: path.resolve(
-        __dirname,
-        'node_modules/react-native-tcp-socket/src/index.js',
-      ),
-      crypto: path.resolve(
-        __dirname,
-        'node_modules/react-native-crypto/index.js',
-      ),
-      buffer: path.resolve(__dirname, 'node_modules/buffer/index.js'),
-      string_decoder: path.resolve(
-        __dirname,
-        'node_modules/string_decoder/lib/string_decoder.js',
-      ),
-      events: path.resolve(__dirname, 'node_modules/events/events.js'),
-      // empty modules below
-      zlib: path.resolve(__dirname, 'empty-module.js'),
-      http: path.resolve(__dirname, 'empty-module.js'),
-      http2: path.resolve(__dirname, 'empty-module.js'),
-      https: path.resolve(__dirname, 'empty-module.js'),
-      fs: path.resolve(__dirname, 'empty-module.js'),
-      os: path.resolve(__dirname, 'empty-module.js'),
-      child_process: path.resolve(__dirname, 'empty-module.js'),
-      cluster: path.resolve(__dirname, 'empty-module.js'),
-      dgram: path.resolve(__dirname, 'empty-module.js'),
-      dns: path.resolve(__dirname, 'empty-module.js'),
-      domain: path.resolve(__dirname, 'empty-module.js'),
-      punycode: path.resolve(__dirname, 'empty-module.js'),
-      readline: path.resolve(__dirname, 'empty-module.js'),
-      repl: path.resolve(__dirname, 'empty-module.js'),
-      sys: path.resolve(__dirname, 'empty-module.js'),
-      tty: path.resolve(__dirname, 'empty-module.js'),
-      vm: path.resolve(__dirname, 'empty-module.js'),
-      worker_threads: path.resolve(__dirname, 'empty-module.js'),
-    },
-    resolveRequest: (context, moduleName, platform) => {
-      /**
-       * needed for spark.
-       */
-      if (moduleName === 'ws') {
-        return {
-          filePath: path.resolve(__dirname, 'ws-shim.js'),
-          type: 'sourceFile',
-        };
-      }
+const config = getDefaultConfig(__dirname);
 
-      if (platform === 'web' && WEB_STUBS[moduleName]) {
-        return { filePath: WEB_STUBS[moduleName], type: 'sourceFile' };
-      }
+config.resolver.resolveRequest = (context, moduleName, platform) => {
+  if (platform === 'web' && WEB_STUBS[moduleName]) {
+    return { filePath: WEB_STUBS[moduleName], type: 'sourceFile' };
+  }
 
-      return context.resolveRequest(context, moduleName, platform);
-    },
-  },
-  transformer: {
-    getTransformOptions: async () => ({
-      transform: {
-        experimentalImportSupport: false,
-        inlineRequires: true, // This can help with module resolution
-      },
-    }),
-  },
+  const result = context.resolveRequest(context, moduleName, platform);
+
+  // Expo's `import()` loader registers split bundles with Expo's HMR client,
+  // so native's HMRClient.setup() has to reach that same one. Expo CLI does
+  // this redirect itself; `react-native start` doesn't.
+  if (context.dev && result.filePath?.endsWith(RN_HMR_CLIENT)) {
+    return { filePath: EXPO_HMR_CLIENT, type: 'sourceFile' };
+  }
+
+  return result;
 };
+
+config.transformer.getTransformOptions = async () => ({
+  transform: {
+    experimentalImportSupport: false,
+    inlineRequires: true,
+  },
+});
 
 // expo-sqlite's web backend (wa-sqlite) imports a .wasm asset; register the
 // extension so Metro bundles it instead of trying to resolve it as a module.
-config.resolver.assetExts = [
-  ...(getDefaultConfig(__dirname).resolver.assetExts || []),
-  'wasm',
-];
+config.resolver.assetExts.push('wasm');
 
-module.exports = mergeConfig(getDefaultConfig(__dirname), config);
+module.exports = config;
