@@ -8,6 +8,10 @@ import { useNavigation } from '@react-navigation/native';
 import { searchUsers } from '../../../../../db';
 import CustomButton from '../../../../functions/CustomElements/button';
 import customUUID from '../../../../functions/customUUID';
+import {
+  createBlitzContact,
+  createLNURLContact,
+} from '../../../../functions/contacts/contactStorage';
 import { keyboardNavigate } from '../../../../functions/customNavigation';
 import ContactAvatar from './internalComponents/contactAvatar';
 import { getCachedProfileImage } from '../../../../functions/cachedImage';
@@ -327,19 +331,10 @@ export function AddContactContent({
     }
     setRemoteLoadingMessage(t('contacts.addContactsHalfModal.loadingMessage'));
 
-    const newContact = {
+    const newContact = createLNURLContact({
       name: searchInput.split('@')[0],
-      bio: '',
-      uniqueName: '',
-      isFavorite: false,
-      transactions: [],
-      unlookedTransactions: 0,
       receiveAddress: searchInput,
-      isAdded: true,
-      isLNURL: true,
-      profileImage: '',
-      uuid: customUUID(),
-    };
+    });
 
     if (onContactAdded) {
       onContactAdded(newContact);
@@ -370,19 +365,7 @@ export function AddContactContent({
         ? searchInput.split('@')?.[0] || ''
         : enteredNumber;
 
-      const newContact = {
-        name,
-        bio: '',
-        uniqueName: '',
-        isFavorite: false,
-        transactions: [],
-        unlookedTransactions: 0,
-        receiveAddress,
-        isAdded: true,
-        isLNURL: true,
-        profileImage: '',
-        uuid: customUUID(),
-      };
+      const newContact = createLNURLContact({ name, receiveAddress });
 
       if (!isFocused.current) return;
 
@@ -569,13 +552,10 @@ function ContactListItem({
   const { t } = useTranslation();
   const navigate = useNavigation();
 
-  const newContact = {
-    ...savedContact,
-    isFavorite: false,
-    transactions: [],
-    unlookedTransactions: 0,
-    isAdded: true,
-  };
+  // localUri: cached avatar merged into search results; display only.
+  const newContact = createBlitzContact(savedContact, {
+    localUri: savedContact.localUri,
+  });
 
   const handleContactPress = () => {
     if (onContactAdded) {

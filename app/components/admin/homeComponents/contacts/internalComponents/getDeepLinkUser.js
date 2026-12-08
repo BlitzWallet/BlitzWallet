@@ -1,6 +1,7 @@
 import { getSingleContact } from '../../../../../../db';
 import { getCachedProfileImage } from '../../../../../functions/cachedImage';
 import { IS_BLITZ_URL_REGEX } from '../../../../../constants';
+import { createBlitzContact } from '../../../../../functions/contacts/contactStorage';
 
 export default async function getDeepLinkUser({
   deepLinkContent,
@@ -11,7 +12,10 @@ export default async function getDeepLinkUser({
       /^https?:\/\//.test(deepLinkContent) &&
       !IS_BLITZ_URL_REGEX.test(deepLinkContent)
     ) {
-      return { didWork: false, reason: 'errormessages.noUserFoundDeeplinkError' };
+      return {
+        didWork: false,
+        reason: 'errormessages.noUserFoundDeeplinkError',
+      };
     }
 
     const deepLinkUser = deepLinkContent.split('/u/')[1];
@@ -28,19 +32,9 @@ export default async function getDeepLinkUser({
 
     const user = rawUser[0];
 
-    const newContact = {
-      name: user.contacts.myProfile.name || '',
-      bio: user.contacts.myProfile.bio || '',
-      uniqueName: user.contacts.myProfile.uniqueName || '',
-      isFavorite: false,
-      unlookedTransactions: 0,
-      uuid: user.contacts.myProfile.uuid,
-      // receiveAddress: user.contacts.myProfile.receiveAddress,
-
-      // transactions: [],
-
+    const newContact = createBlitzContact(user.contacts.myProfile, {
       isAdded: false,
-    };
+    });
 
     if (userProfile.uuid === newContact.uuid) {
       return {

@@ -237,7 +237,6 @@ export default function EditProfileFieldPage(props) {
       toggleGlobalContactsInformation(
         {
           myProfile: profileUpdate,
-          addedContacts: globalContactsInformation.addedContacts,
         },
         true,
       );

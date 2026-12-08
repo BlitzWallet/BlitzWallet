@@ -80,7 +80,6 @@ export function useProfileImage() {
               ...globalContactsInformation.myProfile,
               hasProfileImage: true,
             },
-            addedContacts: globalContactsInformation.addedContacts,
           },
           true,
         );
@@ -197,7 +196,6 @@ export function useProfileImage() {
               ...globalContactsInformation.myProfile,
               hasProfileImage: false,
             },
-            addedContacts: globalContactsInformation.addedContacts,
           },
           true,
         );

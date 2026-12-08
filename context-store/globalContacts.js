@@ -12,10 +12,13 @@ import {
   getPublicUsers,
   getSingleContact,
 } from '../db';
+import { decryptMessage } from '../app/functions/messaging/encodingAndDecodingMessages';
 import {
-  decryptMessage,
-  encriptMessage,
-} from '../app/functions/messaging/encodingAndDecodingMessages';
+  createBlitzContact,
+  decodeContacts,
+  needsCompaction,
+  updateStoredContacts,
+} from '../app/functions/contacts/contactStorage';
 import {
   getLocalStorageItem,
   removeLocalStorageItem,
@@ -76,28 +79,57 @@ export const GlobalContactsList = ({ children }) => {
   });
 
   const addedContacts = globalContactsInformation.addedContacts;
+  const needsDBWriteRef = useRef(false);
 
-  const toggleGlobalContactsInformation = useCallback(
-    (newData, writeToDB) => {
+  const toggleGlobalContactsInformation = useCallback((newData, writeToDB) => {
+    setGlobalContactsInformation(prev => {
+      const resolved = typeof newData === 'function' ? newData(prev) : newData;
+      // A functional payload may return null/undefined to abort (e.g. a
+      // failed encryption) — never merge that over live state.
+      if (!resolved) return prev;
+      if (!writeToDB) return { ...prev, ...resolved }; // login load only
+      // The contact list is owned by updateContacts; writers can't replace it.
+      const { addedContacts: _ignored, ...rest } = resolved;
+      needsDBWriteRef.current = true;
+      return { ...prev, ...rest };
+    });
+  }, []);
+
+  // Every addedContacts write goes through here: read-modify-write the latest
+  // blob inside the state updater so racing writes can't clobber each other.
+  // `updater(contacts)` returns the new list, or null for no change.
+  const updateContacts = useCallback(
+    (updater, myProfilePatch) => {
       setGlobalContactsInformation(prev => {
-        const resolved =
-          typeof newData === 'function' ? newData(prev) : newData;
-        // A functional payload may return null/undefined to abort (e.g. a
-        // failed encryption) — never merge that over live state.
-        if (!resolved) return prev;
-        const newContacts = { ...prev, ...resolved };
-        if (writeToDB) {
-          addDataToCollection(
-            { contacts: newContacts },
-            'blitzWalletUsers',
-            publicKey,
-          );
-        }
-        return newContacts;
+        const newBlob = updateStoredContacts(
+          contactsPrivateKey,
+          publicKey,
+          prev.addedContacts,
+          updater,
+        );
+        if (!newBlob) return prev;
+        needsDBWriteRef.current = true;
+        return {
+          ...prev,
+          myProfile: { ...prev.myProfile, ...myProfilePatch },
+          addedContacts: newBlob,
+        };
       });
     },
-    [publicKey],
+    [contactsPrivateKey, publicKey],
   );
+
+  // State updaters must stay pure (React may run them twice), so they only flag
+  // a write; the committed state is persisted here, once per commit.
+  useEffect(() => {
+    if (!needsDBWriteRef.current || !publicKey) return;
+    needsDBWriteRef.current = false;
+    addDataToCollection(
+      { contacts: globalContactsInformation },
+      'blitzWalletUsers',
+      publicKey,
+    ).catch(err => console.error('Failed to save contacts:', err));
+  }, [globalContactsInformation, publicKey]);
 
   const getContactReceiveOption = useCallback(async contactUUID => {
     if (!contactUUID) return { receiveOption: null, contactDoc: null };
@@ -115,22 +147,14 @@ export const GlobalContactsList = ({ children }) => {
   }, []);
 
   const decodedAddedContacts = useMemo(() => {
-    if (!publicKey || !addedContacts) return [];
-
-    if (typeof addedContacts !== 'string') return [];
-
-    try {
-      const decryptedData = decryptMessage(
-        contactsPrivateKey,
-        publicKey,
-        addedContacts,
-      );
-
-      return [...JSON.parse(decryptedData)];
-    } catch (error) {
-      console.warn('Failed to parse addedContacts.', error);
-      return [];
-    }
+    if (!publicKey || !contactsPrivateKey) return [];
+    const decoded = decodeContacts(
+      contactsPrivateKey,
+      publicKey,
+      addedContacts,
+    );
+    if (!decoded) console.warn('Failed to parse addedContacts.');
+    return decoded ?? [];
   }, [addedContacts, publicKey, contactsPrivateKey]);
 
   const decodedAddedContactsRef = useRef(decodedAddedContacts);
@@ -170,50 +194,30 @@ export const GlobalContactsList = ({ children }) => {
             retrivedContact &&
             retrivedContact.uuid !== currentInfo.myProfile.uuid,
         )
-        .map(retrivedContact => ({
-          bio: retrivedContact.contacts.myProfile.bio || '',
-          isFavorite: false,
-          name: retrivedContact.contacts.myProfile.name,
-          receiveAddress: retrivedContact.contacts.myProfile.receiveAddress,
-          uniqueName: retrivedContact.contacts.myProfile.uniqueName,
-          uuid: retrivedContact.contacts.myProfile.uuid,
-          isAdded: false,
-          unlookedTransactions: 0,
-        }));
+        .map(retrivedContact =>
+          createBlitzContact(retrivedContact.contacts.myProfile, {
+            isAdded: false,
+          }),
+        );
 
       if (newContats.length > 0) {
         await Promise.allSettled(
           newContats.map(contact => getCachedProfileImage(contact.uuid)),
         );
 
-        // Read the latest decoded contacts at the moment we write
-        const latestDecoded = decodedAddedContactsRef.current ?? [];
-        const latestInfo = globalContactsInformationRef.current;
+        if (!globalContactsInformationRef.current?.myProfile) return;
 
-        if (!latestInfo?.myProfile) return;
-
-        const trulyNewContacts = newContats.filter(
-          c => !latestDecoded.find(existing => existing.uuid === c.uuid),
-        );
-
-        if (trulyNewContacts.length > 0) {
-          toggleGlobalContactsInformation(
-            {
-              myProfile: { ...latestInfo.myProfile },
-              addedContacts: encriptMessage(
-                contactsPrivateKey,
-                latestInfo.myProfile.uuid,
-                JSON.stringify(latestDecoded.concat(trulyNewContacts)),
-              ),
-            },
-            true,
+        updateContacts(list => {
+          const trulyNew = newContats.filter(
+            c => !list.some(existing => existing.uuid === c.uuid),
           );
-        }
+          return trulyNew.length ? list.concat(trulyNew) : null;
+        });
       }
     } catch (err) {
       console.log('error updating dached messages', err);
     }
-  }, [contactsPrivateKey, toggleGlobalContactsInformation]);
+  }, [contactsPrivateKey, updateContacts]);
 
   useEffect(() => {
     async function handleUpdate(updateType) {
@@ -252,106 +256,26 @@ export const GlobalContactsList = ({ children }) => {
   }, [updatedCachedMessagesStateFunction]);
 
   const updateContactUniqueName = useCallback(
-    async newUniqueNames => {
-      if (newUniqueNames.size === 0) {
-        return;
-      }
-
-      setGlobalContactsInformation(prev => {
-        try {
-          // Validate prerequisites
-          if (!contactsPrivateKey || !publicKey) {
-            console.warn('Missing required data for contact update');
-            return prev;
+    newUniqueNames => {
+      if (newUniqueNames.size === 0) return;
+      updateContacts(list => {
+        let hasChanges = false;
+        const updated = list.map(contact => {
+          const newUniqueName = newUniqueNames.get(contact.uuid);
+          if (
+            typeof newUniqueName === 'string' &&
+            newUniqueName.trim() !== '' &&
+            newUniqueName !== contact.uniqueName
+          ) {
+            hasChanges = true;
+            return { ...contact, uniqueName: newUniqueName };
           }
-
-          let currentContacts;
-          try {
-            const decryptedData = decryptMessage(
-              contactsPrivateKey,
-              publicKey,
-              prev.addedContacts,
-            );
-
-            if (!decryptedData) {
-              console.warn('Decryption returned empty data');
-              return prev;
-            }
-
-            currentContacts = JSON.parse(decryptedData);
-
-            // Validate parsed data
-            if (!Array.isArray(currentContacts)) {
-              console.warn('Decrypted contacts is not an array');
-              return prev;
-            }
-          } catch (decryptError) {
-            console.error(
-              'Failed to decode contacts for update:',
-              decryptError,
-            );
-            return prev;
-          }
-
-          let hasChanges = false;
-          const updatedContacts = currentContacts.map(contact => {
-            const newUniqueName = newUniqueNames.get(contact.uuid);
-
-            if (
-              newUniqueName &&
-              typeof newUniqueName === 'string' &&
-              newUniqueName.trim() !== '' &&
-              newUniqueName !== contact.uniqueName
-            ) {
-              hasChanges = true;
-              return {
-                ...contact,
-                uniqueName: newUniqueName,
-              };
-            }
-
-            return contact;
-          });
-
-          if (!hasChanges) {
-            return prev;
-          }
-
-          const newEncryptedContacts = encriptMessage(
-            contactsPrivateKey,
-            publicKey,
-            JSON.stringify(updatedContacts),
-          );
-
-          if (!newEncryptedContacts) {
-            console.error('Encryption failed, aborting update');
-            return prev;
-          }
-
-          addDataToCollection(
-            {
-              contacts: {
-                ...prev,
-                addedContacts: newEncryptedContacts,
-              },
-            },
-            'blitzWalletUsers',
-            publicKey,
-          ).catch(dbError => {
-            console.error('Failed to save contacts to database:', dbError);
-          });
-
-          return {
-            ...prev,
-            addedContacts: newEncryptedContacts,
-          };
-        } catch (stateError) {
-          console.error('Error in state update function:', stateError);
-          return prev;
-        }
+          return contact;
+        });
+        return hasChanges ? updated : null;
       });
     },
-    [contactsPrivateKey, publicKey],
+    [updateContacts],
   );
 
   const myProfileUUID = globalContactsInformation?.myProfile?.uuid;
@@ -482,92 +406,26 @@ export const GlobalContactsList = ({ children }) => {
   }, [authResetkey]);
 
   const addContact = useCallback(
-    async contact => {
-      try {
-        const newContact = {
-          name: contact.name || '',
-          nameLower: contact.nameLower || '',
-          bio: contact.bio,
-          unlookedTransactions: 0,
-          isLNURL: contact.isLNURL,
-          uniqueName: contact.uniqueName || '',
-          uuid: contact.uuid,
-          isAdded: true,
-          isFavorite: false,
-          profileImage: contact.profileImage,
-          receiveAddress: contact.receiveAddress,
-          transactions: [],
-          isParentContact: contact.isParentContact || false,
-        };
-
-        setGlobalContactsInformation(prev => {
-          let currentDecoded;
-          try {
-            const decryptedData = decryptMessage(
-              contactsPrivateKey,
-              publicKey,
-              prev.addedContacts,
-            );
-            currentDecoded = JSON.parse(decryptedData) ?? [];
-          } catch {
-            currentDecoded = decodedAddedContactsRef.current ?? [];
-          }
-
-          let newAddedContacts = structuredClone(currentDecoded);
-          if (!Array.isArray(newAddedContacts)) {
-            newAddedContacts = [];
-          }
-          const exists = newAddedContacts.some(c => c.uuid === newContact.uuid);
-
-          if (exists) {
-            newAddedContacts = newAddedContacts.map(c =>
-              c.uuid === newContact.uuid
-                ? {
-                    ...c,
-                    name: newContact.name,
-                    nameLower: newContact.nameLower,
-                    bio: newContact.bio,
-                    unlookedTransactions: 0,
-                    isAdded: true,
-                    isParentContact:
-                      newContact.isParentContact || c.isParentContact,
-                  }
-                : c,
-            );
-          } else {
-            newAddedContacts.push(newContact);
-          }
-
-          const newEncrypted = encriptMessage(
-            contactsPrivateKey,
-            publicKey,
-            JSON.stringify(newAddedContacts),
+    contact => {
+      updateContacts(
+        list => {
+          const exists = list.some(c => c.uuid === contact.uuid);
+          if (!exists) return [...list, { ...contact, isAdded: true }];
+          return list.map(c =>
+            c.uuid === contact.uuid
+              ? {
+                  ...c,
+                  name: contact.name,
+                  isAdded: true,
+                  isParentContact: contact.isParentContact || c.isParentContact,
+                }
+              : c,
           );
-
-          if (!newEncrypted) {
-            console.error('Encryption failed, aborting add contact');
-            return prev;
-          }
-
-          const nextState = {
-            ...prev,
-            myProfile: { ...prev.myProfile, didEditProfile: true },
-            addedContacts: newEncrypted,
-          };
-
-          addDataToCollection(
-            { contacts: nextState },
-            'blitzWalletUsers',
-            publicKey,
-          );
-
-          return nextState;
-        });
-      } catch (err) {
-        console.log('Error adding contact', err);
-      }
+        },
+        { didEditProfile: true },
+      );
     },
-    [contactsPrivateKey, publicKey],
+    [updateContacts],
   );
 
   const deleteContact = useCallback(
@@ -575,57 +433,12 @@ export const GlobalContactsList = ({ children }) => {
       try {
         if (contact?.isParentContact) return;
         await deleteCachedMessages(contact.uuid);
-
-        setGlobalContactsInformation(prev => {
-          let currentDecoded;
-          try {
-            const decryptedData = decryptMessage(
-              contactsPrivateKey,
-              publicKey,
-              prev.addedContacts,
-            );
-            currentDecoded = JSON.parse(decryptedData) ?? [];
-          } catch {
-            currentDecoded = decodedAddedContactsRef.current ?? [];
-          }
-
-          if (!Array.isArray(currentDecoded)) {
-            currentDecoded = [];
-          }
-          const newAddedContacts = currentDecoded.filter(
-            c => c.uuid !== contact.uuid,
-          );
-
-          const newEncrypted = encriptMessage(
-            contactsPrivateKey,
-            publicKey,
-            JSON.stringify(newAddedContacts),
-          );
-
-          if (!newEncrypted) {
-            console.error('Encryption failed, aborting delete contact');
-            return prev;
-          }
-
-          const nextState = {
-            ...prev,
-            myProfile: { ...prev.myProfile },
-            addedContacts: newEncrypted,
-          };
-
-          addDataToCollection(
-            { contacts: nextState },
-            'blitzWalletUsers',
-            publicKey,
-          );
-
-          return nextState;
-        });
+        updateContacts(list => list.filter(c => c.uuid !== contact.uuid));
       } catch (err) {
         console.log('Error deleting contact', err);
       }
     },
-    [contactsPrivateKey, publicKey],
+    [updateContacts],
   );
 
   // Child-claim handoff: the pairing flow persisted the parent's username in
@@ -661,20 +474,19 @@ export const GlobalContactsList = ({ children }) => {
         return;
       }
 
-      await addContact({
-        name: parent.name || '',
-        nameLower: parent.nameLower || '',
-        bio: parent.bio,
-        isLNURL: false,
-        uniqueName: parent.uniqueName || '',
-        uuid: parent.uuid,
-        receiveAddress: parent.receiveAddress,
-        isParentContact: true,
-      });
+      addContact(createBlitzContact(parent, { isParentContact: true }));
       await removeLocalStorageItem(PENDING_PARENT_CONTACT_KEY);
       addedParentContactRef.current = true;
     })();
   }, [didGetToHomepage, publicKey, addContact]);
+
+  // One-time slim-down of blobs written before contactStorage existed; a no-op
+  // once every entry is in its stored shape.
+  useEffect(() => {
+    if (!decodedAddedContacts.length) return;
+    if (!needsCompaction(decodedAddedContacts)) return;
+    updateContacts(list => (needsCompaction(list) ? list : null));
+  }, [decodedAddedContacts, updateContacts]);
 
   // ─── Derived values (messages context) ─────────────────────────────────────
   const giftCardsList = useMemo(() => {
@@ -739,6 +551,7 @@ export const GlobalContactsList = ({ children }) => {
       getContactReceiveOption,
       deleteContact,
       addContact,
+      updateContacts,
     }),
     [
       decodedAddedContacts,
@@ -747,6 +560,7 @@ export const GlobalContactsList = ({ children }) => {
       getContactReceiveOption,
       deleteContact,
       addContact,
+      updateContacts,
     ],
   );
 
