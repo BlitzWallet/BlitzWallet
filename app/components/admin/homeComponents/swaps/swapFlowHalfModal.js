@@ -1,9 +1,7 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { View, StyleSheet, useWindowDimensions } from 'react-native';
 import { APPROXIMATE_SYMBOL, USDB_TOKEN_ID } from '../../../../constants';
-import displayCorrectDenomination, {
-  formatFiatAmount,
-} from '../../../../functions/displayCorrectDenomination';
+import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
 import formatBalanceAmount from '../../../../functions/formatNumber';
 import {
   isSendingPayingEventEmiiter,
@@ -30,7 +28,11 @@ import useDebounce from '../../../../hooks/useDebounce';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { bulkUpdateSparkTransactions } from '../../../../functions/spark/transactions';
-import { formatSats, formatUsd } from '../../../../functions/displayAmount';
+import {
+  formatFiat,
+  formatSats,
+  formatUsd,
+} from '../../../../functions/displayAmount';
 import customUUID from '../../../../functions/customUUID';
 import { useFlashnet } from '../../../../../context-store/flashnetContext';
 import { useUserBalanceContext } from '../../../../../context-store/userBalanceContext';
@@ -893,9 +895,7 @@ export default function SwapFlowHalfModal({
         })}`
     : '';
 
-  const reviewFormattedBitcoinPrice = formatFiatAmount({
-    amount: swapUSDPriceDollars,
-    currency: 'USD',
+  const reviewFormattedBitcoinPrice = formatFiat(swapUSDPriceDollars, 'USD', {
     masterInfoObject,
   });
 

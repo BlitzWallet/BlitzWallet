@@ -1,8 +1,7 @@
-import { HIDDEN_BALANCE_CLOSE } from '../constants';
+import { DUST_PREFIX, HIDDEN_BALANCE_CLOSE } from '../constants';
 import displayCorrectDenomination from './displayCorrectDenomination';
 import formatBalanceAmount from './formatNumber';
 import { fiatDecimals, floorFiatTotal } from './money';
-import { withDustPrefix } from './CustomElements/redesign/DustChevron';
 
 // The one place an amount becomes text. Screens call these four and nothing
 // else: no masterInfoObject overrides, no toFixed, no "<" of their own.
@@ -60,12 +59,10 @@ export function formatUsd(
   { compact = false, roundUpDust = false } = {},
 ) {
   const value = Number.isFinite(Number(dollars)) ? Number(dollars) : 0;
-  // Sub-cent: positive is dust ("<$0.01"); anything else under a cent is 0
-  // (and never "1e-7", which is how tiny numbers stringify).
-  const amount =
-    value > 0 && value < 0.01 ? 0.001 : Math.abs(value) < 0.01 ? 0 : value;
+  // Positive sub-cent is dust: the engine shows it as "<$0.01". Zero or
+  // negative under a cent reads 0.
   return displayCorrectDenomination({
-    amount,
+    amount: value <= 0 && value > -0.01 ? 0 : value,
     masterInfoObject,
     useCustomLabel: true,
     customLabel: 'USDB',
@@ -87,24 +84,21 @@ export function formatFiat(
   const total = floor
     ? floorFiatTotal(Number(amount) || 0, currency)
     : { amount: (Number(amount) || 0).toFixed(decimals), isDust: false };
-  return withDustPrefix(
-    displayCorrectDenomination({
-      amount: formatBalanceAmount(
-        total.amount,
-        false,
-        masterInfoObject,
-        decimals,
-      ),
-      masterInfoObject: {
-        ...masterInfoObject,
-        userBalanceDenomination: 'fiat',
-      },
-      forceCurrency: currency,
-      convertAmount: false,
-    }),
-    null,
-    total.isDust,
-  );
+  const text = displayCorrectDenomination({
+    amount: formatBalanceAmount(
+      total.amount,
+      false,
+      masterInfoObject,
+      decimals,
+    ),
+    masterInfoObject: {
+      ...masterInfoObject,
+      userBalanceDenomination: 'fiat',
+    },
+    forceCurrency: currency,
+    convertAmount: false,
+  });
+  return total.isDust ? `${DUST_PREFIX}${text}` : text;
 }
 
 // Any other token (not USDB), at its own precision, with its ticker.

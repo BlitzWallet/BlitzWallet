@@ -379,7 +379,7 @@ export default function BalanceStatesGallery() {
                 <>
                   <Row
                     tokens={tokens}
-                    label="Price 47 790.8213 (formatFiatAmount)"
+                    label="Price 47 790.8213 (formatFiat)"
                     reference={priceText(mi)}
                   />
                   <Row

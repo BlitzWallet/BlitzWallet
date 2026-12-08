@@ -156,33 +156,3 @@ export default function displayCorrectDenomination({
     return '';
   }
 }
-
-// Text plus whether sub-cent fiat was shown as 0.01, so the caller can add a
-// "<" prefix (DustText, ListRow valueDust/subDust, CircularProgress
-// fundedDust). Same arguments as displayCorrectDenomination.
-export function displayDenominationWithDust(args) {
-  let isDust = false;
-  const text = displayCorrectDenomination({
-    ...args,
-    roundUpDust: true,
-    onDust: value => (isDust = value),
-  });
-  return { text, isDust };
-}
-
-// A fixed fiat amount (a price, a stored value) at the currency's precision
-// (JPY 0, USD 2, BHD 3) with the user's separators. S-8: one path for prices.
-export function formatFiatAmount({ amount, currency, masterInfoObject }) {
-  const decimals = fiatDecimals(currency);
-  return displayCorrectDenomination({
-    amount: formatBalanceAmount(
-      Number(amount).toFixed(decimals),
-      false,
-      masterInfoObject,
-      decimals,
-    ),
-    masterInfoObject: { ...masterInfoObject, userBalanceDenomination: 'fiat' },
-    forceCurrency: currency,
-    convertAmount: false,
-  });
-}

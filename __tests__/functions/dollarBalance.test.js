@@ -335,45 +335,25 @@ describe('formatGiftAmount', () => {
   });
 });
 
-describe('displayDenominationWithDust (sats shown in fiat)', () => {
-  const {
-    displayDenominationWithDust,
-  } = require('../../app/functions/displayCorrectDenomination');
+describe('formatSats (sats shown in fiat)', () => {
+  const formatSats = (...args) =>
+    require('../../app/functions/displayAmount').formatSats(...args);
   const fiatStats = { coin: 'USD', value: 100000, fetchedAt: Date.now() };
 
-  it('1 sat in fiat mode reads 0.01 with a dust flag, not 0.00', () => {
-    expect(
-      displayDenominationWithDust({ amount: 1, masterInfoObject, fiatStats }),
-    ).toEqual({ text: '$0.01', isDust: true });
+  it('1 sat in fiat mode reads <$0.01, not $0.00', () => {
+    expect(formatSats(1, { masterInfoObject, fiatStats })).toBe('<$0.01');
   });
 
-  it('a cent or more, and sats mode, are unchanged and not dust', () => {
+  it('a cent or more, and sats mode, are unprefixed', () => {
+    expect(formatSats(2000, { masterInfoObject, fiatStats })).toBe('$2.00');
     expect(
-      displayDenominationWithDust({
-        amount: 2000,
-        masterInfoObject,
-        fiatStats,
-      }),
-    ).toEqual({ text: '$2.00', isDust: false });
-    expect(
-      displayDenominationWithDust({
-        amount: 1,
-        masterInfoObject: {
-          ...masterInfoObject,
-          userBalanceDenomination: 'sats',
-        },
-        fiatStats,
-      }).isDust,
-    ).toBe(false);
+      formatSats(1, { masterInfoObject, fiatStats }, { as: 'sats' }),
+    ).not.toContain('<');
   });
 
-  it('no usable rate falls back to sats with no dust flag', () => {
+  it('no usable rate falls back to sats with no "<"', () => {
     expect(
-      displayDenominationWithDust({
-        amount: 1,
-        masterInfoObject,
-        fiatStats: undefined,
-      }).isDust,
-    ).toBe(false);
+      formatSats(1, { masterInfoObject, fiatStats: undefined }),
+    ).not.toContain('<');
   });
 });

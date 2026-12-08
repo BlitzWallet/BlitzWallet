@@ -1,6 +1,4 @@
-import displayCorrectDenomination, {
-  displayDenominationWithDust,
-} from '../../app/functions/displayCorrectDenomination';
+import displayCorrectDenomination from '../../app/functions/displayCorrectDenomination';
 import { DUST_PREFIX } from '../../app/constants';
 
 // 1 sat = $0.001.
@@ -20,10 +18,11 @@ describe('displayCorrectDenomination dust', () => {
   });
 
   it('leaves the "<" to callers that place it themselves', () => {
-    expect(displayDenominationWithDust(args)).toEqual({
-      text: '0.01 USD',
-      isDust: true,
-    });
+    const onDust = jest.fn();
+    expect(
+      displayCorrectDenomination({ ...args, roundUpDust: true, onDust }),
+    ).toBe('0.01 USD');
+    expect(onDust).toHaveBeenCalledWith(true);
     expect(displayCorrectDenomination({ ...args, roundUpDust: true })).toBe(
       '0.01 USD',
     );

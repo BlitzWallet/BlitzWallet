@@ -1,7 +1,4 @@
-import displayCorrectDenomination, {
-  displayDenominationWithDust,
-  formatFiatAmount,
-} from '../../functions/displayCorrectDenomination';
+import displayCorrectDenomination from '../../functions/displayCorrectDenomination';
 import { withDustPrefix } from '../../functions/CustomElements/redesign/DustChevron';
 import formatBalanceAmount from '../../functions/formatNumber';
 import { fiatDecimals, floorFiatTotal } from '../../functions/money';
@@ -126,8 +123,18 @@ export function expectedTokenText(c, mi) {
   });
 }
 
-// The other string path (ListRow, DustText, AmountHero use it): text with
+// The other string path (ListRow, DustText, AmountHero used it): text with
 // dust rounded up, the caller adds "<".
+function displayDenominationWithDust(args) {
+  let isDust = false;
+  const text = displayCorrectDenomination({
+    ...args,
+    roundUpDust: true,
+    onDust: value => (isDust = value),
+  });
+  return { text, isDust };
+}
+
 export function withDustSatText(c, mi) {
   if (isHidden(mi)) return HIDDEN_BALANCE_CLOSE;
   const { text, isDust } = displayDenominationWithDust({
@@ -152,12 +159,21 @@ export function withDustTokenText(c, mi) {
   return withDustPrefix(text, null, isDust);
 }
 
-export const priceText = mi =>
-  formatFiatAmount({
-    amount: PRICE,
-    currency: mi.fiatCurrency,
-    masterInfoObject: mi,
+// A price as the old formatFiatAmount built it (rounded, preformatted).
+export const priceText = mi => {
+  const decimals = fiatDecimals(mi.fiatCurrency);
+  return displayCorrectDenomination({
+    amount: formatBalanceAmount(
+      Number(PRICE).toFixed(decimals),
+      false,
+      mi,
+      decimals,
+    ),
+    masterInfoObject: { ...mi, userBalanceDenomination: 'fiat' },
+    forceCurrency: mi.fiatCurrency,
+    convertAmount: false,
   });
+};
 
 // Home total as homeLightning builds it (floored, preformatted).
 export function totalText(mi) {

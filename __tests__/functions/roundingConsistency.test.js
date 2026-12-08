@@ -1,6 +1,5 @@
-import displayCorrectDenomination, {
-  formatFiatAmount,
-} from '../../app/functions/displayCorrectDenomination';
+import displayCorrectDenomination from '../../app/functions/displayCorrectDenomination';
+import { formatFiat } from '../../app/functions/displayAmount';
 import formatBalanceAmount from '../../app/functions/formatNumber';
 import isFiatDustAmount from '../../app/functions/isFiatDustAmount';
 import { DUST_PREFIX } from '../../app/constants';
@@ -124,19 +123,11 @@ describe('rounding consistency (dust-rounding audit 2026-12-07)', () => {
 
   it('formats prices at the currency precision (F-11)', () => {
     const mio = { ...space, satDisplay: 'word' };
-    expect(
-      formatFiatAmount({
-        amount: 97123.456,
-        currency: 'USD',
-        masterInfoObject: mio,
-      }),
-    ).toBe('97 123.46 USD');
-    expect(
-      formatFiatAmount({
-        amount: 15000000.4,
-        currency: 'JPY',
-        masterInfoObject: mio,
-      }),
-    ).toBe('15 000 000 JPY');
+    expect(formatFiat(97123.456, 'USD', { masterInfoObject: mio })).toBe(
+      '97 123.46 USD',
+    );
+    expect(formatFiat(15000000.4, 'JPY', { masterInfoObject: mio })).toBe(
+      '15 000 000 JPY',
+    );
   });
 });
