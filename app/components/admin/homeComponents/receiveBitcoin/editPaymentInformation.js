@@ -28,7 +28,8 @@ import { crashlyticsLogReport } from '../../../../functions/crashlyticsLogs';
 import { HIDDEN_OPACITY } from '../../../../constants/theme';
 import customUUID from '../../../../functions/customUUID';
 import { useGlobalInsets } from '../../../../../context-store/insetsProvider';
-import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
+import { formatSats } from '../../../../functions/displayAmount';
+import { formatAmountText } from '../sendBitcoin/functions/formatSendText';
 import useCurrencyDisplay from '../../../../hooks/useCurrencyDisplay';
 import useAmountInputConversion from '../../../../hooks/useAmountInputConversion';
 import useDisplayCurrencyController from '../../../../hooks/useDisplayCurrencyController';
@@ -175,16 +176,15 @@ export default function EditReceivePaymentInformation(props) {
     if (cannotRequest) {
       navigate.navigate('ErrorScreen', {
         errorMessage: t('wallet.receivePages.editPaymentInfo.minUSDSwap', {
-          amount: displayCorrectDenomination({
-            amount: MIN_BTC_USD_AMOUNT_RECEIVEPAGE,
-            masterInfoObject: {
-              ...masterInfoObject,
-              userBalanceDenomination:
-                primaryDisplay.denomination === 'fiat' ? 'fiat' : 'sats',
+          amount: formatSats(
+            MIN_BTC_USD_AMOUNT_RECEIVEPAGE,
+            { masterInfoObject },
+            {
+              as: primaryDisplay.denomination === 'fiat' ? 'fiat' : 'sats',
+              currency: primaryDisplay.forceCurrency,
+              rate: conversionFiatStats,
             },
-            forceCurrency: primaryDisplay.forceCurrency,
-            fiatStats: conversionFiatStats,
-          }),
+          ),
         }),
       });
       return;
@@ -301,8 +301,13 @@ export default function EditReceivePaymentInformation(props) {
           ]}
         >
           <AmountHero
-            amount={shownAmount}
-            typedIn={primaryDisplay}
+            amount={formatAmountText(
+              shownAmount,
+              { masterInfoObject, primaryDisplay },
+              // An untouched earlier amount: show sub-cent fiat as "<0.01".
+              amountValue ? undefined : userReceiveAmount,
+            )}
+            formatAmount={false}
             mutedValue={!shownAmount}
             amountSize={AMOUNT_HERO_SIZE.primary}
           />

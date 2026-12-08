@@ -18,7 +18,7 @@ import { useTranslation } from 'react-i18next';
 import getLNURLDetails from '../../../../../../functions/lnurl/getLNURLDetails';
 import { InputTypes } from 'bitcoin-address-parser';
 import useHandleBackPressNew from '../../../../../../hooks/useHandleBackPressNew';
-import displayCorrectDenomination from '../../../../../../functions/displayCorrectDenomination';
+import { formatSats } from '../../../../../../functions/displayAmount';
 import { useNodeContext } from '../../../../../../../context-store/nodeContext';
 import useDisplayUsdRate from '../../../../../../hooks/useDisplayUsdRate';
 import BudgetCurrencyButton from '../../../../../../functions/CustomElements/redesign/CurrencyButton';
@@ -136,12 +136,8 @@ export default function ConfirmChatGPTPage({
     ...masterInfoObject,
     userBalanceDenomination: 'sats',
   };
-  const formatSats = amount =>
-    displayCorrectDenomination({
-      amount,
-      masterInfoObject: satsMasterInfoObject,
-      fiatStats,
-    });
+  const satsText = amount =>
+    formatSats(amount, { masterInfoObject, fiatStats }, { as: 'sats' });
 
   useStepSheetHeight(setContentHeight, STEP_HEIGHTS[currentPage]);
 
@@ -319,11 +315,11 @@ export default function ConfirmChatGPTPage({
     ? ''
     : customSats < MIN_AMOUNT
     ? t('apps.chatGPT.confirmationPage.minimumAmountError', {
-        amount: formatSats(MIN_AMOUNT),
+        amount: satsText(MIN_AMOUNT),
       })
     : customSats > MAX_AMOUNT
     ? t('apps.chatGPT.confirmationPage.maximumAmountError', {
-        amount: formatSats(MAX_AMOUNT),
+        amount: satsText(MAX_AMOUNT),
       })
     : '';
 
@@ -366,7 +362,7 @@ export default function ConfirmChatGPTPage({
           {PRESET_AMOUNTS.map(sats =>
             renderOption(
               sats,
-              formatSats(sats),
+              satsText(sats),
               selectedAmountSats === sats,
               () => setSelectedAmountSats(sats),
             ),
@@ -507,7 +503,7 @@ export default function ConfirmChatGPTPage({
           <StepProgress
             title={`${t('constants.processing')}…`}
             subtitle={t('apps.chatGPT.confirmationPage.buying', {
-              amount: formatSats(selectedAmountSats),
+              amount: satsText(selectedAmountSats),
             })}
           />
         </View>

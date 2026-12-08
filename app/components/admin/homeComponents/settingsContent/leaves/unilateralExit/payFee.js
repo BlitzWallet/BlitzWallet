@@ -16,7 +16,7 @@ import QrCard from '../../../../../../functions/CustomElements/redesign/QrCard';
 import { DustText } from '../../../../../../functions/CustomElements/redesign/DustChevron';
 import Skeleton from '../../../../../../functions/CustomElements/redesign/Skeleton';
 import FullLoadingScreen from '../../../../../../functions/CustomElements/loadingScreen';
-import { displayDenominationWithDust } from '../../../../../../functions/displayCorrectDenomination';
+import { formatSats } from '../../../../../../functions/displayAmount';
 import copyToClipboard from '../../../../../../functions/copyToClipboard';
 import {
   cancelExit,
@@ -83,7 +83,7 @@ export default function UnilateralExitPayFee() {
   }, [record, isFocused]);
 
   const format = amount =>
-    displayDenominationWithDust({ amount, masterInfoObject, fiatStats });
+    formatSats(amount, { masterInfoObject, fiatStats }, { reveal: true });
 
   const confirmCancel = () =>
     navigate.navigate('ConfirmActionPage', {
@@ -195,10 +195,8 @@ export default function UnilateralExitPayFee() {
               variant={'hint'}
               styles={[styles.block, styles.centerText]}
               text={t('settings.unilateralExit.sendAtLeast', {
-                amount: feeNeeded.text,
+                amount: feeNeeded,
               })}
-              amount={feeNeeded.text}
-              isDust={feeNeeded.isDust}
             />
           )}
         </CustomScrollView>
@@ -208,9 +206,8 @@ export default function UnilateralExitPayFee() {
               <Note
                 tone="warn"
                 text={t('settings.unilateralExit.needMore', {
-                  amount: feeNeeded.text,
+                  amount: feeNeeded,
                 })}
-                dustAmount={feeNeeded.isDust ? feeNeeded.text : undefined}
               />
             </View>
           )}

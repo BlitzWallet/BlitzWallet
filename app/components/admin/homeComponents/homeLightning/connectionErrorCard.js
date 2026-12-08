@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
-import { useReducedMotion, enterAnim, exitAnim } from '../../../../constants/motion';
+import {
+  useReducedMotion,
+  enterAnim,
+  exitAnim,
+} from '../../../../constants/motion';
 import { openComposer } from 'react-native-email-link';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';

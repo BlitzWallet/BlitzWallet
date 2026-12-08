@@ -19,7 +19,7 @@ import { AssetDisc } from '../savings/savingsSheetParts';
 import BottomActions from '../../../../functions/CustomElements/redesign/BottomActions';
 import { FADE } from '../../../../functions/CustomElements/redesign/BottomFade';
 import {
-  formatGiftAmountWithDust,
+  formatGiftAmount,
   giftAsset,
   giftNumberLabel,
   giftShortDate,
@@ -105,7 +105,7 @@ export default function ReclaimGift() {
         <CustomScrollView contentContainerStyle={styles.scrollContent}>
           <ListCard>
             {expiredGiftsArray.map(item => {
-              const giftAmount = formatGiftAmountWithDust({
+              const giftAmount = formatGiftAmount({
                 gift: item,
                 masterInfoObject,
                 fiatStats,
@@ -121,11 +121,9 @@ export default function ReclaimGift() {
                     `${t('constants.gift')} ${giftNumberLabel(item.giftNum)}`
                   }
                   sub={t('screens.inAccount.giftPages.reclaimPage.expiredOn', {
-                    amount: giftAmount.text,
+                    amount: giftAmount,
                     date: giftShortDate(item.expireTime),
                   })}
-                  subDust={giftAmount.isDust}
-                  subAmount={giftAmount.text}
                 />
               );
             })}

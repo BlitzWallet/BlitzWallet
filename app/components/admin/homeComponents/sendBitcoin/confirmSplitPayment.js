@@ -45,8 +45,7 @@ import {
   usdbBalanceCents,
   validateSplitPayment,
 } from '../../../../functions/payments/validateSplitPayment';
-import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
-import formatBalanceAmount from '../../../../functions/formatNumber';
+import { formatSats, formatUsd } from '../../../../functions/displayAmount';
 import useCurrencyDisplay from '../../../../hooks/useCurrencyDisplay';
 import useDisplayCurrencyController from '../../../../hooks/useDisplayCurrencyController';
 import { useBudgetWarning } from '../../../../hooks/useBudgetWarning';
@@ -192,20 +191,7 @@ export default function ConfirmSplitPayment(props) {
 
   // USD amounts are shown from cents, never round-tripped through sats.
   const formatUSD = cents =>
-    displayCorrectDenomination({
-      amount: formatBalanceAmount(
-        (cents / 100).toFixed(2),
-        false,
-        masterInfoObject,
-      ),
-      masterInfoObject: {
-        ...masterInfoObject,
-        userBalanceDenomination: 'fiat',
-      },
-      forceCurrency: 'USD',
-      convertAmount: false,
-      fiatStats,
-    });
+    formatUsd(cents / 100, { masterInfoObject, fiatStats });
   const formatShare = value =>
     isUSDSplit
       ? formatUSD(value)
@@ -213,14 +199,7 @@ export default function ConfirmSplitPayment(props) {
   const formatNative = value =>
     isUSDSplit
       ? formatUSD(value)
-      : displayCorrectDenomination({
-          amount: value,
-          masterInfoObject: {
-            ...masterInfoObject,
-            userBalanceDenomination: 'sats',
-          },
-          fiatStats,
-        });
+      : formatSats(value, { masterInfoObject, fiatStats }, { as: 'sats' });
 
   // Kept current so the success-page handoff reads the live display.
   const paymentDisplay = isUSDSplit ? USD_DISPLAY : primaryDisplay;
@@ -353,6 +332,7 @@ export default function ConfirmSplitPayment(props) {
             splitRecipients,
             paymentDisplay: paymentDisplayRef.current,
             displayAmount: displayAmountRef.current,
+            displaySats: totalSplitSats,
           });
         });
       });
@@ -384,7 +364,7 @@ export default function ConfirmSplitPayment(props) {
   // Commit motion: see useSendCommitMotion.
   const amountText = isUSDSplit
     ? formatUSD(totalNative)
-    : formatAmountText(displayAmount, displayDetails);
+    : formatAmountText(displayAmount, displayDetails, totalSplitSats);
   const {
     reduced,
     swipeProgress,

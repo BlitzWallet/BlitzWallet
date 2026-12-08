@@ -21,6 +21,61 @@ export function isFreshRate(rate, code, now, maxAgeMs) {
   );
 }
 
+// ISO 4217 minor units; every other fiat has 2.
+const ZERO_DECIMAL_FIAT = new Set([
+  'BIF',
+  'CLP',
+  'DJF',
+  'GNF',
+  'ISK',
+  'JPY',
+  'KMF',
+  'KRW',
+  'PYG',
+  'RWF',
+  'UGX',
+  'VND',
+  'VUV',
+  'XAF',
+  'XOF',
+  'XPF',
+]);
+const THREE_DECIMAL_FIAT = new Set([
+  'BHD',
+  'IQD',
+  'JOD',
+  'KWD',
+  'LYD',
+  'OMR',
+  'TND',
+]);
+
+// Decimals a fiat amount is shown with (JPY 0, USD 2, BHD 3).
+export function fiatDecimals(code) {
+  const upper = String(code || '').toUpperCase();
+  if (ZERO_DECIMAL_FIAT.has(upper)) return 0;
+  return THREE_DECIMAL_FIAT.has(upper) ? 3 : 2;
+}
+
+// The smallest amount a fiat shows ("0.01", "1", "0.001"); dust reads as it.
+export function fiatMinorUnitText(code) {
+  const decimals = fiatDecimals(code);
+  return (10 ** -decimals).toFixed(decimals);
+}
+
+// A fiat total of holdings, floored to the minor unit like the balances it
+// sums (S-5), so it never reads above them. isDust: 0 < value < one unit.
+export function floorFiatTotal(value, code) {
+  const decimals = fiatDecimals(code);
+  const unit = 10 ** decimals;
+  const isDust = value > 0 && value * unit < 1;
+  const floored = Math.floor(value * unit + 1e-9) / unit;
+  return {
+    amount: isDust ? fiatMinorUnitText(code) : floored.toFixed(decimals),
+    isDust,
+  };
+}
+
 const hasValue = rate => Number.isFinite(rate?.value) && rate.value > 0;
 
 export function satsToFiat(sats, rate) {

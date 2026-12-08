@@ -1,0 +1,151 @@
+import { HIDDEN_BALANCE_CLOSE } from '../constants';
+import displayCorrectDenomination from './displayCorrectDenomination';
+import formatBalanceAmount from './formatNumber';
+import { fiatDecimals, floorFiatTotal } from './money';
+import { withDustPrefix } from './CustomElements/redesign/DustChevron';
+
+// The one place an amount becomes text. Screens call these four and nothing
+// else: no masterInfoObject overrides, no toFixed, no "<" of their own.
+// `ctx` is { masterInfoObject, fiatStats }. Every result is finished text:
+// sub-unit amounts read "<$0.01" ("<¥1"), unless `roundUpDust` asks for a
+// bare minimum unit ("$0.01", for "send at least ..." messages).
+
+const dustOption = roundUpDust => (roundUpDust ? true : undefined);
+
+// A bitcoin amount in sats. `as`: 'user' (the user's choice; hidden reads as
+// the mask unless `reveal`), 'sats' or 'fiat'. A display passed through as
+// `as` that is 'hidden' reads as sats: only 'user' ever masks. `currency` + `rate` show it in
+// a fiat other than the user's (a tx's stored rate, the device currency).
+// `compact`: 12.3M / 1.2B.
+export function formatSats(
+  sats,
+  { masterInfoObject, fiatStats },
+  {
+    as = 'user',
+    currency,
+    rate,
+    compact = false,
+    roundUpDust = false,
+    reveal = false,
+  } = {},
+) {
+  const user = masterInfoObject.userBalanceDenomination;
+  const denomination =
+    as !== 'user'
+      ? as === 'hidden'
+        ? 'sats'
+        : as
+      : user === 'hidden' && reveal
+      ? 'sats'
+      : user;
+  if (denomination === 'hidden') return HIDDEN_BALANCE_CLOSE;
+  return displayCorrectDenomination({
+    amount: sats,
+    masterInfoObject: {
+      ...masterInfoObject,
+      userBalanceDenomination: denomination,
+    },
+    fiatStats: rate || fiatStats,
+    forceCurrency: currency || null,
+    useMillionDenomination: compact,
+    roundUpDust: dustOption(roundUpDust),
+  });
+}
+
+// A dollar (USDB) amount: floored to the cent like the balance it comes
+// from, always in USD whatever the user's fiat.
+export function formatUsd(
+  dollars,
+  { masterInfoObject },
+  { compact = false, roundUpDust = false } = {},
+) {
+  const value = Number.isFinite(Number(dollars)) ? Number(dollars) : 0;
+  // Sub-cent: positive is dust ("<$0.01"); anything else under a cent is 0
+  // (and never "1e-7", which is how tiny numbers stringify).
+  const amount =
+    value > 0 && value < 0.01 ? 0.001 : Math.abs(value) < 0.01 ? 0 : value;
+  return displayCorrectDenomination({
+    amount,
+    masterInfoObject,
+    useCustomLabel: true,
+    customLabel: 'USDB',
+    useMillionDenomination: compact,
+    roundUpDust: dustOption(roundUpDust),
+  });
+}
+
+// An amount already in fiat (a price, a total, a stored value) at the
+// currency's precision (JPY 0, USD 2, BHD 3). `floor` for sums of holdings
+// so a total never reads above its parts; otherwise rounded.
+export function formatFiat(
+  amount,
+  currency,
+  { masterInfoObject },
+  { floor = false } = {},
+) {
+  const decimals = fiatDecimals(currency);
+  const total = floor
+    ? floorFiatTotal(Number(amount) || 0, currency)
+    : { amount: (Number(amount) || 0).toFixed(decimals), isDust: false };
+  return withDustPrefix(
+    displayCorrectDenomination({
+      amount: formatBalanceAmount(
+        total.amount,
+        false,
+        masterInfoObject,
+        decimals,
+      ),
+      masterInfoObject: {
+        ...masterInfoObject,
+        userBalanceDenomination: 'fiat',
+      },
+      forceCurrency: currency,
+      convertAmount: false,
+    }),
+    null,
+    total.isDust,
+  );
+}
+
+// Any other token (not USDB), at its own precision, with its ticker.
+// `ticker: false` for the number alone (the ticker sits in its own column).
+export function formatToken(
+  amount,
+  ticker,
+  { masterInfoObject },
+  { compact = false } = {},
+) {
+  if (ticker === false) {
+    return displayCorrectDenomination({
+      amount,
+      masterInfoObject,
+      useCustomLabel: true,
+      customLabel: '',
+      useMillionDenomination: compact,
+    }).trim();
+  }
+  return displayCorrectDenomination({
+    amount,
+    masterInfoObject,
+    useCustomLabel: true,
+    customLabel: ticker,
+    useMillionDenomination: compact,
+  });
+}
+
+// A keypad's string, shown in the unit it is being typed in (`display` is
+// useCurrencyDisplay's primaryDisplay). Formatted as typed, so fiat reads
+// "0" -> "0." -> "0.0" -> "0.01", and never converted through sats. Text only:
+// screens still submit their own sats value.
+export function formatTyped(amount, display, { masterInfoObject }) {
+  return displayCorrectDenomination({
+    amount: formatBalanceAmount(amount || 0, false, masterInfoObject),
+    masterInfoObject: {
+      ...masterInfoObject,
+      userBalanceDenomination:
+        display?.denomination === 'fiat' ? 'fiat' : 'sats',
+    },
+    forceCurrency: display?.forceCurrency,
+    convertAmount: false,
+  });
+}

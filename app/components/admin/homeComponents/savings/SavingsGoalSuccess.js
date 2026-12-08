@@ -7,7 +7,7 @@ import {
 } from '../../../../functions/CustomElements';
 import { CENTER, MAX_WEB_CONTENT_WIDTH } from '../../../../constants';
 import { useGlobalContextProvider } from '../../../../../context-store/context';
-import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
+import { formatUsd } from '../../../../functions/displayAmount';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import { useCallback } from 'react';
 import CustomButton from '../../../../functions/CustomElements/button';
@@ -54,16 +54,7 @@ export default function SavingsGoalSuccess(props) {
             variant={'title'}
             styles={styles.title}
             content={t('savings.goalSuccess.title', {
-              amount: displayCorrectDenomination({
-                amount: amount,
-                masterInfoObject: {
-                  ...masterInfoObject,
-                  userBalanceDenomination: 'fiat',
-                },
-                fiatStats,
-                convertAmount: false,
-                forceCurrency: 'USD',
-              }),
+              amount: formatUsd(amount, { masterInfoObject, fiatStats }),
             })}
           />
           <ThemeText

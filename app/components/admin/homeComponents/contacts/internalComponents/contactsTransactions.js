@@ -17,15 +17,13 @@ import getReceiveAddressAndContactForContactsPayment from './getReceiveAddressAn
 import { useGlobalContactsInfo } from '../../../../../../context-store/globalContacts';
 import { getTransactionContent } from '../contactsPageComponents/transactionText';
 import { PARENT_ACCOUNT_TRANSFER_MARKER } from '../../../../../functions/messaging/parentAccountTransferMessage';
-import { displayDenominationWithDust } from '../../../../../functions/displayCorrectDenomination';
-import formatDollarBalance, {
-  isDollarDust,
-} from '../../../../../functions/dollarBalance';
+import { formatSats, formatUsd } from '../../../../../functions/displayAmount';
 import { useNodeContext } from '../../../../../../context-store/nodeContext';
 import ListRow from '../../../../../functions/CustomElements/redesign/ListRow';
 import Disc from '../../../../../functions/CustomElements/redesign/Disc';
 import AdaptiveButtonRow from '../../../../../functions/CustomElements/adaptiveButtonRow';
 import formatDate from '../../../../../functions/formatDate';
+import { msatToPaidSats } from '../../../../../functions/msatToPaidSats';
 import { TYPE } from '../../../../../constants';
 
 // An unpaid request from the contact that is waiting on me. Same condition the
@@ -135,9 +133,13 @@ const ConfirmedOrSentTransaction = React.memo(
           ? claim.received?.dollars ?? claim.received?.sats ?? 0
           : txParsed?.paymentDenomination === 'USD'
           ? parseFloat(txParsed.amountDollars || 0)
+          : isOutgoingPayment
+          ? // What Breez actually paid: a sub-sat invoice rounds up.
+            msatToPaidSats(txParsed.amountMsat)
           : txParsed.amountMsat / 1000,
       [
         claim,
+        isOutgoingPayment,
         txParsed?.paymentDenomination,
         txParsed?.amountDollars,
         txParsed?.amountMsat,
@@ -211,7 +213,6 @@ const ConfirmedOrSentTransaction = React.memo(
               balance={balanceValue}
               neverHideBalance={true}
               useMillionDenomination
-              useBalance={isUSD}
               useCustomLabel={isUSD}
               customLabel={isUSD ? 'USDB' : null}
             />
@@ -285,44 +286,22 @@ export default function ContactsTransactionItem(props) {
     [txParsed, isCheckingPayments, receivedPayment],
   );
 
+  // Finished text. Sats show (not masked) when balances are hidden: this is
+  // what was sent or requested, not a balance.
   const requestAmount = useMemo(() => {
+    const ctx = { masterInfoObject, fiatStats };
+    const sats = value =>
+      formatSats(value, ctx, { compact: true, reveal: true });
     if (claim) {
-      const { dollars, sats } = claim.received || {};
-      if (dollars != null)
-        return {
-          text: formatDollarBalance({
-            amount: dollars,
-            masterInfoObject,
-            fiatStats,
-          }),
-          isDust: isDollarDust(dollars),
-        };
-      if (sats == null) return { text: '', isDust: false };
-      return displayDenominationWithDust({
-        amount: sats,
-        masterInfoObject,
-        fiatStats,
-        useMillionDenomination: true,
-      });
+      const { dollars, sats: claimSats } = claim.received || {};
+      if (dollars != null) return formatUsd(dollars, ctx);
+      if (claimSats == null) return '';
+      return sats(claimSats);
     }
     if (txParsed?.paymentDenomination === 'USD') {
-      const amount = parseFloat(txParsed?.amountDollars || 0);
-      return {
-        text: formatDollarBalance({
-          amount,
-          masterInfoObject,
-          fiatStats,
-        }),
-        isDust: isDollarDust(amount),
-      };
-    } else {
-      return displayDenominationWithDust({
-        amount: txParsed?.amountMsat / 1000,
-        masterInfoObject,
-        fiatStats,
-        useMillionDenomination: true,
-      });
+      return formatUsd(parseFloat(txParsed?.amountDollars || 0), ctx);
     }
+    return sats(txParsed?.amountMsat / 1000);
   }, [
     claim,
     txParsed?.paymentDenomination,
@@ -518,8 +497,7 @@ export default function ContactsTransactionItem(props) {
         message: paymentDescription,
         selectedContact,
         txParsed,
-        amount: requestAmount.text,
-        amountDust: requestAmount.isDust,
+        amount: requestAmount,
         timestamp: transaction.timestamp,
       });
     }
@@ -572,9 +550,8 @@ export default function ContactsTransactionItem(props) {
         lead={<Disc icon="ArrowDown" size={40} />}
         title={t(
           'contacts.internalComponents.contactsTransactions.requestedAmount',
-          { name: contactName, amount: requestAmount.text },
+          { name: contactName, amount: requestAmount },
         )}
-        titleDustAmount={requestAmount.isDust ? requestAmount.text : undefined}
         sub={[paymentDescription, timeDisplay].filter(Boolean).join(' · ')}
       />
       <AdaptiveButtonRow

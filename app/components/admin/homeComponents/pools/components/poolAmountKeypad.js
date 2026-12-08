@@ -23,7 +23,7 @@ import {
   normalizeDisplayCurrency,
   SATS_DISPLAY_CURRENCY,
 } from '../../../../../functions/displayCurrency';
-import displayCorrectDenomination from '../../../../../functions/displayCorrectDenomination';
+import { formatSats } from '../../../../../functions/displayAmount';
 
 // Keypad amount step shared by the create pool goal and the contribute
 // "Other" amount: currency menu, 52 pt amount, one muted line under it,
@@ -82,24 +82,23 @@ export default function PoolAmountKeypad({
   });
 
   const sats = exactSats ?? convertDisplayToSats(amountValue);
-  const primaryMasterInfoObject = useMemo(
-    () => ({
-      ...(masterInfoObject || {}),
-      userBalanceDenomination: primaryDisplay.denomination,
-      fiatCurrency:
-        primaryDisplay.forceCurrency || masterInfoObject?.fiatCurrency || 'USD',
-    }),
-    [masterInfoObject, primaryDisplay, isSats],
-  );
-
   const format = useCallback(
     amount =>
-      displayCorrectDenomination({
+      formatSats(
         amount,
-        masterInfoObject: primaryMasterInfoObject,
-        fiatStats: conversionFiatStats,
-      }),
-    [primaryMasterInfoObject, conversionFiatStats],
+        {
+          masterInfoObject: masterInfoObject || {},
+          fiatStats: conversionFiatStats,
+        },
+        {
+          as: primaryDisplay.denomination,
+          currency:
+            primaryDisplay.forceCurrency ||
+            masterInfoObject?.fiatCurrency ||
+            'USD',
+        },
+      ),
+    [masterInfoObject, primaryDisplay, conversionFiatStats],
   );
 
   const openPicker = useCallback(

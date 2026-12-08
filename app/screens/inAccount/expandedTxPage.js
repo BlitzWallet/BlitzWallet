@@ -31,17 +31,16 @@ import {
   SPARK_TX_UPDATE_ENVENT_NAME,
   sparkTransactionsEventEmitter,
 } from '../../functions/spark/transactions';
-import displayCorrectDenomination, {
-  displayDenominationWithDust,
-} from '../../functions/displayCorrectDenomination';
+import { formatFiat, formatSats } from '../../functions/displayAmount';
 import { DustText } from '../../functions/CustomElements/redesign/DustChevron';
-import { isDollarDust } from '../../functions/dollarBalance';
+import isFiatDustAmount from '../../functions/isFiatDustAmount';
+import { fiatMinorUnitText } from '../../functions/money';
 import { useNodeContext } from '../../../context-store/nodeContext';
 import { useGlobalContextProvider } from '../../../context-store/context';
 import { useGlobalContactsInfo } from '../../../context-store/globalContacts';
 import { useImageCache } from '../../../context-store/imageCache';
 import { currentPriceAinBToPriceDollars } from '../../functions/spark/flashnet';
-import { formatBalanceAmount, copyToClipboard } from '../../functions';
+import { copyToClipboard } from '../../functions';
 import { useNavigateToContact } from '../../components/admin/homeComponents/contacts/utils/navigateToExpandedContact';
 import { isOrchestraSwapFailed } from '../../functions/spark/orchestraLightning';
 import { getRootstockSwapStatusLabel } from '../../functions/boltz/rootstock/swapProgress';
@@ -50,7 +49,7 @@ import { getNormalizedWebsiteUrl } from '../../functions/getNormalizedWebsiteUrl
 import ContactAvatar from '../../components/admin/homeComponents/contacts/internalComponents/contactAvatar';
 import { getTokenIcon } from '../../functions/lrc20/utils';
 import formatDate from '../../functions/formatDate';
-import { txFiatAmount } from '../../functions/txFiatValue';
+import { txFiatAmount, txStoredRateStats } from '../../functions/txFiatValue';
 
 // Sheet chrome around the content: grab area (10 + 5 + 5) + 34 bottom padding.
 const SHEET_CHROME = 54;
@@ -296,45 +295,40 @@ export default function ExpandedTx({
     !showConversionLine &&
     txFiatAmount(transaction?.details) != null;
   const fiatText = (value, currency) =>
-    displayCorrectDenomination({
-      amount: formatBalanceAmount(
-        Number(value).toFixed(2),
-        false,
-        masterInfoObject,
-      ),
-      masterInfoObject: {
-        ...masterInfoObject,
-        userBalanceDenomination: 'fiat',
-      },
-      forceCurrency: currency,
-      convertAmount: false,
-    });
+    formatFiat(value, currency, { masterInfoObject });
 
   // The value is stored in sats; fiat is sats x the rate saved with the tx,
   // so it always matches the amount shown above.
   const storedValueIsDust =
     masterInfoObject.userBalanceDenomination !== 'sats' &&
     showFiatValueRows &&
-    isDollarDust(txFiatAmount(transaction.details));
+    isFiatDustAmount({
+      amount: txFiatAmount(transaction.details),
+      denomination: 'fiat',
+      convertAmount: false,
+      currency: storedFiat?.currency,
+    });
   const storedValueText = () => {
     if (masterInfoObject.userBalanceDenomination !== 'sats') {
       return fiatText(
-        storedValueIsDust ? 0.01 : txFiatAmount(transaction.details),
+        storedValueIsDust
+          ? fiatMinorUnitText(storedFiat.currency)
+          : txFiatAmount(transaction.details),
         storedFiat.currency,
       );
     }
-    return displayCorrectDenomination({
-      amount: transaction.details.amount,
-      masterInfoObject,
-      convertAmount: false,
-    });
+    return formatSats(
+      transaction.details.amount,
+      { masterInfoObject, fiatStats },
+      { reveal: true },
+    );
   };
 
-  const feeDisplay = displayDenominationWithDust({
-    amount: transaction.details.fee || 0,
-    fiatStats,
-    masterInfoObject,
-  });
+  const feeDisplay = formatSats(
+    transaction.details.fee || 0,
+    { masterInfoObject, fiatStats },
+    { reveal: true },
+  );
 
   const isSuccessful = !isFailedPayment && !isPending;
   const paymentDate = new Date(transaction.details.time);
@@ -746,7 +740,8 @@ export default function ExpandedTx({
           balance={isLRC20Payment ? formattedTokensBalance : amount}
           useCustomLabel={isLRC20Payment}
           customLabel={selectedToken?.tokenMetadata?.tokenTicker}
-          useMillionDenomination={true}
+          forceFiatStats={txStoredRateStats(transaction.details)}
+          autoAdjustFontSize
         />
 
         {!isLRC20Payment && (
@@ -760,6 +755,7 @@ export default function ExpandedTx({
             }
             styles={{ ...styles.secondaryAmount, color: tokens.muted }}
             balance={amount}
+            forceFiatStats={txStoredRateStats(transaction.details)}
           />
         )}
 
@@ -794,11 +790,7 @@ export default function ExpandedTx({
         />
 
         {showFeeInfoRow && (
-          <DetailRow
-            label={t('constants.fee')}
-            value={feeDisplay.text}
-            valueDustAmount={feeDisplay.isDust ? feeDisplay.text : undefined}
-          />
+          <DetailRow label={t('constants.fee')} value={feeDisplay} />
         )}
 
         {isLRC20Payment && !isUSDBPayment && (
@@ -813,23 +805,15 @@ export default function ExpandedTx({
         {showConversionLine && (
           <DetailRow
             label={t('constants.rate')}
-            value={`${APPROXIMATE_SYMBOL} ${displayCorrectDenomination({
-              amount: formatBalanceAmount(
-                Number(
-                  currentPriceAinBToPriceDollars(
-                    transaction.details.currentPriceAInB,
-                  ),
-                ).toFixed(2),
-                false,
-                masterInfoObject,
+            value={`${APPROXIMATE_SYMBOL} ${formatFiat(
+              Number(
+                currentPriceAinBToPriceDollars(
+                  transaction.details.currentPriceAInB,
+                ),
               ),
-              masterInfoObject: {
-                ...masterInfoObject,
-                userBalanceDenomination: 'fiat',
-              },
-              forceCurrency: 'USD',
-              convertAmount: false,
-            })}`}
+              'USD',
+              { masterInfoObject },
+            )}`}
           />
         )}
 
@@ -976,7 +960,7 @@ const styles = StyleSheet.create({
   heroImage: { width: '100%', height: '100%' },
   splitAvatars: { flexDirection: 'row' },
   splitAvatar: { borderWidth: 2 },
-  amountContainer: { marginTop: 14, alignSelf: 'center' },
+  amountContainer: { marginTop: 14, alignSelf: 'stretch' },
   primaryAmount: {
     fontFamily: FONT.Title_Medium,
     fontSize: 44,

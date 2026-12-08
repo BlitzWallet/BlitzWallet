@@ -11,8 +11,7 @@ import {
 import CustomScrollView from '../../../../functions/CustomElements/scrollView';
 import CustomButton from '../../../../functions/CustomElements/button';
 import EmojiQuickBar from '../../../../functions/CustomElements/emojiBar';
-import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
-import formatBalanceAmount from '../../../../functions/formatNumber';
+import { formatAmountText } from './functions/formatSendText';
 import TopBar from '../../../../functions/CustomElements/redesign/TopBar';
 import useContentWidth from '../../../../functions/CustomElements/redesign/useContentWidth';
 import { useGlobalInsets } from '../../../../../context-store/insetsProvider';
@@ -177,21 +176,7 @@ export default function SendDescriptionScreen(props) {
 
   const amountLabel = details.isUsingLRC20
     ? `${displayAmount} ${details.displayTokenTicker || ''}`
-    : displayCorrectDenomination({
-        amount: formatBalanceAmount(
-          displayAmount || 0,
-          false,
-          details.masterInfoObject,
-        ),
-        masterInfoObject: {
-          ...details.masterInfoObject,
-          userBalanceDenomination:
-            primaryDisplay.denomination === 'fiat' ? 'fiat' : 'sats',
-        },
-        forceCurrency: primaryDisplay.forceCurrency,
-        fiatStats: details.conversionFiatStats,
-        convertAmount: false,
-      });
+    : formatAmountText(displayAmount, details, details.convertedSendAmount);
 
   const maxLength = preparedPaymentInfo?.data?.commentAllowed || 150;
 

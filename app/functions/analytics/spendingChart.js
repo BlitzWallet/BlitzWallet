@@ -1,6 +1,37 @@
 import { HIDDEN_BALANCE_CLOSE } from '../../constants';
-import displayCorrectDenomination from '../displayCorrectDenomination';
+import { formatSats, formatUsd } from '../displayAmount';
 import { dollarsToSats } from '../spark/swapAmountUtils';
+import {
+  fiatToSats,
+  homeTotalFiat,
+  isUsableRate,
+  resolveDisplayUsdRate,
+} from '../money';
+
+// The "Spent" headline in sats: dollars at the market rate like the bitcoin,
+// so the fiat headline is the sum of its legend (aggregated.total values them
+// at the pool price). Money tab and Analytics both show this, so they agree.
+// ponytail: whole-sat count-up, so it can be off by <1 sat (~$0.001).
+export function spentHeadlineSats(
+  aggregated,
+  { masterInfoObject, fiatStats, usdFiatStats, swapUSDPriceDollars },
+) {
+  if (!aggregated) return 0;
+  const usdSpentSats = isUsableRate(fiatStats, masterInfoObject.fiatCurrency)
+    ? fiatToSats(
+        homeTotalFiat({
+          btcSats: 0,
+          usdbDollars: aggregated.usdTotal,
+          rate: fiatStats,
+          usdRate: resolveDisplayUsdRate(usdFiatStats, swapUSDPriceDollars),
+        }),
+        fiatStats,
+      )
+    : null;
+  return usdSpentSats == null
+    ? aggregated.total
+    : aggregated.btcTotal + usdSpentSats;
+}
 
 // BarChart props for the dollars + bitcoin spending chart. Bar heights share
 // one unit (sats at the current price); the legend values are never converted:
@@ -25,16 +56,8 @@ export default function buildSpendingChart({
       label: t('constants.dollars_upper'),
       value: hideValues
         ? HIDDEN_BALANCE_CLOSE
-        : displayCorrectDenomination({
-            amount: usdTotal,
-            masterInfoObject: {
-              ...masterInfoObject,
-              userBalanceDenomination: 'fiat',
-            },
-            fiatStats,
-            convertAmount: false,
-            forceCurrency: 'USD',
-          }),
+        : // Same reading as every USDB amount: floored, sub-cent "<$0.01".
+          formatUsd(usdTotal, { masterInfoObject }),
     },
   };
   const bitcoin = {
@@ -45,14 +68,7 @@ export default function buildSpendingChart({
       label: t('constants.bitcoin_upper'),
       value: hideValues
         ? HIDDEN_BALANCE_CLOSE
-        : displayCorrectDenomination({
-            amount: btcTotal,
-            masterInfoObject: {
-              ...masterInfoObject,
-              userBalanceDenomination: 'sats',
-            },
-            fiatStats,
-          }),
+        : formatSats(btcTotal, { masterInfoObject, fiatStats }, { as: 'sats' }),
     },
   };
 

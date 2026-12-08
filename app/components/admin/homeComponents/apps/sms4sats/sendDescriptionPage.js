@@ -24,7 +24,7 @@ import { useGlobalAppData } from '../../../../../../context-store/appData';
 import { useNodeContext } from '../../../../../../context-store/nodeContext';
 import { encriptMessage } from '../../../../../functions/messaging/encodingAndDecodingMessages';
 import sendStorePayment from '../../../../../functions/apps/payments';
-import { displayDenominationWithDust } from '../../../../../functions/displayCorrectDenomination';
+import { formatSats } from '../../../../../functions/displayAmount';
 import { DustText } from '../../../../../functions/CustomElements/redesign/DustChevron';
 import { keyboardNavigate } from '../../../../../functions/customNavigation';
 import { formatSmsPhoneNumber, SMS_SEND_MAX_LENGTH } from './utils';
@@ -180,14 +180,11 @@ export default function SMSMessagingSendDescriptionPage(props) {
   if (isConfirmed) {
     const done = () =>
       navigate.popTo('AppStorePageIndex', { page: 'sms4sats' });
-    const sentAmount = displayDenominationWithDust({
-      amount: sentTotal,
-      masterInfoObject: {
-        ...masterInfoObject,
-        userBalanceDenomination: 'sats',
-      },
-      fiatStats,
-    });
+    const sentAmount = formatSats(
+      sentTotal,
+      { masterInfoObject, fiatStats },
+      { as: 'sats' },
+    );
     return (
       <GlobalThemeView useStandardWidth={true}>
         <View style={[styles.container, { width: contentWidth }]}>
@@ -203,10 +200,8 @@ export default function SMSMessagingSendDescriptionPage(props) {
               variant={'hint'}
               text={t('apps.sms4sats.sendPage.confirmedSubtitle', {
                 phone: formatSmsPhoneNumber(normalizedPhoneNumber),
-                amount: sentAmount.text,
+                amount: sentAmount,
               })}
-              amount={sentAmount.text}
-              isDust={sentAmount.isDust}
             />
           </View>
           <CustomButton

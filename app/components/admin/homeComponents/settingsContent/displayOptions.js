@@ -18,7 +18,7 @@ import { useAppStatus } from '../../../../../context-store/appStatus';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import { useGlobalThemeContext } from '../../../../../context-store/theme';
 import handleDBStateChange from '../../../../functions/handleDBStateChange';
-import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
+import { formatSats } from '../../../../functions/displayAmount';
 import TopBar from '../../../../functions/CustomElements/redesign/TopBar';
 import SectionHeader from '../../../../functions/CustomElements/redesign/SectionHeader';
 import Segmented from '../../../../functions/CustomElements/redesign/Segmented';
@@ -99,11 +99,7 @@ export default function DisplayOptions() {
               />
             ) : (
               <ThemeText
-                content={displayCorrectDenomination({
-                  amount: 50000,
-                  masterInfoObject,
-                  fiatStats,
-                })}
+                content={formatSats(50000, { masterInfoObject, fiatStats })}
                 styles={[styles.previewBalance, { color: tokens.ink }]}
               />
             )}

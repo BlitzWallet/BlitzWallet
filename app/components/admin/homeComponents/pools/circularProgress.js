@@ -3,7 +3,6 @@ import { StyleSheet, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 import { ThemeText } from '../../../../functions/CustomElements';
 import { FONT, SIZES } from '../../../../constants';
-import { withDustPrefix } from '../../../../functions/CustomElements/redesign/DustChevron';
 import GetThemeColors from '../../../../hooks/themeColors';
 import Animated, {
   useSharedValue,
@@ -39,8 +38,6 @@ export default function CircularProgress({
   centerText,
   showPercentage = false,
   fundedAmount,
-  // Funded amount above zero but under one cent reads <0.01.
-  fundedDust = false,
   goalAmount,
   useAltBackground = false,
   useFillAnimation = false,
@@ -61,7 +58,8 @@ export default function CircularProgress({
     let text = centerText;
     if (!text) {
       if (showPercentage) {
-        text = `${Math.round(pct)}%`;
+        // Floor so 100% means the goal is met; a funded pool never reads 0%.
+        text = pct > 0 && pct < 1 ? '<1%' : `${Math.floor(pct)}%`;
       }
     }
 
@@ -152,7 +150,7 @@ export default function CircularProgress({
             adjustsFontSizeToFit={true}
             minimumFontScale={0.6}
             styles={styles.fundeedAmount}
-            content={withDustPrefix(fundedAmount, null, fundedDust)}
+            content={fundedAmount}
           />
           <ThemeText
             CustomNumberOfLines={1}

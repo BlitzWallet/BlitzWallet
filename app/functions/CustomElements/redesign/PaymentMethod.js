@@ -2,8 +2,8 @@ import ListCard from './ListCard';
 import ListRow from './ListRow';
 import GetThemeColors from '../../../hooks/themeColors';
 import { StyleSheet } from 'react-native';
-import displayCorrectDenomination from '../../displayCorrectDenomination';
-import formatDollarBalance, { isDollarDust } from '../../dollarBalance';
+import { formatSats, formatUsd } from '../../displayAmount';
+import noWrapDigits from '../../noWrapDigits';
 import { CONTENT_KEYBOARD_OFFSET, SIZES } from '../../../constants';
 import CurrencyIcon from './CurrencyIcon';
 
@@ -32,19 +32,12 @@ export default function PaymentMethod({
 
   const balance =
     determinePaymentMethod === 'BTC' || determinePaymentMethod === 'user-choice'
-      ? displayCorrectDenomination({
-          amount: bitcoinBalance,
-          masterInfoObject: {
-            ...masterInfoObject,
-            userBalanceDenomination: 'sats',
-          },
-          fiatStats,
-        })
-      : formatDollarBalance({
-          amount: dollarBalanceToken,
-          masterInfoObject,
-          fiatStats,
-        });
+      ? formatSats(
+          bitcoinBalance,
+          { masterInfoObject, fiatStats },
+          { as: 'sats' },
+        )
+      : formatUsd(dollarBalanceToken, { masterInfoObject });
   const assetLabel = isBitcoin
     ? t('constants.bitcoin_upper')
     : t('constants.dollars_upper');
@@ -70,9 +63,8 @@ export default function PaymentMethod({
         }
         titleStyle={{ ...styles.titeStyle, color: tokens.muted }}
         subPrefix={isSend ? `${assetLabel} · ` : ''}
-        sub={isSend ? balance : assetLabel}
+        sub={isSend ? noWrapDigits(balance) : assetLabel}
         subStyle={{ ...styles.subStyles, color: tokens.ink }}
-        subDust={isSend && !isBitcoin && isDollarDust(dollarBalanceToken)}
         showChevron={!showBitcoinCardOnly && !locked}
       />
     </ListCard>

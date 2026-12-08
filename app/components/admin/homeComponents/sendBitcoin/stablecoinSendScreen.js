@@ -59,15 +59,10 @@ import {
 import useCurrencyDisplay from '../../../../hooks/useCurrencyDisplay';
 import useAmountInputConversion from '../../../../hooks/useAmountInputConversion';
 import useDisplayCurrencyController from '../../../../hooks/useDisplayCurrencyController';
-import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
-import {
-  formatAmountText,
-  formatConvertedText,
-  formatFeeText,
-} from './functions/formatSendText';
+import { formatSats, formatToken } from '../../../../functions/displayAmount';
+import { formatAmountText, formatFeeText } from './functions/formatSendText';
 import { formatStablecoinAmount } from '../../../../functions/sendBitcoin';
 import { SliderProgressAnimation } from '../../../../functions/CustomElements/sendPaymentAnimation';
-import { formatBalanceAmount } from '../../../../functions';
 import { useBudgetWarning } from '../../../../hooks/useBudgetWarning';
 import {
   getDefaultDisplayCurrency,
@@ -679,14 +674,14 @@ export default function StablecoinSendScreen() {
   const isConfirmMode = screenMode === 'CONFIRM_PAYMENT';
   const Body = isConfirmMode ? View : CustomScrollView;
 
-  const receiveAmountContent = `${APPROXIMATE_SYMBOL}${formatBalanceAmount(
+  const receiveAmountContent = `${APPROXIMATE_SYMBOL}${formatToken(
     formatStablecoinAmount(
       quote?.estimatedOut || 0,
       2,
       chain === 'bsc' ? 18 : 6,
     ),
     false,
-    masterInfoObject,
+    { masterInfoObject, fiatStats },
   )} ${asset}`;
 
   useEffect(() => {
@@ -717,17 +712,16 @@ export default function StablecoinSendScreen() {
     isQuoteLoading ? 0 : quote?.fee || 0,
     displayDetails,
   );
-  const bitcoinAmountText = displayCorrectDenomination({
-    amount: quote?.amountIn || 0,
-    masterInfoObject: { ...masterInfoObject, userBalanceDenomination: 'sats' },
-    fiatStats,
-  });
-  const usdAmountText = formatConvertedText({
-    amount: quote?.amountIn || 0,
-    masterInfoObject: { ...masterInfoObject, userBalanceDenomination: 'fiat' },
-    forceCurrency: 'USD',
-    fiatStats: usdFiatStats,
-  });
+  const bitcoinAmountText = formatSats(
+    quote?.amountIn || 0,
+    { masterInfoObject, fiatStats },
+    { as: 'sats' },
+  );
+  const usdAmountText = formatSats(
+    quote?.amountIn || 0,
+    { masterInfoObject, fiatStats },
+    { as: 'fiat', currency: 'USD', rate: usdFiatStats },
+  );
   const currencyCode = normalizeDisplayCurrency(
     sourceMethod === 'USD' ? 'USD' : displayCurrency,
   );

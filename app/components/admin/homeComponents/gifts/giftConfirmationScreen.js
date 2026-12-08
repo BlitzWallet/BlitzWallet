@@ -28,16 +28,17 @@ import ResultAnimation from '../../../../functions/CustomElements/redesign/Resul
 import TextButton from '../../../../functions/CustomElements/redesign/TextButton';
 import { useGifts } from '../../../../../context-store/giftContext';
 import useHandleBackPressNew from '../../../../hooks/useHandleBackPressNew';
-import { formatGiftAmountWithDust } from './giftDisplay';
+import { formatGiftAmount } from './giftDisplay';
 import { DustText } from '../../../../functions/CustomElements/redesign/DustChevron';
 import BottomActions from '../../../../functions/CustomElements/redesign/BottomActions';
 import { FADE } from '../../../../functions/CustomElements/redesign/BottomFade';
 import useContentWidth from '../../../../functions/CustomElements/redesign/useContentWidth';
 import { FADE_TOP } from '../../../../functions/CustomElements/redesign/TopFade';
+import noWrapDigits from '../../../../functions/noWrapDigits';
 
 const K = 'screens.inAccount.giftPages.giftConfirmation.';
 
-function GiftRow({ title, titleDustAmount, sub, copied, onCopy, onPress }) {
+function GiftRow({ title, sub, copied, onCopy, onPress }) {
   const { tokens } = useTheme();
   return (
     <TouchableOpacity
@@ -50,8 +51,6 @@ function GiftRow({ title, titleDustAmount, sub, copied, onCopy, onPress }) {
         <DustText
           styles={styles.rowTitle}
           text={title}
-          amount={titleDustAmount}
-          isDust={!!titleDustAmount}
         />
         <ThemeText
           CustomNumberOfLines={1}
@@ -101,7 +100,7 @@ export default function GiftConfirmation(props) {
     : giftsArray.find(gift => gift?.uuid === giftId);
 
   const amountOf = gift =>
-    formatGiftAmountWithDust({ gift, masterInfoObject, fiatStats });
+    noWrapDigits(formatGiftAmount({ gift, masterInfoObject, fiatStats }));
 
   const handleCopy = (data, key) => {
     copyToClipboard(data, showToast);
@@ -122,7 +121,7 @@ export default function GiftConfirmation(props) {
         return;
       }
       await handleGiftCardShare({
-        amount: amountOf(gifts).text,
+        amount: amountOf(gifts),
         giftLink: gifts?.claimURL,
       });
     } catch (error) {
@@ -131,7 +130,7 @@ export default function GiftConfirmation(props) {
   };
 
   const openQr = gift => {
-    const amountText = amountOf(gift).text;
+    const amountText = amountOf(gift);
     navigate.navigate('CustomHalfModal', {
       wantedContent: 'giftQrCode',
       claimURL: gift?.claimURL,
@@ -205,11 +204,8 @@ export default function GiftConfirmation(props) {
                     <GiftRow
                       title={t(K + 'bulkRowTitle', {
                         number: index + 1,
-                        amount: giftAmount.text,
+                        amount: giftAmount,
                       })}
-                      titleDustAmount={
-                        giftAmount.isDust ? giftAmount.text : undefined
-                      }
                       sub={gift.claimURL}
                       copied={copiedKey === index}
                       onCopy={() => handleCopy(gift.claimURL, index)}
@@ -225,11 +221,8 @@ export default function GiftConfirmation(props) {
                   <GiftRow
                     title={
                       gifts?.description
-                        ? `${gifts.description} · ${giftAmount.text}`
-                        : giftAmount.text
-                    }
-                    titleDustAmount={
-                      giftAmount.isDust ? giftAmount.text : undefined
+                        ? `${gifts.description} · ${giftAmount}`
+                        : giftAmount
                     }
                     sub={gifts?.claimURL}
                     copied={copiedKey === 'single'}

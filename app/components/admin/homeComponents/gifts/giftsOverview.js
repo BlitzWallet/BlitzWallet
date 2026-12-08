@@ -25,7 +25,7 @@ import { AssetDisc } from '../savings/savingsSheetParts';
 import BottomActions from '../../../../functions/CustomElements/redesign/BottomActions';
 import { FADE } from '../../../../functions/CustomElements/redesign/BottomFade';
 import {
-  formatGiftAmountWithDust,
+  formatGiftAmount,
   giftAsset,
   giftNumberLabel,
   giftShortDate,
@@ -103,7 +103,7 @@ export default function GiftsOverview() {
   };
 
   const amountOf = gift =>
-    formatGiftAmountWithDust({ gift, masterInfoObject, fiatStats });
+    formatGiftAmount({ gift, masterInfoObject, fiatStats });
   const titleOf = gift =>
     gift.description ||
     `${t('constants.gift')} ${giftNumberLabel(gift.giftNum)}`;
@@ -157,8 +157,7 @@ export default function GiftsOverview() {
           </View>
         </View>
         <DustText
-          text={amount.text}
-          isDust={amount.isDust}
+          text={amount}
           styles={styles.heroAmount}
         />
         <ThemeText
@@ -216,8 +215,7 @@ export default function GiftsOverview() {
             />
           </View>
           <DustText
-            text={amount.text}
-            isDust={amount.isDust}
+            text={amount}
             styles={styles.amount}
           />
           <ThemeIcon redesign iconName="ChevronRight" size={16} />
@@ -254,8 +252,7 @@ export default function GiftsOverview() {
         trailing={
           <View style={styles.pastTrailing}>
             <DustText
-              text={amount.text}
-              isDust={amount.isDust}
+              text={amount}
               styles={styles.amount}
             />
             <ThemeText content={status} styles={[styles.sub, mutedStyle]} />

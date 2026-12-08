@@ -5,7 +5,9 @@ import { useSparkWallet } from '../../../../../context-store/sparkContext';
 import { useGlobalContextProvider } from '../../../../../context-store/context';
 import { useTheme } from '../../../../../context-store/theme';
 import formatTokensNumber from '../../../../functions/lrc20/formatTokensBalance';
-import { copyToClipboard, formatBalanceAmount } from '../../../../functions';
+import { copyToClipboard } from '../../../../functions';
+import { formatToken } from '../../../../functions/displayAmount';
+import { useNodeContext } from '../../../../../context-store/nodeContext';
 import { useToast } from '../../../../../context-store/toastManager';
 import {
   FONT,
@@ -40,10 +42,17 @@ export default function ViewAllTokensHalfModal({ token, setContentHeight }) {
   const { tokensImageCache } = useSparkWallet();
   const { tokens } = useTheme();
   const { masterInfoObject } = useGlobalContextProvider();
+  const { fiatStats } = useNodeContext();
+  const ctx = { masterInfoObject, fiatStats };
   const { t } = useTranslation();
   const { showToast } = useToast();
   const navigate = useNavigation();
   const metadata = token[1]?.tokenMetadata;
+  const tokenBalance = formatTokensNumber(
+    token[1]?.balance,
+    metadata?.decimals,
+  );
+  const maxSupply = formatTokensNumber(metadata?.maxSupply, metadata?.decimals);
   const publicKey = metadata?.tokenPublicKey;
 
   return (
@@ -69,11 +78,9 @@ export default function ViewAllTokensHalfModal({ token, setContentHeight }) {
           value={
             masterInfoObject.userBalanceDenomination === 'hidden'
               ? HIDDEN_BALANCE_CLOSE
-              : `${formatBalanceAmount(
-                  formatTokensNumber(token[1]?.balance, metadata?.decimals),
-                  true,
-                  masterInfoObject,
-                )} ${metadata?.tokenTicker}`
+              : formatToken(tokenBalance, metadata?.tokenTicker, ctx, {
+                  compact: true,
+                })
           }
         />
         <DetailRow
@@ -81,11 +88,7 @@ export default function ViewAllTokensHalfModal({ token, setContentHeight }) {
           value={
             !metadata?.maxSupply
               ? INFINITY_SYMBOL
-              : formatBalanceAmount(
-                  formatTokensNumber(metadata?.maxSupply, metadata?.decimals),
-                  true,
-                  masterInfoObject,
-                )
+              : formatToken(maxSupply, false, ctx, { compact: true })
           }
         />
         <DetailRow

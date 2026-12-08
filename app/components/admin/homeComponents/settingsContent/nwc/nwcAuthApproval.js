@@ -34,7 +34,7 @@ import {
   normalizeDisplayCurrency,
   SATS_DISPLAY_CURRENCY,
 } from '../../../../../functions/displayCurrency';
-import { displayDenominationWithDust } from '../../../../../functions/displayCorrectDenomination';
+import { formatSats } from '../../../../../functions/displayAmount';
 import { DustText } from '../../../../../functions/CustomElements/redesign/DustChevron';
 import { saveNWCAccount } from '../../../../../functions/nwc';
 import {
@@ -182,7 +182,7 @@ export default function NWCAuthApproval({
   const appName = request?.name || t('settings.nwc.authRequest.unnamedApp');
 
   const formatAmount = amount =>
-    displayDenominationWithDust({ amount, masterInfoObject, fiatStats });
+    formatSats(amount, { masterInfoObject, fiatStats }, { reveal: true });
 
   const handleApprove = async () => {
     if (isSavingRef.current) return;
@@ -235,7 +235,7 @@ export default function NWCAuthApproval({
   const successText = limitAmount
     ? t('settings.nwc.authRequest.connectedWithLimit', {
         name: appName,
-        amount: limitAmount.text,
+        amount: limitAmount,
         period: t(
           `settings.nwc.authRequest.period.${limit.option.toLowerCase()}`,
         ),
@@ -292,12 +292,11 @@ export default function NWCAuthApproval({
                   titleStyle={styles.rowLabel}
                   value={
                     limitAmount
-                      ? `${limitAmount.text} ${t(
+                      ? `${limitAmount} ${t(
                           `settings.nwc.authRequest.period.${limit.option.toLowerCase()}`,
                         )}`
                       : t('timeLabels.noLimit')
                   }
-                  valueDust={!!limitAmount?.isDust}
                   trailing="value"
                   showChevron={true}
                   onPress={() => goTo('limit')}
@@ -362,8 +361,6 @@ export default function NWCAuthApproval({
             <DustText
               styles={[styles.resultBody, { color: tokens.muted }]}
               text={page === 'error' ? t(errorMessage || '') : successText}
-              amount={page === 'success' ? limitAmount?.text : undefined}
-              isDust={page === 'success' && !!limitAmount?.isDust}
             />
           </View>
           {page === 'success' && request?.returnTo ? (

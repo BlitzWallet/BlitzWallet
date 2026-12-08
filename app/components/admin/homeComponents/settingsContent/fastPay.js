@@ -22,8 +22,7 @@ import {
 import { useGlobalContextProvider } from '../../../../../context-store/context';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import { useGlobalThemeContext } from '../../../../../context-store/theme';
-import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
-import formatTypedAmount from '../../../../functions/formatTypedAmount';
+import { formatSats, formatTyped } from '../../../../functions/displayAmount';
 import TopBar, {
   TOPBAR_SIDE,
 } from '../../../../functions/CustomElements/redesign/TopBar';
@@ -161,17 +160,15 @@ export default function FastPay() {
     handleSubmit(thresholdSats);
   }, [thresholdSats, handleSubmit, canSubmit]);
 
-  const savedThresholdDisplay = displayCorrectDenomination({
-    amount: String(fastPayThreshold),
-    masterInfoObject: { ...masterInfoObject, userBalanceDenomination: 'sats' },
-    fiatStats,
-  });
-
-  const newThresholdDisplay = formatTypedAmount(
-    thresholdInput,
-    primaryDisplay,
-    masterInfoObject,
+  const savedThresholdDisplay = formatSats(
+    String(fastPayThreshold),
+    { masterInfoObject, fiatStats },
+    { as: 'sats' },
   );
+
+  const newThresholdDisplay = formatTyped(thresholdInput, primaryDisplay, {
+    masterInfoObject,
+  });
 
   return (
     <GlobalThemeView useStandardWidth={true}>

@@ -108,7 +108,7 @@ export default function ViewAllTxPage() {
     try {
       const response = await exportTransactionsCsv({
         accountId: sparkInformation.identityPubKey,
-        masterInfoObject,
+        tokens: sparkInformation.tokens,
         t,
       });
       if (response && !response.success) errorMessage = response.error;

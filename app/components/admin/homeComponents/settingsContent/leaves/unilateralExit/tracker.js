@@ -43,7 +43,7 @@ import {
   SkeletonAmount,
   SkeletonRow,
 } from '../../../../../../functions/CustomElements/redesign/Skeleton';
-import { displayDenominationWithDust } from '../../../../../../functions/displayCorrectDenomination';
+import { formatSats } from '../../../../../../functions/displayAmount';
 import { DustText } from '../../../../../../functions/CustomElements/redesign/DustChevron';
 import copyToClipboard from '../../../../../../functions/copyToClipboard';
 import {
@@ -100,7 +100,7 @@ export default function UnilateralExitTracker() {
   }, [record, isFocused]);
 
   const format = amount =>
-    displayDenominationWithDust({ amount, masterInfoObject, fiatStats });
+    formatSats(amount, { masterInfoObject, fiatStats }, { reveal: true });
 
   if (!record) {
     return (
@@ -168,7 +168,7 @@ export default function UnilateralExitTracker() {
 
   if (isDone) {
     const received = format(view.receiveSats);
-    const receivedText = received.text.replace(/ /g, '\u00A0');
+    const receivedText = received.replace(/ /g, '\u00A0');
     return (
       <GlobalThemeView useStandardWidth={true}>
         <View style={[styles.container, { width: contentWidth }]}>
@@ -185,8 +185,6 @@ export default function UnilateralExitTracker() {
                 // keep the amount on one line
                 amount: receivedText,
               })}
-              amount={receivedText}
-              isDust={received.isDust}
               style={styles.doneTextWrap}
               styles={[styles.doneText, { color: tokens.muted }]}
             />
@@ -319,11 +317,8 @@ export default function UnilateralExitTracker() {
                     feeLeftDisplay == null
                       ? ' '
                       : t('settings.unilateralExit.satsLeft', {
-                          amount: feeLeftDisplay.text,
+                          amount: feeLeftDisplay,
                         })
-                  }
-                  subDustAmount={
-                    feeLeftDisplay?.isDust ? feeLeftDisplay.text : undefined
                   }
                   lead={<Disc icon="Fuel" size={40} iconSize={20} />}
                   trailing="chevron"
@@ -360,9 +355,8 @@ export default function UnilateralExitTracker() {
                 <Note
                   tone="warn"
                   text={t('settings.unilateralExit.bumpNeedsMore', {
-                    amount: needMore.text,
+                    amount: needMore,
                   })}
-                  dustAmount={needMore.isDust ? needMore.text : undefined}
                 />
               )}
               {view.failedLeafCount > 0 && (

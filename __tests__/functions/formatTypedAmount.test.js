@@ -1,5 +1,5 @@
 import i18next from 'i18next';
-import formatTypedAmount from '../../app/functions/formatTypedAmount';
+import { formatTyped } from '../../app/functions/displayAmount';
 import formatBalanceAmount from '../../app/functions/formatNumber';
 import { formatCurrency } from '../../app/functions/formatCurrency';
 
@@ -13,18 +13,22 @@ const USD = { denomination: 'fiat', forceCurrency: 'USD' };
 const SATS = { denomination: 'sats', forceCurrency: null };
 const symbol = { satDisplay: 'symbol', thousandsSeperator: 'space' };
 
-describe('formatTypedAmount', () => {
+describe('formatTyped', () => {
   it('shows fiat exactly as far as it has been typed', () => {
     setLanguage('en');
     expect(
       ['', '0', '0.', '0.0', '0.01'].map(v =>
-        formatTypedAmount(v, USD, { ...symbol, thousandsSeperator: 'local' }),
+        formatTyped(v, USD, {
+          masterInfoObject: { ...symbol, thousandsSeperator: 'local' },
+        }),
       ),
     ).toEqual(['$0', '$0', '$0.', '$0.0', '$0.01']);
   });
 
   it('groups typed sats', () => {
-    expect(formatTypedAmount('1000000', SATS, symbol)).toBe('₿1 000 000');
+    expect(formatTyped('1000000', SATS, { masterInfoObject: symbol })).toBe(
+      '₿1 000 000',
+    );
   });
 });
 

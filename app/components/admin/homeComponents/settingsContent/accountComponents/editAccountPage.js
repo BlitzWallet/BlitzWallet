@@ -31,7 +31,7 @@ import {
   NWC_ACCOUNT_UUID,
   TYPE,
 } from '../../../../../constants';
-import { formatBalanceAmount } from '../../../../../functions';
+import { formatFiat, formatSats } from '../../../../../functions/displayAmount';
 import {
   disposeSparkWallet,
   getSparkIdentityPubKey,
@@ -71,7 +71,6 @@ import { useFlashnet } from '../../../../../../context-store/flashnetContext';
 import BalanceCard, {
   getAssetBalanceText,
 } from '../../homeLightning/balanceCard';
-import { isDollarDust } from '../../../../../functions/dollarBalance';
 
 // The NWC account page is never gated: its balance and Add / Withdraw must stay
 // reachable without push. The notifications gate lives on the connections page
@@ -476,25 +475,20 @@ export default function EditAccountPage(props) {
   const dollarSats = poolInfo?.currentPriceAInB
     ? dollarsToSats(dollarBalance, poolInfo.currentPriceAInB)
     : fiatToSats(dollarBalance, usdRate) ?? 0;
-  const heroTotalProps =
+  // Floored like the balance cards it sums (S-5).
+  const heroAmount =
     totalFiat == null
-      ? {
-          amount: Math.round(btcBalance + dollarSats),
-          masterInfoObject: {
-            ...masterInfoObject,
-            userBalanceDenomination: 'sats',
-          },
-        }
-      : {
-          amount: formatBalanceAmount(
-            totalFiat > 0 && totalFiat < 0.01 ? '0.01' : totalFiat.toFixed(2),
-            false,
-            masterInfoObject,
-          ),
-          convertAmount: false,
-          isDust: totalFiat > 0 && totalFiat < 0.01,
-          masterInfoObject,
-        };
+      ? formatSats(
+          Math.round(btcBalance + dollarSats),
+          { masterInfoObject, fiatStats },
+          { as: 'sats' },
+        )
+      : formatFiat(
+          totalFiat,
+          masterInfoObject.fiatCurrency,
+          { masterInfoObject, fiatStats },
+          { floor: true },
+        );
 
   // While connecting, each card keeps its surface with icon, label and amount
   // as bars, like the skeleton list rows.
@@ -521,13 +515,11 @@ export default function EditAccountPage(props) {
       <BalanceCard
         isBitcoin={false}
         label={t('constants.dollars_upper')}
-        isDust={isDollarDust(dollarBalance)}
         amount={getAssetBalanceText({
           isBitcoin: false,
           amount: dollarBalance,
           masterInfoObject,
           fiatStats,
-          roundUpDust: true,
         })}
       />
       <BalanceCard
@@ -700,8 +692,8 @@ export default function EditAccountPage(props) {
             ) : (
               <AmountHero
                 amountSize={AMOUNT_HERO_SIZE.primary}
-                fiatStats={fiatStats}
-                {...heroTotalProps}
+                amount={heroAmount}
+                formatAmount={false}
               />
             )}
           </View>

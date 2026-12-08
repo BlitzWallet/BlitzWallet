@@ -12,9 +12,7 @@ import SavingsActivityContainer from './SavingsActivityContainer';
 import SavingsActionButtons from './SavingsActionButtons';
 import { useGlobalContextProvider } from '../../../../../context-store/context';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
-import formatDollarBalance, {
-  isDollarDust,
-} from '../../../../functions/dollarBalance';
+import { formatUsd } from '../../../../functions/displayAmount';
 import TopBar from '../../../../functions/CustomElements/redesign/TopBar';
 import EmptyState from '../../../../functions/CustomElements/redesign/EmptyState';
 import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
@@ -113,17 +111,17 @@ export default function SavingsGoalDetails(props) {
               strokeWidth={10}
               showPercentage={false}
               trackColor={tokens.divider}
-              fundedDust={isDollarDust(microsToDollars(goalBalanceMicros))}
-              fundedAmount={formatDollarBalance({
-                amount: microsToDollars(goalBalanceMicros),
+              fundedAmount={formatUsd(microsToDollars(goalBalanceMicros), {
                 masterInfoObject,
                 fiatStats,
               })}
-              goalAmount={formatDollarBalance({
-                amount: microsToDollars(selectedGoal?.amountMicros),
-                masterInfoObject,
-                fiatStats,
-              })}
+              goalAmount={formatUsd(
+                microsToDollars(selectedGoal?.amountMicros),
+                {
+                  masterInfoObject,
+                  fiatStats,
+                },
+              )}
               useFillAnimation={true}
             />
           </View>

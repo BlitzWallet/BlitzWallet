@@ -7,9 +7,7 @@ import { CENTER, MAX_WEB_CONTENT_WIDTH } from '../../../../constants';
 import { useGlobalContextProvider } from '../../../../../context-store/context';
 import ContributorAvatar from './contributorAvatar';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
-import displayCorrectDenomination, {
-  displayDenominationWithDust,
-} from '../../../../functions/displayCorrectDenomination';
+import { formatSats } from '../../../../functions/displayAmount';
 import { DustText } from '../../../../functions/CustomElements/redesign/DustChevron';
 import { useTranslation } from 'react-i18next';
 import TopBar from '../../../../functions/CustomElements/redesign/TopBar';
@@ -31,11 +29,11 @@ export default function ViewContibutors(props) {
   const { width } = useWindowDimensions();
   const contentWidth = Math.min(width, MAX_WEB_CONTENT_WIDTH) - 40;
   const contributers = [pool, ...contributions];
-  const raised = displayDenominationWithDust({
-    amount: pool.currentAmount,
-    masterInfoObject,
-    fiatStats,
-  });
+  const raised = formatSats(
+    pool.currentAmount,
+    { masterInfoObject, fiatStats },
+    { reveal: true },
+  );
 
   const handleShare = useCallback(async () => {
     try {
@@ -71,16 +69,15 @@ export default function ViewContibutors(props) {
         >
           <SectionHeader
             first={true}
-            titleDustAmount={raised.isDust ? raised.text : undefined}
             title={t('wallet.pools.activityInfoHeader', {
               count: contributions.length,
               numPeople: contributions.length,
-              contributionAmount: raised.text,
-              totalAmount: displayCorrectDenomination({
-                amount: pool.goalAmount,
-                masterInfoObject,
-                fiatStats,
-              }),
+              contributionAmount: raised,
+              totalAmount: formatSats(
+                pool.goalAmount,
+                { masterInfoObject, fiatStats },
+                { reveal: true },
+              ),
             })}
           />
           <ListCard>
@@ -109,11 +106,11 @@ export default function ViewContibutors(props) {
                   trailing={
                     <DustText
                       styles={styles.amountLabel}
-                      {...displayDenominationWithDust({
-                        amount: item.amount,
-                        masterInfoObject,
-                        fiatStats,
-                      })}
+                      text={formatSats(
+                        item.amount,
+                        { masterInfoObject, fiatStats },
+                        { reveal: true },
+                      )}
                     />
                   }
                 />

@@ -1,6 +1,7 @@
-import formatDollarBalance, {
-  isDollarDust,
-} from '../../app/functions/dollarBalance';
+// Required lazily: displayAmount pulls in DustChevron, which must load after
+// the theme mocks in the DustText describe below.
+const formatUsd = (...args) =>
+  require('../../app/functions/displayAmount').formatUsd(...args);
 
 const masterInfoObject = {
   fiatCurrency: 'USD',
@@ -8,56 +9,25 @@ const masterInfoObject = {
   satDisplay: 'symbol',
 };
 
-describe('isDollarDust', () => {
-  it('is true only for a positive balance under one cent', () => {
-    expect(isDollarDust(0.000001)).toBe(true);
-    expect(isDollarDust(0.009999)).toBe(true);
-    expect(isDollarDust(0)).toBe(false);
-    expect(isDollarDust(0.01)).toBe(false);
-    expect(isDollarDust(-0.01)).toBe(false);
-    expect(isDollarDust(NaN)).toBe(false);
-    expect(isDollarDust(undefined)).toBe(false);
-  });
-});
+describe('formatUsd', () => {
+  const format = amount => formatUsd(amount, { masterInfoObject });
 
-describe('formatDollarBalance', () => {
-  const format = amount =>
-    formatDollarBalance({ amount, masterInfoObject, fiatStats: undefined });
-
-  it('shows sub-cent dollars as 0.01 instead of 0.00', () => {
-    expect(format(0.000001)).toBe('$0.01');
-    expect(format(0.009999)).toBe('$0.01');
+  it('shows positive sub-cent dollars as <$0.01', () => {
+    expect(format(0.000001)).toBe('<$0.01');
+    expect(format(0.009999)).toBe('<$0.01');
   });
 
-  it('leaves cent-and-above balances and zero alone', () => {
+  it('floors cent-and-above balances and leaves zero alone', () => {
     expect(format(0.01)).toBe('$0.01');
-    expect(format(1.234)).toBe('$1.23');
+    expect(format(1.239)).toBe('$1.23');
     expect(format(0)).toBe('$0.00');
   });
 
-  it('can keep the raw 0.00 when a caller opts out of dust rounding', () => {
-    expect(
-      formatDollarBalance({
-        amount: 0.005,
-        masterInfoObject,
-        fiatStats: undefined,
-        roundUpDust: false,
-      }),
-    ).toBe('$0.00');
-    expect(
-      formatDollarBalance({
-        amount: 1e-7,
-        masterInfoObject,
-        fiatStats: undefined,
-        roundUpDust: false,
-      }),
-    ).toBe('$0.00');
-  });
-
-  it('handles non-finite values safely as 0.00', () => {
+  it('handles non-finite values safely as $0.00', () => {
     expect(format(Infinity)).toBe('$0.00');
     expect(format(-Infinity)).toBe('$0.00');
     expect(format(NaN)).toBe('$0.00');
+    expect(format(undefined)).toBe('$0.00');
   });
 });
 
@@ -68,15 +38,10 @@ describe('savings micros feed dust detection', () => {
   } = require('../../app/components/admin/homeComponents/savings/utils');
 
   it('fromMicros rounds dust away, microsToDollars keeps it', () => {
-    expect(isDollarDust(fromMicros(4000))).toBe(false);
-    expect(isDollarDust(microsToDollars(4000))).toBe(true);
-    expect(
-      formatDollarBalance({
-        amount: microsToDollars(4000),
-        masterInfoObject,
-        fiatStats: undefined,
-      }),
-    ).toBe('$0.01');
+    expect(formatUsd(fromMicros(4000), { masterInfoObject })).toBe('$0.00');
+    expect(formatUsd(microsToDollars(4000), { masterInfoObject })).toBe(
+      '<$0.01',
+    );
   });
 });
 
@@ -337,36 +302,36 @@ describe('withDustPrefix', () => {
   });
 });
 
-describe('formatGiftAmountWithDust', () => {
+describe('formatGiftAmount', () => {
   const {
-    formatGiftAmountWithDust,
+    formatGiftAmount,
   } = require('../../app/components/admin/homeComponents/gifts/giftDisplay');
   const fiatStats = { coin: 'USD', value: 100000, fetchedAt: Date.now() };
 
-  it('flags sub-cent USD gifts as dust and leaves cent-and-above and BTC gifts clear', () => {
+  it('bakes "<" into sub-cent USD gifts and leaves cent-and-above and BTC gifts plain', () => {
     expect(
-      formatGiftAmountWithDust({
+      formatGiftAmount({
         gift: { denomination: 'USD', dollarAmount: 0.004, amount: 4 },
         masterInfoObject,
         fiatStats,
       }),
-    ).toEqual({ text: '$0.01', isDust: true });
+    ).toBe('<$0.01');
 
     expect(
-      formatGiftAmountWithDust({
+      formatGiftAmount({
         gift: { denomination: 'USD', dollarAmount: '1.50', amount: 1500 },
         masterInfoObject,
         fiatStats,
       }),
-    ).toEqual({ text: '$1.50', isDust: false });
+    ).toBe('$1.50');
 
     expect(
-      formatGiftAmountWithDust({
+      formatGiftAmount({
         gift: { denomination: 'BTC', dollarAmount: 0.001, amount: 1 },
         masterInfoObject,
         fiatStats,
-      }).isDust,
-    ).toBe(false);
+      }),
+    ).not.toMatch(/^</);
   });
 });
 

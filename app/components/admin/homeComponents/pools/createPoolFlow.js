@@ -14,7 +14,7 @@ import { useKeysContext } from '../../../../../context-store/keys';
 import { useGlobalContactsInfo } from '../../../../../context-store/globalContacts';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import useHandleBackPressNew from '../../../../hooks/useHandleBackPressNew';
-import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
+import { formatSats } from '../../../../functions/displayAmount';
 import PoolAmountKeypad from './components/poolAmountKeypad';
 import { createPoolDocument } from './poolCreationSharedLogic';
 
@@ -128,11 +128,11 @@ export default function CreatePoolFlow({
         />
         <SheetHeader
           title={t('wallet.pools.whatIsPoolFor')}
-          sub={`${t('wallet.pools.goal')}${displayCorrectDenomination({
-            amount: goalAmount,
-            masterInfoObject,
-            fiatStats,
-          })}`}
+          sub={`${t('wallet.pools.goal')}${formatSats(
+            goalAmount,
+            { masterInfoObject, fiatStats },
+            { reveal: true },
+          )}`}
         />
         <UserInput
           value={poolTitle}

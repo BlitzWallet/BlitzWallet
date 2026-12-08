@@ -10,15 +10,16 @@ const toCommaDecimal = amount => {
   return amount.replace(/[.,]/g, char => (char === '.' ? ',' : '.'));
 };
 
+// Space-groups ungrouped integer digits only; digits after a decimal
+// separator stay together ("0.000971", not "0.000 971").
+const groupIntegerDigits = amount =>
+  amount.replace(/(^|[^\d.,])(\d+)/g, (match, before, digits) =>
+    before + digits.replace(/\B(?=(\d{3})+(?!\d))/g, ' '),
+  );
+
 export const formatCurrency = ({amount, code}) => {
-  const commaFormatted = String(amount).replace(
-    /(\d)(?=(\d{3})+(?!\d))/g,
-    '$1 ',
-  );
-  const periodFormatted = toCommaDecimal(String(amount)).replace(
-    /(\d)(?=(\d{3})+(?!\d))/g,
-    '$1 ',
-  );
+  const commaFormatted = groupIntegerDigits(String(amount));
+  const periodFormatted = groupIntegerDigits(toCommaDecimal(String(amount)));
 
   const switchOptions = {
     // united arab emirates dirham (ex: AED 1,234.56)

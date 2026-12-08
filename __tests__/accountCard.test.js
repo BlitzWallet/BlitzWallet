@@ -87,9 +87,8 @@ jest.mock(
   }),
 );
 
-jest.mock('../app/functions/displayCorrectDenomination', () => ({
-  __esModule: true,
-  default: ({ amount }) => `${amount} sats`,
+jest.mock('../app/functions/displayAmount', () => ({
+  formatSats: sats => `${sats} sats`,
 }));
 
 jest.mock('../app/functions/timeFormatter', () => ({

@@ -16,8 +16,7 @@ import { SIZES, WINDOWWIDTH } from '../constants/theme';
 import { useTranslation } from 'react-i18next';
 import GetThemeColors from '../hooks/themeColors';
 import { useGlobalThemeContext } from '../../context-store/theme';
-import { displayDenominationWithDust } from '../functions/displayCorrectDenomination';
-import formatDollarBalance, { isDollarDust } from '../functions/dollarBalance';
+import { formatSats, formatToken, formatUsd } from '../functions/displayAmount';
 import { DustText } from '../functions/CustomElements/redesign/DustChevron';
 import formatTokensNumber from '../functions/lrc20/formatTokensBalance';
 import ThemeIcon from '../functions/CustomElements/themeIcon';
@@ -149,25 +148,18 @@ export function Toast({
       ? formatTokensNumber(toast.amount, token?.tokenMetadata?.decimals)
       : 0;
 
-  // Under one cent reads "‹ 0.01": sats in fiat mode, or USDB dust.
+  // Finished text: under one cent reads "<$0.01" (sats in fiat mode, USDB).
+  const ctx = { masterInfoObject, fiatStats };
   const receivedAmount =
-    toast.LRC20Token === USDB_TOKEN_ID && isDollarDust(formattedTokensBalance)
-      ? {
-          text: formatDollarBalance({
-            amount: formattedTokensBalance,
-            masterInfoObject,
-            fiatStats,
-          }),
-          isDust: true,
-        }
-      : displayDenominationWithDust({
-          amount: token ? formattedTokensBalance : toast.amount,
-          masterInfoObject,
-          fiatStats,
-          useCustomLabel: !!token,
-          customLabel: token?.tokenMetadata?.tokenTicker,
-          useMillionDenomination: true,
-        });
+    toast.LRC20Token === USDB_TOKEN_ID
+      ? formatUsd(formattedTokensBalance, ctx)
+      : token
+      ? formatToken(
+          formattedTokensBalance,
+          token?.tokenMetadata?.tokenTicker,
+          ctx,
+        )
+      : formatSats(toast.amount, ctx, { reveal: true });
 
   return (
     <GestureDetector gesture={panGesture}>
@@ -229,12 +221,11 @@ export function Toast({
                   />
                   <DustText
                     numberOfLines={1}
+                    adjustsFontSizeToFit
                     styles={styles.paymentReceivedTitle}
                     text={t('pushNotifications.paymentReceived.body', {
-                      totalAmount: receivedAmount.text,
+                      totalAmount: receivedAmount,
                     })}
-                    amount={receivedAmount.text}
-                    isDust={receivedAmount.isDust}
                   />
                 </View>
               ) : toast.type === 'confirmTx' ? (
@@ -249,12 +240,11 @@ export function Toast({
                   />
                   <DustText
                     numberOfLines={1}
+                    adjustsFontSizeToFit
                     styles={styles.paymentReceivedTitle}
                     text={t('pushNotifications.paymentReceived.body', {
-                      totalAmount: receivedAmount.text,
+                      totalAmount: receivedAmount,
                     })}
-                    amount={receivedAmount.text}
-                    isDust={receivedAmount.isDust}
                   />
                 </View>
               ) : toast.type === 'handleSwap' ? (

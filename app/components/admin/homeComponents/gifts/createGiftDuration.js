@@ -26,7 +26,7 @@ import {
   TYPE,
 } from '../../../../constants';
 import CustomButton from '../../../../functions/CustomElements/button';
-import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
+import { formatSats } from '../../../../functions/displayAmount';
 import { useGlobalContextProvider } from '../../../../../context-store/context';
 import useDisplayUsdRate from '../../../../hooks/useDisplayUsdRate';
 import { useNavigation } from '@react-navigation/native';
@@ -331,19 +331,16 @@ export default function CreateGiftDuration(props) {
       if (fundingError === 'swapMinimum') {
         throw new Error(
           t('wallet.sendPages.acceptButton.swapMinimumError', {
-            amount: displayCorrectDenomination({
-              amount:
-                giftDenomination === 'USD'
-                  ? swapLimits.bitcoin
-                  : dollarsToSats(swapLimits.usd, poolInfoRef.currentPriceAInB),
-              masterInfoObject: {
-                ...masterInfoObject,
-                userBalanceDenomination:
-                  giftDenomination === 'USD' ? 'fiat' : 'sats',
+            amount: formatSats(
+              giftDenomination === 'USD'
+                ? swapLimits.bitcoin
+                : dollarsToSats(swapLimits.usd, poolInfoRef.currentPriceAInB),
+              { masterInfoObject, fiatStats: usdFiatStats },
+              {
+                as: giftDenomination === 'USD' ? 'fiat' : 'sats',
+                currency: 'USD',
               },
-              fiatStats: usdFiatStats,
-              forceCurrency: 'USD',
-            }),
+            ),
             currency1:
               giftDenomination === 'USD'
                 ? t('constants.bitcoin_upper')

@@ -584,6 +584,7 @@ export default function SendReviewScreen(props) {
               blitzContactInfo: selectedContactInfo,
               paymentDisplay: primaryDisplayRef.current,
               displayAmount,
+              displaySats: convertedSendAmount,
               displayTokenTicker,
               messageDelivery,
             });
@@ -610,6 +611,7 @@ export default function SendReviewScreen(props) {
               blitzContactInfo: selectedContactInfo,
               paymentDisplay: primaryDisplayRef.current,
               displayAmount,
+              displaySats: convertedSendAmount,
               displayTokenTicker,
             });
           });
@@ -741,7 +743,11 @@ export default function SendReviewScreen(props) {
     sendPayment();
   };
 
-  const amountText = formatAmountText(displayAmount, details);
+  const amountText = formatAmountText(
+    displayAmount,
+    details,
+    convertedSendAmount,
+  );
   const secondaryText = formatSecondaryText(convertedSendAmount, details);
   const showOtherRow = !isUsingLRC20 && !!secondaryText;
   const feeAmountText = formatFeeText(effectivePaymentFee, details);

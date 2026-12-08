@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { displayDenominationWithDust } from '../../../../../../functions/displayCorrectDenomination';
+import { formatSats } from '../../../../../../functions/displayAmount';
 import { updateDidPayForSingleTx } from '../../../../../../functions/pos';
 import { ThemeText } from '../../../../../../functions/CustomElements';
 import CustomToggleSwitch from '../../../../../../functions/CustomElements/switch';
@@ -29,17 +29,16 @@ export default function TipsTXItem({ item, masterInfoObject, fiatStats, t }) {
     }
   };
 
-  const amount = displayDenominationWithDust({
-    amount: item?.tipAmountSats,
-    masterInfoObject,
-    fiatStats,
-  });
+  const amount = formatSats(
+    item?.tipAmountSats,
+    { masterInfoObject, fiatStats },
+    { reveal: true },
+  );
   const date = formatTipDate(item?.dbDateAdded);
 
   return (
     <ListRow
-      title={amount.text}
-      titleDust={amount.isDust}
+      title={amount}
       sub={date}
       titleLines={1}
       subLines={1}

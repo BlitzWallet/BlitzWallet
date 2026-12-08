@@ -2,8 +2,10 @@ import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { ThemeText } from '../../../../functions/CustomElements';
 import IconButton from '../../../../functions/CustomElements/redesign/IconButton';
-import { withDustPrefix } from '../../../../functions/CustomElements/redesign/DustChevron';
-import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
+import {
+  formatSats as formatSatsText,
+  formatUsd as formatUsdText,
+} from '../../../../functions/displayAmount';
 import { useGlobalContextProvider } from '../../../../../context-store/context';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import { useTheme } from '../../../../../context-store/theme';
@@ -12,7 +14,7 @@ import { FONT, TYPE } from '../../../../constants';
 // Shared pieces of the swap sheet steps (Swap.dc.html).
 
 // Back disc · 15/400 label, under the grab handle.
-export function SwapBackRow({ onBack, title, dust = false }) {
+export function SwapBackRow({ onBack, title }) {
   return (
     <View style={styles.backRow}>
       <IconButton
@@ -25,7 +27,7 @@ export function SwapBackRow({ onBack, title, dust = false }) {
         <ThemeText
           CustomNumberOfLines={1}
           styles={styles.backTitle}
-          content={withDustPrefix(title, null, dust)}
+          content={title}
         />
       )}
     </View>
@@ -43,30 +45,15 @@ export function SwapDisclaimer() {
   );
 }
 
-// Sats and USD strings as the swap screens show them.
+// Sats and USD strings as the swap screens show them (finished text, "<"
+// included).
 export function useSwapFormatters() {
   const { masterInfoObject } = useGlobalContextProvider();
   const { fiatStats } = useNodeContext();
-  const formatSats = amount =>
-    displayCorrectDenomination({
-      amount,
-      masterInfoObject: {
-        ...masterInfoObject,
-        userBalanceDenomination: 'sats',
-      },
-      fiatStats,
-    });
-  const formatUsd = amount =>
-    displayCorrectDenomination({
-      amount,
-      masterInfoObject: {
-        ...masterInfoObject,
-        userBalanceDenomination: 'fiat',
-      },
-      fiatStats,
-      forceCurrency: 'USD',
-      convertAmount: false,
-    });
+  const ctx = { masterInfoObject, fiatStats };
+  // Swaps always show assets in their own units: sats, and USD (USDB).
+  const formatSats = amount => formatSatsText(amount, ctx, { as: 'sats' });
+  const formatUsd = dollars => formatUsdText(dollars, ctx);
   return { formatSats, formatUsd, masterInfoObject, fiatStats };
 }
 

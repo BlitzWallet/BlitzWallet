@@ -52,7 +52,8 @@ import {
 } from '../../../../functions/spark/flashnet';
 import useHandleBackPressNew from '../../../../hooks/useHandleBackPressNew';
 import { KeyboardController } from 'react-native-keyboard-controller';
-import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
+import { formatSats } from '../../../../functions/displayAmount';
+import noWrapDigits from '../../../../functions/noWrapDigits';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import TopBar from '../../../../functions/CustomElements/redesign/TopBar';
 import TopHeader from '../../../../functions/CustomElements/redesign/TopHeader';
@@ -415,19 +416,16 @@ export default function BitrefillShopModal() {
   );
 
   const openPaymentMethodSelection = useCallback(() => {
-    const amount = displayCorrectDenomination({
-      amount: pendingPaymentIntentRef.current?.amountSats || 0,
-      masterInfoObject: {
-        ...masterInfoObject,
-        userBalanceDenomination: 'sats',
-      },
-      fiatStats,
-    });
+    const amount = formatSats(
+      pendingPaymentIntentRef.current?.amountSats || 0,
+      { masterInfoObject, fiatStats },
+      { as: 'sats' },
+    );
     naivgate.navigate('CustomHalfModal', {
       wantedContent: 'SelectPaymentMethod',
       selectedPaymentMethod: null,
       sub: t('screens.bitrefill.orderAmount', { amount }),
-      confirmText: `${t('constants.pay')} ${amount}`,
+      confirmText: `${t('constants.pay')} ${noWrapDigits(amount)}`,
       onSelectMethod: method => payWithMethod(method),
     });
   }, [naivgate, payWithMethod, t, masterInfoObject, fiatStats]);

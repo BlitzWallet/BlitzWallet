@@ -27,7 +27,7 @@ import TopBar, {
 } from '../../../../functions/CustomElements/redesign/TopBar';
 import IconButton from '../../../../functions/CustomElements/redesign/IconButton';
 import AnimatedStep from '../../../../functions/CustomElements/redesign/AnimatedStep';
-import formatTypedAmount from '../../../../functions/formatTypedAmount';
+import { formatTyped } from '../../../../functions/displayAmount';
 import useHandleBackPressNew from '../../../../hooks/useHandleBackPressNew';
 import { useGlobalThemeContext } from '../../../../../context-store/theme';
 import { useGlobalInsets } from '../../../../../context-store/insetsProvider';
@@ -188,11 +188,9 @@ export default function SendAndRequestPage(props) {
   // Amount as typed, in the denomination the amount step displays.
   const amountLabel = useMemo(
     () =>
-      formatTypedAmount(
-        payment.amountValue,
-        payment.primaryDisplay,
-        payment.masterInfoObject,
-      ),
+      formatTyped(payment.amountValue, payment.primaryDisplay, {
+        masterInfoObject: payment.masterInfoObject,
+      }),
     [payment.amountValue, payment.masterInfoObject, payment.primaryDisplay],
   );
 

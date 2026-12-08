@@ -15,6 +15,7 @@ import {
   TYPE,
 } from '../../../../../../constants';
 import { formatCurrency } from '../../../../../../functions/formatCurrency';
+import noWrapDigits from '../../../../../../functions/noWrapDigits';
 import { useTheme } from '../../../../../../../context-store/theme';
 import { useTranslation } from 'react-i18next';
 import TopBar from '../../../../../../functions/CustomElements/redesign/TopBar';
@@ -66,7 +67,11 @@ export default function AddPOSItemsPage() {
         return (
           <ListRow
             key={item.uuid}
-            title={otherCurrency ? `${item.name} · ${price}` : item.name}
+            title={
+              otherCurrency
+                ? `${item.name} · ${noWrapDigits(price)}`
+                : item.name
+            }
             sub={
               otherCurrency
                 ? t(

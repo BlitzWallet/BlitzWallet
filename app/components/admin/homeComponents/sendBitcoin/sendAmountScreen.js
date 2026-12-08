@@ -24,7 +24,7 @@ import PaymentMethod from '../../../../functions/CustomElements/redesign/Payment
 import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
 import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
 import useContentWidth from '../../../../functions/CustomElements/redesign/useContentWidth';
-import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
+import { formatToken } from '../../../../functions/displayAmount';
 import formatTokensNumber from '../../../../functions/lrc20/formatTokensBalance';
 import { normalizeDisplayCurrency } from '../../../../functions/displayCurrency';
 import { useGlobalThemeContext } from '../../../../../context-store/theme';
@@ -451,16 +451,14 @@ export default function SendAmountScreen(props) {
   // its own row with the token image and balance.
   const isTokenSelected = showTokenSelector && selectedLRC20Asset !== 'Bitcoin';
   const tokenBalance = isTokenSelected
-    ? displayCorrectDenomination({
-        amount: formatTokensNumber(
+    ? formatToken(
+        formatTokensNumber(
           seletctedToken?.balance,
           seletctedToken?.tokenMetadata?.decimals,
         ),
-        masterInfoObject,
-        useCustomLabel: true,
-        customLabel: seletctedToken?.tokenMetadata?.tokenTicker,
-        fiatStats,
-      })
+        seletctedToken?.tokenMetadata?.tokenTicker,
+        { masterInfoObject, fiatStats },
+      )
     : '';
 
   return (

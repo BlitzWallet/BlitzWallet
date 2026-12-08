@@ -31,10 +31,7 @@ import {
 import { sparkPaymenWrapper } from '../../../../functions/spark/payments';
 import { useKeysContext } from '../../../../../context-store/keys';
 import { deriveSparkGiftMnemonic } from '../../../../functions/gift/deriveGiftWallet';
-import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
-import formatDollarBalance, {
-  isDollarDust,
-} from '../../../../functions/dollarBalance';
+import { formatSats, formatUsd } from '../../../../functions/displayAmount';
 import { DustText } from '../../../../functions/CustomElements/redesign/DustChevron';
 import { FONT } from '../../../../constants/theme';
 import CustomNumberKeyboard from '../../../../functions/CustomElements/customNumberKeyboard';
@@ -305,9 +302,11 @@ export default function WithdrawFromSavingsHalfModal({
   const localSatAmount = exactSats ?? convertDisplayToSats(amountValue);
 
   // USD value of what the user wants to withdraw (in micros)
-  const fiatMicros =
+  // Rounded so micros are an integer ($2.01 * 1e6 is 2009999.9999999998).
+  const fiatMicros = Math.round(
     (satsToDollars(localSatAmount, swapUSDPriceDollars) / 100).toFixed(2) *
-    1_000_000;
+      1_000_000,
+  );
 
   // Full savings wallet balance (all goals + unallocated) — used for Withdraw All.
   const totalWithdrawMicros =
@@ -769,21 +768,9 @@ export default function WithdrawFromSavingsHalfModal({
     handleBackPressFunction();
   };
 
-  const formatUsd = amount =>
-    formatDollarBalance({
-      amount,
-      masterInfoObject,
-      fiatStats,
-    });
-  const formatSats = amount =>
-    displayCorrectDenomination({
-      amount,
-      masterInfoObject: {
-        ...masterInfoObject,
-        userBalanceDenomination: 'sats',
-      },
-      fiatStats,
-    });
+  const ctx = { masterInfoObject, fiatStats };
+  const usd = amount => formatUsd(amount, ctx);
+  const sats = amount => formatSats(amount, ctx, { as: 'sats' });
 
   const isInterest = selectedBalanceType === 'interest';
   const selectedGoal = savingsGoals.find(item => item.id === selectedGoalId);
@@ -821,21 +808,16 @@ export default function WithdrawFromSavingsHalfModal({
   const shownWithdrawAmount = sentWithdrawAmount ?? liveWithdrawAmount;
   const withdrawAmountProps = isInterest
     ? {
-        amount: shownWithdrawAmount,
-        fiatStats,
-        masterInfoObject: {
-          ...masterInfoObject,
-          userBalanceDenomination: 'sats',
-        },
+        formatAmount: false,
+        amount: sats(shownWithdrawAmount),
       }
     : {
         formatAmount: false,
-        amount: formatUsd(shownWithdrawAmount),
-        isDust: isDollarDust(shownWithdrawAmount),
+        amount: usd(shownWithdrawAmount),
       };
   const withdrawAmountText = isInterest
-    ? formatSats(shownWithdrawAmount)
-    : formatUsd(shownWithdrawAmount);
+    ? sats(shownWithdrawAmount)
+    : usd(shownWithdrawAmount);
 
   const closeOrBack =
     step.length > 1 ? goBack : () => handleBackPressFunction();
@@ -900,11 +882,7 @@ export default function WithdrawFromSavingsHalfModal({
                   isInterestDisabled
                     ? t('savings.withdraw.interestZeroHint')
                     : t('savings.withdraw.interestEarned', {
-                        amount: displayCorrectDenomination({
-                          amount: interestSats,
-                          masterInfoObject,
-                          fiatStats,
-                        }),
+                        amount: formatSats(interestSats, ctx),
                       })
                 }
                 subLines={1}
@@ -929,9 +907,8 @@ export default function WithdrawFromSavingsHalfModal({
                 sub={
                   isSavingsDisabled
                     ? t('savings.withdraw.savingsZeroHint')
-                    : formatUsd(savingsBalanceUsd)
+                    : usd(savingsBalanceUsd)
                 }
-                subDust={!isSavingsDisabled && isDollarDust(savingsBalanceUsd)}
                 subLines={1}
                 minHeight={64}
                 showChevron={!isSavingsDisabled}
@@ -962,21 +939,13 @@ export default function WithdrawFromSavingsHalfModal({
       Math.max(0, totalWithdrawMicros - totalGoalsMicros),
     );
 
-    const goalRow = ({
-      key,
-      emoji,
-      title,
-      amount,
-      amountDust = false,
-      onPress,
-    }) => (
+    const goalRow = ({ key, emoji, title, amount, onPress }) => (
       <ListRow
         key={key}
         lead={<EmojiDisc emoji={emoji} />}
         title={title}
         titleStyle={styles.rowTitle}
         value={amount}
-        valueDust={amountDust}
         trailing="value"
         minHeight={64}
         showChevron={true}
@@ -996,8 +965,7 @@ export default function WithdrawFromSavingsHalfModal({
                 key: 'withdrawAll',
                 emoji: '💸',
                 title: t('savings.withdraw.withdrawAll'),
-                amount: formatUsd(microsToDollars(totalWithdrawMicros)),
-                amountDust: isDollarDust(microsToDollars(totalWithdrawMicros)),
+                amount: usd(microsToDollars(totalWithdrawMicros)),
                 onPress: () => {
                   setIsWithdrawAll(true);
                   setSelectedGoalId(UNALLOCATED_GOAL_ID);
@@ -1011,8 +979,7 @@ export default function WithdrawFromSavingsHalfModal({
               key: UNALLOCATED_GOAL_ID,
               emoji: GENERAL_GOAL_EMOJI,
               title: t('savings.withdraw.generalSavings'),
-              amount: formatUsd(generalSavingsUsd),
-              amountDust: isDollarDust(generalSavingsUsd),
+              amount: usd(generalSavingsUsd),
               onPress: () => {
                 setSelectedGoalId(UNALLOCATED_GOAL_ID);
                 pushStep('amount');
@@ -1024,10 +991,7 @@ export default function WithdrawFromSavingsHalfModal({
                 key: goal.id,
                 emoji: goal.emoji,
                 title: goal.name,
-                amount: formatUsd(microsToDollars(goal.currentAmountMicros)),
-                amountDust: isDollarDust(
-                  microsToDollars(goal.currentAmountMicros),
-                ),
+                amount: usd(microsToDollars(goal.currentAmountMicros)),
                 onPress: () => {
                   setSelectedGoalId(goal.id);
                   pushStep('amount');
@@ -1090,9 +1054,7 @@ export default function WithdrawFromSavingsHalfModal({
 
     // available hint — show sats for interest, USD for savings
     const availableHintAmount =
-      selectedBalanceType === 'interest'
-        ? formatSats(interestSats)
-        : formatUsd(balanceUsd);
+      selectedBalanceType === 'interest' ? sats(interestSats) : usd(balanceUsd);
 
     return (
       <>
@@ -1126,10 +1088,6 @@ export default function WithdrawFromSavingsHalfModal({
               amount: availableHintAmount,
               source: sourceLabel,
             })}
-            amount={availableHintAmount}
-            isDust={
-              selectedBalanceType !== 'interest' && isDollarDust(balanceUsd)
-            }
           />
           <TouchableOpacity
             style={[styles.maxPill, { backgroundColor: tokens.disc }]}

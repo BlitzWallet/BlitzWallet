@@ -18,7 +18,7 @@ import ListCard from '../../../../../../functions/CustomElements/redesign/ListCa
 import KeyValueRow from '../../../../../../functions/CustomElements/redesign/KeyValueRow';
 import AmountHero from '../../../../../../functions/CustomElements/redesign/AmountHero';
 import Note from '../../../../../../functions/CustomElements/redesign/Note';
-import { displayDenominationWithDust } from '../../../../../../functions/displayCorrectDenomination';
+import { formatSats } from '../../../../../../functions/displayAmount';
 import { getExitHandle } from '../../../../../../functions/spark';
 import { normalizeExitQuote } from '../../../../../../functions/spark/breezNormalize';
 import {
@@ -70,7 +70,7 @@ export default function UnilateralExitReview(props) {
   }, [address, accountMnemoinc, feeRate, recover]);
 
   const format = amount =>
-    displayDenominationWithDust({ amount, masterInfoObject, fiatStats });
+    formatSats(amount, { masterInfoObject, fiatStats }, { reveal: true });
 
   const start = async () => {
     try {
@@ -189,21 +189,18 @@ export default function UnilateralExitReview(props) {
                 <KeyValueRow
                   mono={false}
                   label={t('settings.unilateralExit.willReceive')}
-                  value={receiveAmount.text}
-                  valueDust={receiveAmount.isDust}
+                  value={receiveAmount}
                 />
                 <KeyValueRow
                   mono={false}
                   label={t('settings.unilateralExit.networkFees')}
-                  value={totalFeeAmount.text}
-                  valueDust={totalFeeAmount.isDust}
+                  value={totalFeeAmount}
                 />
                 {needsFunding && (
                   <KeyValueRow
                     mono={false}
                     label={t('settings.unilateralExit.fundingFromOther')}
-                    value={fundingAmount.text}
-                    valueDust={fundingAmount.isDust}
+                    value={fundingAmount}
                   />
                 )}
                 <KeyValueRow

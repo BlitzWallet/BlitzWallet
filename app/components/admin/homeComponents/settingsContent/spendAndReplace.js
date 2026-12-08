@@ -15,10 +15,8 @@ import { useGlobalContextProvider } from '../../../../../context-store/context';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import { useUserBalanceContext } from '../../../../../context-store/userBalanceContext';
 import { useGlobalThemeContext } from '../../../../../context-store/theme';
-import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
+import { formatUsd } from '../../../../functions/displayAmount';
 import { getAssetBalanceText } from '../homeLightning/balanceCard';
-import { isDollarDust } from '../../../../functions/dollarBalance';
-import { withDustPrefix } from '../../../../functions/CustomElements/redesign/DustChevron';
 import TopBar from '../../../../functions/CustomElements/redesign/TopBar';
 import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
 import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
@@ -50,7 +48,6 @@ export default function SpendAndReplace() {
     amount: dollarBalanceToken,
     masterInfoObject,
     fiatStats,
-    roundUpDust: true,
   });
 
   return (
@@ -88,11 +85,7 @@ export default function SpendAndReplace() {
               styles={[styles.balanceLabel, { color: tokens.muted }]}
             />
             <ThemeText
-              content={withDustPrefix(
-                dollarBalance,
-                null,
-                isDollarDust(dollarBalanceToken),
-              )}
+              content={dollarBalance}
               styles={[styles.balanceValue, { color: tokens.ink }]}
             />
             <View
@@ -100,16 +93,7 @@ export default function SpendAndReplace() {
             />
             <ThemeText
               content={t('screens.inAccount.sendAndReplace.explainer', {
-                minAmount: displayCorrectDenomination({
-                  amount: 1,
-                  masterInfoObject: {
-                    ...masterInfoObject,
-                    userBalanceDenomination: 'fiat',
-                  },
-                  fiatStats,
-                  forceCurrency: 'USD',
-                  convertAmount: false,
-                }),
+                minAmount: formatUsd(1, { masterInfoObject }),
               })}
               styles={[styles.explainer, { color: tokens.muted }]}
             />

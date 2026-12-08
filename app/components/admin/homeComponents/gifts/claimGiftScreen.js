@@ -50,6 +50,7 @@ import {
 import { dollarsToSats } from '../../../../functions/spark/flashnet';
 import { useFlashnet } from '../../../../../context-store/flashnetContext';
 import Spinner from '../../../../functions/CustomElements/redesign/Spinner';
+import { formatSats, formatUsd } from '../../../../functions/displayAmount';
 
 export default function ClaimGiftScreen({
   url,
@@ -582,17 +583,13 @@ export default function ClaimGiftScreen({
     return () => setDismissLocked?.(false);
   }, [isClaiming, setDismissLocked]);
 
+  // Dollar gifts in USD; bitcoin gifts in the user's display (shown, not
+  // masked, when balances are hidden: this is the amount being claimed).
   const amountProps = (amount, isUSD) => ({
-    amount,
-    fiatStats,
-    masterInfoObject: {
-      ...masterInfoObject,
-      userBalanceDenomination: isUSD
-        ? 'fiat'
-        : masterInfoObject.userBalanceDenomination,
-    },
-    forceCurrency: isUSD ? 'USD' : false,
-    convertAmount: !isUSD,
+    formatAmount: false,
+    amount: isUSD
+      ? formatUsd(amount, { masterInfoObject })
+      : formatSats(amount, { masterInfoObject, fiatStats }, { reveal: true }),
   });
 
   const giftAmountProps = amountProps(
