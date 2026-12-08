@@ -15,6 +15,7 @@ import AnimatedStep from '../../../../functions/CustomElements/redesign/Animated
 import useHandleBackPressNew from '../../../../hooks/useHandleBackPressNew';
 import {
   ACCUMULATION_BTC_SOURCES,
+  BTC_ACCUMULATION_TOGGLE,
   ACCUMULATION_CHAINS,
 } from '../../../../constants/accumulationAddresses';
 import SheetHeader from '../../../../functions/CustomElements/redesign/SheetHeader';
@@ -135,21 +136,23 @@ export default function ReceiveAssetSheet({
                       })
                     }
                   />,
-                  // <ListRow
-                  //   key="networks"
-                  //   lead={
-                  //     <Disc
-                  //       tone={mode === 'light' ? 'white' : undefined}
-                  //       icon="Ellipsis"
-                  //     />
-                  //   }
-                  //   title={t('receive.otherNetworks')}
-                  //   sub={BTC_SOURCES.map(source =>
-                  //     t(`receive.btcSource_${source.chain}`),
-                  //   ).join(' · ')}
-                  //   onPress={() => goTo('networks')}
-                  //   showChevron
-                  // />,
+                  BTC_ACCUMULATION_TOGGLE && (
+                    <ListRow
+                      key="networks"
+                      lead={
+                        <Disc
+                          tone={mode === 'light' ? 'white' : undefined}
+                          icon="Ellipsis"
+                        />
+                      }
+                      title={t('receive.otherNetworks')}
+                      sub={BTC_SOURCES.map(source =>
+                        t(`receive.btcSource_${source.chain}`),
+                      ).join(' · ')}
+                      onPress={() => goTo('networks')}
+                      showChevron
+                    />
+                  ),
                 ]}
           </ListCard>
         </View>

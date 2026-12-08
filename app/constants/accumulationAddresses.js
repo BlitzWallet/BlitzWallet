@@ -12,16 +12,25 @@ export const ACCUMULATION_CHAINS = [
   { id: 'solana', label: 'Solana', assets: ['USDC', 'USDT'] },
   { id: 'tron', label: 'Tron', assets: ['USDT'] },
 ];
-export const ACCUMULATION_DESTINATIONS = ['BTC', 'USDB'];
+// Flip to true to show every BTC route again: BTC as a destination, the
+// BTC-vs-dollars choice, and cbBTC under Receive Bitcoin → Other networks.
+// Off while Flashnet has no standing-address route to spark:BTC.
+export const BTC_ACCUMULATION_TOGGLE = false;
+
+export const ACCUMULATION_DESTINATIONS = BTC_ACCUMULATION_TOGGLE
+  ? ['BTC', 'USDB']
+  : ['USDB'];
 
 // Bitcoin-backed tokens on other chains. Per FlashNet's route catalog
 // (GET /v1/orchestration/routes) these are the only non-native BTC sources
 // that deliver BTC on Spark.
-export const ACCUMULATION_BTC_SOURCES = [
-  // { chain: 'ethereum', asset: 'WBTC', name: 'Wrapped Bitcoin' },
-  { chain: 'solana', asset: 'cbBTC', name: 'Coinbase BTC' },
-  { chain: 'base', asset: 'cbBTC', name: 'Coinbase BTC' },
-];
+export const ACCUMULATION_BTC_SOURCES = BTC_ACCUMULATION_TOGGLE
+  ? [
+      // { chain: 'ethereum', asset: 'WBTC', name: 'Wrapped Bitcoin' },
+      { chain: 'solana', asset: 'cbBTC', name: 'Coinbase BTC' },
+      { chain: 'base', asset: 'cbBTC', name: 'Coinbase BTC' },
+    ]
+  : [];
 
 export const CHAIN_ASSET_ROW_HEIGHT = 52;
 export const CHAIN_EXPAND_PADDING = 0;

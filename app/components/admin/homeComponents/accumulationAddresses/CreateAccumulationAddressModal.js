@@ -50,9 +50,14 @@ export default function CreateAccumulationAddressModal({
   const [expandedChain, setExpandedChain] = useState(null);
   const [selectedAsset, setSelectedAsset] = useState(null);
   const [selectedChain, setSelectedChain] = useState(null);
-  const [selectedDestination, setSelectedDestination] = useState(
-    forcedDestination || null,
-  );
+  // With one destination there is nothing to choose: skip that step.
+  const fixedDestination =
+    forcedDestination ||
+    (ACCUMULATION_DESTINATIONS.length === 1
+      ? ACCUMULATION_DESTINATIONS[0]
+      : null);
+  const [selectedDestination, setSelectedDestination] =
+    useState(fixedDestination);
   const [isCreating, setIsCreating] = useState(false);
 
   const { scrollViewRef, handleRowLayout, onScroll, onLayout } =
@@ -93,14 +98,14 @@ export default function CreateAccumulationAddressModal({
     }
 
     if (step === 'confirm') {
-      setSelectedDestination(forcedDestination || null);
-      goToStep(forcedDestination ? 'chain' : 'destination');
+      setSelectedDestination(fixedDestination || null);
+      goToStep(fixedDestination ? 'chain' : 'destination');
       return true;
     }
 
     // 'chain' step — let the modal close naturally
     return false;
-  }, [isCreating, step, forcedDestination, goToStep]);
+  }, [isCreating, step, fixedDestination, goToStep]);
 
   useHandleBackPressNew(handleBackPress);
 
@@ -182,7 +187,7 @@ export default function CreateAccumulationAddressModal({
                   onSelectAsset={(c, asset) => {
                     setSelectedChain(c);
                     setSelectedAsset(asset);
-                    goToStep(forcedDestination ? 'confirm' : 'destination');
+                    goToStep(fixedDestination ? 'confirm' : 'destination');
                   }}
                   isAssetTaken={() => false}
                 />
