@@ -42,7 +42,7 @@ const BTC_SOURCES = [...ACCUMULATION_BTC_SOURCES].sort((a, b) =>
   a.chain.localeCompare(b.chain),
 );
 
-const SHEET_HEIGHT = { bitcoin: 400, dollars: 370 };
+const SHEET_HEIGHT = { bitcoin: 300, dollars: 370 };
 
 export default function ReceiveAssetSheet({
   asset,
