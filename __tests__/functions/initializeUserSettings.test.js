@@ -153,19 +153,9 @@ describe('initializeUserSettings child-field echo', () => {
       ...baseStoredData(),
       enabledLNURL: true,
       enabledGiftCards: true,
-      ecashWalletSettings: { maxReceiveAmountSat: 10_000, maxEcashBalance: 25_000 },
       pushNotifications: { isEnabled: true, hash: '', key: {}, enabledServices: {} },
       isUsingEncriptedMessaging: true,
       isUsingNewNotifications: true,
-      liquidWalletSettings: {
-        autoChannelRebalance: true,
-        autoChannelReabalancePercantage: 90,
-        regulateChannelOpen: true,
-        regulatedChannelOpenSize: 2000,
-        maxChannelOpenFee: 5000,
-        isLightningEnabled: true,
-        minAutoSwapAmount: 10000,
-      },
     };
 
     await runInit(fullySynced);

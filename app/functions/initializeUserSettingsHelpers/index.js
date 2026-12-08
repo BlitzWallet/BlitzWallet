@@ -3,23 +3,17 @@ import {
   QUICK_PAY_STORAGE_KEY,
   SPEND_AND_REPLACE_STORAGE_KEY,
 } from '../../constants';
-import { BLITZ_FEE_PERCET, BLITZ_FEE_SATS } from '../../constants/math';
 import { getMultipleItems } from '../localStorage';
 import { getLastStatsUpdateUtcMs } from '../timeFormatter';
 
 const keys = [
-  'homepageTxPreferance',
   'enabledSlidingCamera',
-  'userFaceIDPereferance',
-  'fiatCurrenciesList',
-  'failedTransactions',
   'satDisplay',
   'enabledEcash',
   'hideUnknownContacts',
   'useTrampoline',
   QUICK_PAY_STORAGE_KEY,
   'crashReportingSettings',
-  'enabledDeveloperSupport',
   'didViewNWCMessage',
   'userSelectedLanguage',
   NWC_IDENTITY_PUB_KEY,
@@ -37,11 +31,7 @@ const keys = [
 ];
 
 const defaultValues = {
-  homepageTxPreferance: 25,
   enabledSlidingCamera: false,
-  userFaceIDPereferance: false,
-  fiatCurrenciesList: [],
-  failedTransactions: [],
   satDisplay: 'symbol',
   enabledEcash: false,
   hideUnknownContacts: false,
@@ -54,11 +44,6 @@ const defaultValues = {
     isCrashReportingEnabled: true,
     lastChangedInSettings: new Date().getTime(),
     lastChangedWithFirebase: new Date().getTime(),
-  },
-  enabledDeveloperSupport: {
-    isEnabled: true,
-    baseFee: BLITZ_FEE_SATS,
-    baseFeePercent: BLITZ_FEE_PERCET,
   },
   didViewNWCMessage: false,
   userSelectedLanguage: 'en',
@@ -88,42 +73,34 @@ export const fetchLocalStorageItems = async () => {
   });
 
   return {
-    storedUserTxPereferance:
-      parsedResults[0] || defaultValues.homepageTxPreferance,
     enabledSlidingCamera:
-      parsedResults[1] ?? defaultValues.enabledSlidingCamera,
-    userFaceIDPereferance:
-      parsedResults[2] ?? defaultValues.userFaceIDPereferance,
-    fiatCurrenciesList: parsedResults[3] || defaultValues.fiatCurrenciesList,
-    failedTransactions: parsedResults[4] || defaultValues.failedTransactions,
-    satDisplay: parsedResults[5] || defaultValues.satDisplay,
-    enabledEcash: parsedResults[6] ?? defaultValues.enabledEcash,
-    hideUnknownContacts: parsedResults[7] ?? defaultValues.hideUnknownContacts,
-    useTrampoline: parsedResults[8] ?? defaultValues.useTrampoline,
-    fastPaySettings: parsedResults[9] ?? defaultValues[QUICK_PAY_STORAGE_KEY],
+      parsedResults[0] ?? defaultValues.enabledSlidingCamera,
+    satDisplay: parsedResults[1] || defaultValues.satDisplay,
+    enabledEcash: parsedResults[2] ?? defaultValues.enabledEcash,
+    hideUnknownContacts: parsedResults[3] ?? defaultValues.hideUnknownContacts,
+    useTrampoline: parsedResults[4] ?? defaultValues.useTrampoline,
+    fastPaySettings: parsedResults[5] ?? defaultValues[QUICK_PAY_STORAGE_KEY],
     crashReportingSettings:
-      parsedResults[10] ?? defaultValues.crashReportingSettings,
-    enabledDeveloperSupport:
-      parsedResults[11] ?? defaultValues.enabledDeveloperSupport,
-    didViewNWCMessage: parsedResults[12] ?? defaultValues.didViewNWCMessage,
+      parsedResults[6] ?? defaultValues.crashReportingSettings,
+    didViewNWCMessage: parsedResults[7] ?? defaultValues.didViewNWCMessage,
     userSelectedLanguage:
-      parsedResults[13] ?? defaultValues.userSelectedLanguage,
+      parsedResults[8] ?? defaultValues.userSelectedLanguage,
     nwc_identity_pub_key:
-      parsedResults[14] ?? defaultValues[NWC_IDENTITY_PUB_KEY],
+      parsedResults[9] ?? defaultValues[NWC_IDENTITY_PUB_KEY],
     userBalanceDenomination:
-      parsedResults[15] ?? defaultValues.userBalanceDenomination,
-    didViewSeedPhrase: parsedResults[16] ?? defaultValues.didViewSeedPhrase,
-    enabledBTKNTokens: parsedResults[17] ?? defaultValues.enabledBTKNTokens,
-    defaultSpendToken: parsedResults[18] ?? defaultValues.defaultSpendToken,
-    thousandsSeperator: parsedResults[19] ?? defaultValues.thousandsSeperator,
+      parsedResults[10] ?? defaultValues.userBalanceDenomination,
+    didViewSeedPhrase: parsedResults[11] ?? defaultValues.didViewSeedPhrase,
+    enabledBTKNTokens: parsedResults[12] ?? defaultValues.enabledBTKNTokens,
+    defaultSpendToken: parsedResults[13] ?? defaultValues.defaultSpendToken,
+    thousandsSeperator: parsedResults[14] ?? defaultValues.thousandsSeperator,
     enabledLiquidAutoSwap:
-      parsedResults[20] ?? defaultValues.enabledLiquidAutoSwap,
-    pinnedAccounts: parsedResults[21] ?? defaultValues.pinnedAccounts,
-    monthlyBudget: parsedResults[22] ?? defaultValues.monthlyBudget,
-    bitrefillEmail: parsedResults[23] ?? defaultValues.bitrefillEmail,
-    spendAndReplace: parsedResults[24] ?? defaultValues.spendAndReplace,
+      parsedResults[15] ?? defaultValues.enabledLiquidAutoSwap,
+    pinnedAccounts: parsedResults[16] ?? defaultValues.pinnedAccounts,
+    monthlyBudget: parsedResults[17] ?? defaultValues.monthlyBudget,
+    bitrefillEmail: parsedResults[18] ?? defaultValues.bitrefillEmail,
+    spendAndReplace: parsedResults[19] ?? defaultValues.spendAndReplace,
     hideSmallPaymentsHomepage:
-      parsedResults[25] ?? defaultValues.hideSmallPaymentsHomepage,
+      parsedResults[20] ?? defaultValues.hideSmallPaymentsHomepage,
   };
 };
 

@@ -16,11 +16,7 @@ const {
 } = require('../../app/functions/localStorage');
 
 const expectedDefaults = () => ({
-  storedUserTxPereferance: 25,
   enabledSlidingCamera: false,
-  userFaceIDPereferance: false,
-  fiatCurrenciesList: [],
-  failedTransactions: [],
   satDisplay: 'symbol',
   enabledEcash: false,
   hideUnknownContacts: false,
@@ -30,11 +26,6 @@ const expectedDefaults = () => ({
     isCrashReportingEnabled: true,
     lastChangedInSettings: expect.any(Number),
     lastChangedWithFirebase: expect.any(Number),
-  }),
-  enabledDeveloperSupport: expect.objectContaining({
-    isEnabled: true,
-    baseFee: 4,
-    baseFeePercent: 0.004,
   }),
   didViewNWCMessage: false,
   userSelectedLanguage: 'en',
@@ -62,16 +53,14 @@ describe('fetchLocalStorageItems', () => {
       keys.map((key, index) => {
         switch (index) {
           case 0:
-            return [key, '50'];
-          case 3:
-            return [key, '["USD"]'];
-          case 5:
+            return [key, 'true'];
+          case 1:
             return [key, '{malformed'];
-          case 9:
+          case 5:
             return [key, '{"isFastPayEnabled":true,"fastPayThresholdSats":100}'];
-          case 13:
+          case 8:
             return [key, '"es"'];
-          case 21:
+          case 16:
             return [key, '["account-a","account-b"]'];
           default:
             return [key, null];
@@ -83,8 +72,7 @@ describe('fetchLocalStorageItems', () => {
 
     expect(result).toEqual({
       ...expectedDefaults(),
-      storedUserTxPereferance: 50,
-      fiatCurrenciesList: ['USD'],
+      enabledSlidingCamera: true,
       satDisplay: 'symbol',
       fastPaySettings: {
         isFastPayEnabled: true,

@@ -5,7 +5,6 @@ import {
   getDateXDaysAgo,
 } from './rotateAddressDateChecker';
 import {
-  MIN_CHANNEL_OPEN_FEE,
   NWC_IDENTITY_PUB_KEY,
   QUICK_PAY_STORAGE_KEY,
   SPEND_AND_REPLACE_STORAGE_KEY,
@@ -85,18 +84,13 @@ export default async function initializeUserSettingsFromHistory({
     }
 
     let {
-      storedUserTxPereferance,
       enabledSlidingCamera,
-      userFaceIDPereferance,
-      fiatCurrenciesList,
-      failedTransactions,
       satDisplay,
       enabledEcash,
       hideUnknownContacts,
       useTrampoline,
       fastPaySettings,
       crashReportingSettings,
-      enabledDeveloperSupport,
       didViewNWCMessage,
       userSelectedLanguage,
       nwc_identity_pub_key,
@@ -193,21 +187,9 @@ export default async function initializeUserSettingsFromHistory({
       },
     };
 
-    const liquidSwaps = blitzStoredData.liquidSwaps || [];
-
     // Pre-appData accounts kept chatGPT at the top level; passed through so its
     // conversation still gets imported into local storage.
     const chatGPT = blitzStoredData.chatGPT || { credits: 0 };
-    const liquidWalletSettings = blitzStoredData.liquidWalletSettings || {
-      autoChannelRebalance: true,
-      autoChannelRebalancePercantage: 90,
-      regulateChannelOpen: true,
-      regulatedChannelOpenSize: MIN_CHANNEL_OPEN_FEE, //sats
-      maxChannelOpenFee: 5000, //sats
-      isLightningEnabled: false, //dissabled by deafult
-      minAutoSwapAmount: 10000, //sats
-    };
-    let ecashWalletSettings = blitzStoredData.ecashWalletSettings;
     // let lrc20Settings = blitzStoredData.lrc20Settings;
 
     // const eCashInformation =
@@ -246,17 +228,6 @@ export default async function initializeUserSettingsFromHistory({
 
     // let lnurlPubKey = blitzStoredData.lnurlPubKey;
 
-    //added here for legecy people
-    liquidWalletSettings.regulatedChannelOpenSize =
-      liquidWalletSettings.regulatedChannelOpenSize < MIN_CHANNEL_OPEN_FEE
-        ? MIN_CHANNEL_OPEN_FEE
-        : liquidWalletSettings.regulatedChannelOpenSize;
-
-    if (isNaN(liquidWalletSettings?.maxChannelOpenFee)) {
-      liquidWalletSettings.maxChannelOpenFee = 5000;
-      needsToUpdate = true;
-    }
-
     if (!contacts.myProfile?.uniqueNameLower) {
       contacts.myProfile.uniqueNameLower =
         contacts.myProfile.uniqueName.toLowerCase();
@@ -279,14 +250,6 @@ export default async function initializeUserSettingsFromHistory({
       needsToUpdate = true;
     }
 
-    if (liquidWalletSettings.isLightningEnabled === undefined) {
-      liquidWalletSettings.isLightningEnabled = true;
-      needsToUpdate = true;
-    }
-    if (liquidWalletSettings.minAutoSwapAmount === undefined) {
-      liquidWalletSettings.minAutoSwapAmount = 10000;
-      needsToUpdate = true;
-    }
     if (contacts.myProfile.didEditProfile === undefined) {
       contacts.myProfile.didEditProfile = true;
       needsToUpdate = true;
@@ -301,13 +264,6 @@ export default async function initializeUserSettingsFromHistory({
     }
     if (enabledGiftCards === undefined) {
       enabledGiftCards = true;
-      needsToUpdate = true;
-    }
-    if (!ecashWalletSettings) {
-      ecashWalletSettings = {
-        maxReceiveAmountSat: 10_000,
-        maxEcashBalance: 25_000,
-      };
       needsToUpdate = true;
     }
     if (pushNotifications.isEnabled === undefined) {
@@ -414,18 +370,11 @@ export default async function initializeUserSettingsFromHistory({
     //   tempObject['exploreData'] = pastExploreData.data;
     // }
 
-    tempObject['homepageTxPreferance'] = storedUserTxPereferance;
     tempObject['userBalanceDenomination'] = userBalanceDenomination;
     tempObject['userSelectedLanguage'] = selectedLanguage;
-    tempObject['fiatCurrenciesList'] = fiatCurrenciesList;
     tempObject['fiatCurrency'] = fiatCurrency;
-    tempObject['userFaceIDPereferance'] = userFaceIDPereferance;
-    tempObject['liquidSwaps'] = liquidSwaps;
-    tempObject['failedTransactions'] = failedTransactions;
     tempObject['satDisplay'] = satDisplay;
     tempObject['uuid'] = publicKey;
-    tempObject['liquidWalletSettings'] = liquidWalletSettings;
-    tempObject['ecashWalletSettings'] = ecashWalletSettings;
     tempObject['enabledSlidingCamera'] = enabledSlidingCamera;
     tempObject['posSettings'] = posSettings;
     tempObject['enabledEcash'] = enabledEcash;
@@ -479,7 +428,6 @@ export default async function initializeUserSettingsFromHistory({
     };
     tempObject[QUICK_PAY_STORAGE_KEY] = fastPaySettings;
     tempObject['crashReportingSettings'] = crashReportingSettings;
-    tempObject['enabledDeveloperSupport'] = enabledDeveloperSupport;
     tempObject['didViewNWCMessage'] = didViewNWCMessage;
     tempObject[NWC_IDENTITY_PUB_KEY] = nwc_identity_pub_key;
     tempObject['accountsLnurl'] = blitzStoredData.accountsLnurl || {};
