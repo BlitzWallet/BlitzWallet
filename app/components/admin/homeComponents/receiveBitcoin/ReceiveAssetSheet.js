@@ -135,21 +135,21 @@ export default function ReceiveAssetSheet({
                       })
                     }
                   />,
-                  <ListRow
-                    key="networks"
-                    lead={
-                      <Disc
-                        tone={mode === 'light' ? 'white' : undefined}
-                        icon="Ellipsis"
-                      />
-                    }
-                    title={t('receive.otherNetworks')}
-                    sub={BTC_SOURCES.map(source =>
-                      t(`receive.btcSource_${source.chain}`),
-                    ).join(' · ')}
-                    onPress={() => goTo('networks')}
-                    showChevron
-                  />,
+                  // <ListRow
+                  //   key="networks"
+                  //   lead={
+                  //     <Disc
+                  //       tone={mode === 'light' ? 'white' : undefined}
+                  //       icon="Ellipsis"
+                  //     />
+                  //   }
+                  //   title={t('receive.otherNetworks')}
+                  //   sub={BTC_SOURCES.map(source =>
+                  //     t(`receive.btcSource_${source.chain}`),
+                  //   ).join(' · ')}
+                  //   onPress={() => goTo('networks')}
+                  //   showChevron
+                  // />,
                 ]}
           </ListCard>
         </View>

@@ -3537,6 +3537,7 @@
       }
     },
     "accumulationAddresses": {
+      "legacyBadge": "Antigua",
       "title": "Direcciones de acumulación",
       "subtitle": "Convierte automáticamente stablecoins a BTC o dólares",
       "navTitle": "Direcciones",
@@ -3574,7 +3575,39 @@
         "selectAddress": "Seleccionar dirección",
         "viewAll": "Ver todas las direcciones",
         "selectAddressSub": "Tienes {{count}} direcciones de {{asset}} en {{chain}}.",
-        "created": "Creado el {{date}}"
+        "created": "Creado el {{date}}",
+        "minimum": "Depósito mínimo: {{amount}}. Los depósitos más pequeños se retienen hasta que se acumule lo suficiente.",
+        "legacyNote": "Esta es una dirección más antigua. Sigue convirtiendo depósitos, pero las direcciones nuevas muestran el historial de depósitos y admiten reembolsos.",
+        "refresh": "Actualizar"
+      },
+      "deposits": {
+        "title": "Depósitos",
+        "empty": "Aún no hay depósitos",
+        "loadError": "No se pudieron cargar los depósitos. Inténtalo de nuevo.",
+        "loadMore": "Cargar más",
+        "unsupportedToken": "Token no compatible",
+        "requestRefund": "Solicitar reembolso",
+        "status": {
+          "converted": "Convertido",
+          "processing": "Procesando",
+          "held": "Retenido — no convertido",
+          "refund_requested": "Reembolso solicitado",
+          "refunded": "Reembolsado",
+          "needs_support": "Contactar con soporte"
+        }
+      },
+      "refund": {
+        "title": "Solicitar un reembolso",
+        "body": "Introduce una dirección que controles en {{chain}} y que pueda recibir {{asset}}. Se deducen las comisiones de red. El depósito aparecerá como reembolsado solo después de enviarse el reembolso.",
+        "placeholder": "Dirección de reembolso",
+        "confirm": "Solicitar reembolso",
+        "requested": "Reembolso solicitado. Aparecerá como reembolsado cuando se haya enviado.",
+        "errors": {
+          "invalidAddress": "Esa no es una dirección válida para esta red.",
+          "notAvailable": "No hay reembolso disponible para este depósito.",
+          "support": "Este reembolso necesita ayuda del soporte.",
+          "tryAgain": "No se pudo solicitar el reembolso. Inténtalo de nuevo."
+        }
       },
       "create": {
         "pickAsset": "Seleccionar moneda de pago",
@@ -3584,7 +3617,6 @@
         "alreadyExists": "Ya tienes una dirección para esta combinación",
         "convertDesc": "Tu {{asset}} en {{chain}} se convertirá en {{receiveCurrency}}",
         "createNewAddress": "Crear nueva dirección",
-        "limitReached": "Has alcanzado el número máximo de direcciones para esta opción.",
         "pickChainSub": "¿De dónde vendrá el dinero?",
         "pickDestinationSub": "{{asset}} en {{chain}} se convierte en…",
         "arrivesIn": "Llega a tu saldo en {{currency}}"
@@ -3597,6 +3629,8 @@
       },
       "errors": {
         "createFailed": "No se pudo crear la dirección. Inténtalo de nuevo.",
+        "routeUnavailable": "Esta ruta no está disponible ahora mismo. Prueba con otra red o inténtalo más tarde.",
+        "paused": "Esta dirección está en pausa y ahora mismo no convierte depósitos.",
         "deleteFailed": "No se pudo eliminar la dirección. Inténtalo de nuevo."
       }
     },

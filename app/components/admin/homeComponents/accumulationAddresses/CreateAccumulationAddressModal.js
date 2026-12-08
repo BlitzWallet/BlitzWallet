@@ -13,13 +13,11 @@ import {
   ACCUMULATION_CHAINS,
   ACCUMULATION_DESTINATIONS,
   getChainExpandHeight,
-  getAccumulationAddressLimit,
 } from '../../../../constants/accumulationAddresses';
 import useHandleBackPressNew from '../../../../hooks/useHandleBackPressNew';
 import { useGlobalInsets } from '../../../../../context-store/insetsProvider';
 import ChainRow from './chainRow';
 import useExpandAutoScroll from '../../../../hooks/useExpandAutoScroll';
-import { useGlobalContextProvider } from '../../../../../context-store/context';
 import AnimatedStep, {
   growThenStep,
   useStepSheetHeight,
@@ -44,8 +42,7 @@ export default function CreateAccumulationAddressModal({
   const navigate = useNavigation();
   const { t } = useTranslation();
   const { tokens } = GetThemeColors();
-  const { addresses, createAddress } = useAccumulationAddresses();
-  const { masterInfoObject } = useGlobalContextProvider();
+  const { createAddress } = useAccumulationAddresses();
   const { bottomPadding } = useGlobalInsets();
 
   const [step, setStep] = useState('chain');
@@ -57,17 +54,6 @@ export default function CreateAccumulationAddressModal({
     forcedDestination || null,
   );
   const [isCreating, setIsCreating] = useState(false);
-
-  const isPairAtCap = useCallback(
-    (chainId, asset, dest) =>
-      addresses.filter(
-        a =>
-          a.sourceChain === chainId &&
-          a.sourceAsset === asset &&
-          a.destinationAsset === dest,
-      ).length >= getAccumulationAddressLimit(masterInfoObject),
-    [addresses, masterInfoObject],
-  );
 
   const { scrollViewRef, handleRowLayout, onScroll, onLayout } =
     useExpandAutoScroll({
@@ -124,7 +110,6 @@ export default function CreateAccumulationAddressModal({
       sourceChain: selectedChain.id,
       sourceAsset: selectedAsset,
       destinationAsset: selectedDestination,
-      forceNew: true,
     });
     setIsCreating(false);
     if (result?.address) {
@@ -137,13 +122,15 @@ export default function CreateAccumulationAddressModal({
           selectedId: result.address.accumulationAddressId,
         }),
       );
-    } else if (result?.error === 'limit_reached') {
-      navigate.navigate('ErrorScreen', {
-        errorMessage: t('screens.accumulationAddresses.create.limitReached'),
-      });
     } else {
       navigate.navigate('ErrorScreen', {
-        errorMessage: t('screens.accumulationAddresses.errors.createFailed'),
+        errorMessage: t(
+          result?.error === 'route_unavailable'
+            ? 'screens.accumulationAddresses.errors.routeUnavailable'
+            : result?.error === 'paused'
+            ? 'screens.accumulationAddresses.errors.paused'
+            : 'screens.accumulationAddresses.errors.createFailed',
+        ),
       });
     }
   }, [
@@ -197,18 +184,7 @@ export default function CreateAccumulationAddressModal({
                     setSelectedAsset(asset);
                     goToStep(forcedDestination ? 'confirm' : 'destination');
                   }}
-                  isAssetTaken={
-                    forcedDestination
-                      ? asset => isPairAtCap(chain.id, asset, forcedDestination)
-                      : () => false
-                  }
-                  onDisabledAssetPress={() =>
-                    navigate.navigate('ErrorScreen', {
-                      errorMessage: t(
-                        'screens.accumulationAddresses.create.limitReached',
-                      ),
-                    })
-                  }
+                  isAssetTaken={() => false}
                 />
               </View>
             ))}
@@ -232,10 +208,9 @@ export default function CreateAccumulationAddressModal({
         <View style={styles.list}>
           <ListCard tone="flush">
             {ACCUMULATION_DESTINATIONS.map(dest => {
-              const atCap = isPairAtCap(selectedChain?.id, selectedAsset, dest);
               const currency = destinationLabel(dest, t);
               return (
-                <View key={dest} style={atCap && styles.disabledRow}>
+                <View key={dest}>
                   <ListRow
                     lead={
                       <AssetDisc
@@ -250,14 +225,6 @@ export default function CreateAccumulationAddressModal({
                     minHeight={64}
                     trailing="chevron"
                     onPress={() => {
-                      if (atCap) {
-                        navigate.navigate('ErrorScreen', {
-                          errorMessage: t(
-                            'screens.accumulationAddresses.create.limitReached',
-                          ),
-                        });
-                        return;
-                      }
                       setSelectedDestination(dest);
                       goToStep('confirm');
                     }}
@@ -323,7 +290,6 @@ const styles = StyleSheet.create({
   },
   list: { flexGrow: 0, flexShrink: 1 },
   rowTitle: { ...TYPE.body },
-  disabledRow: { opacity: 0.5 },
   confirmContent: {
     flex: 1,
     alignItems: 'center',

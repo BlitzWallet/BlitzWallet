@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Platform,
   StyleSheet,
@@ -27,7 +27,11 @@ import { useAccumulationAddresses } from '../../../../hooks/useAccumulationAddre
 import {
   ACCUMULATION_CHAINS,
   classifyReindexResponse,
+  classifyStandingDeposit,
+  formatDepositAmount,
+  formatMinimumUsd,
   getReindexThrottle,
+  isStandingAddress,
   REINDEX_TIMES_KEY,
 } from '../../../../constants/accumulationAddresses';
 import {
@@ -53,6 +57,12 @@ import Note from '../../../../functions/CustomElements/redesign/Note';
 import { FADE_TOP } from '../../../../functions/CustomElements/redesign/TopFade';
 import { destinationLabel, shortenAddress } from './AccumulationAddressCard';
 import useQrSize from '../../../../hooks/useQrSize';
+import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
+import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
+import TextButton from '../../../../functions/CustomElements/redesign/TextButton';
+import formatDate from '../../../../functions/formatDate';
+
+const T = 'screens.accumulationAddresses';
 
 function normalizeFileUri(uri) {
   return uri.startsWith('file://') ? uri : `file://${uri}`;
@@ -71,7 +81,8 @@ export default function AccumulationAddressDetail() {
   const contentWidth = Math.min(width, MAX_WEB_CONTENT_WIDTH) - 40;
   const { qrSize } = useQrSize();
   const { tokens } = GetThemeColors();
-  const { addressesForOption, deleteAddress } = useAccumulationAddresses();
+  const { addressesForOption, deleteAddress, createAddress, listDeposits } =
+    useAccumulationAddresses();
   const viewShotRef = useRef(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
@@ -83,6 +94,7 @@ export default function AccumulationAddressDetail() {
   const groupAddresses = addressesForOption(triple);
   const selected =
     groupAddresses.find(a => a.accumulationAddressId === selectedId) ??
+    groupAddresses.find(isStandingAddress) ??
     groupAddresses[0];
 
   // Leave the screen if the viewed option is emptied externally (e.g. another
@@ -93,6 +105,106 @@ export default function AccumulationAddressDetail() {
     if (groupAddresses.length > 0) hasHadAddressesRef.current = true;
     else if (hasHadAddressesRef.current && !isDeleting) navigate.goBack();
   }, [groupAddresses.length, isDeleting, navigate]);
+
+  const isStanding = isStandingAddress(selected);
+  const selectedKey = selected?.accumulationAddressId;
+  const selectedChain = selected?.sourceChain;
+  const selectedDestination = selected?.destinationAsset;
+  const selectedAsset = selected?.sourceAsset;
+  // null | 'route_unavailable' | 'paused': hides the address when the standing
+  // route can't currently convert deposits.
+  const [routeState, setRouteState] = useState(null);
+  const [deposits, setDeposits] = useState({
+    items: [],
+    nextOffset: null,
+    loading: false,
+    loadingMore: false,
+    error: false,
+  });
+
+  // Re-validate the route/minimum whenever a standing entry is shown.
+  useEffect(() => {
+    if (!isStanding) return;
+    let cancelled = false;
+    setRouteState(null);
+    createAddress({
+      sourceChain: selectedChain,
+      sourceAsset: selectedAsset,
+      destinationAsset: selectedDestination,
+    }).then(result => {
+      if (cancelled) return;
+      if (result?.error === 'route_unavailable' || result?.error === 'paused')
+        setRouteState(result.error);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isStanding,
+    selectedKey,
+    selectedChain,
+    selectedAsset,
+    selectedDestination,
+    createAddress,
+  ]);
+
+  const loadDeposits = useCallback(
+    async (offset = 0) => {
+      const more = offset > 0;
+      setDeposits(prev => ({
+        ...prev,
+        loading: !more,
+        loadingMore: more,
+        error: false,
+      }));
+      const result = await listDeposits(selectedDestination, offset);
+      if (result?.error || !Array.isArray(result?.deposits)) {
+        setDeposits(prev => ({
+          ...prev,
+          loading: false,
+          loadingMore: false,
+          error: true,
+        }));
+        return;
+      }
+      setDeposits(prev => ({
+        items: more ? [...prev.items, ...result.deposits] : result.deposits,
+        nextOffset: result.nextOffset ?? null,
+        loading: false,
+        loadingMore: false,
+        error: false,
+      }));
+    },
+    [listDeposits, selectedDestination],
+  );
+
+  useEffect(() => {
+    if (isStanding) loadDeposits(0);
+  }, [isStanding, selectedKey, loadDeposits]);
+
+  const chainDeposits = useMemo(
+    () => deposits.items.filter(d => d?.chain === selectedChain),
+    [deposits.items, selectedChain],
+  );
+
+  const handleRequestRefund = useCallback(
+    d => {
+      const amount = formatDepositAmount(d.amount, d.decimals);
+      navigate.navigate('CustomHalfModal', {
+        wantedContent: 'accumulationRefund',
+        sliderHight: 0.6,
+        depositId: d.id,
+        chain: d.chain,
+        asset: d.asset ?? selectedAsset,
+        destinationAsset: selectedDestination,
+        amountLabel: amount ? `${amount} ${d.asset ?? selectedAsset}` : '',
+        onDone: () => loadDeposits(0),
+      });
+    },
+    [navigate, selectedAsset, selectedDestination, loadDeposits],
+  );
+
+  const minimum = isStanding ? formatMinimumUsd(selected?.effectiveMinimum) : null;
 
   const chainLabel =
     ACCUMULATION_CHAINS.find(c => c.id === selected?.sourceChain)?.label ??
@@ -257,14 +369,29 @@ export default function AccumulationAddressDetail() {
             t,
           )}`}
           right={
-            <IconButton
-              icon="Trash2"
-              label="screens.accumulationAddresses.detail.deleteButton"
-              onPress={handleDelete}
-            />
+            isStanding ? undefined : (
+              <IconButton
+                icon="Trash2"
+                label="screens.accumulationAddresses.detail.deleteButton"
+                onPress={handleDelete}
+              />
+            )
           }
         />
         <CustomScrollView contentContainerStyle={styles.scrollContent}>
+          {routeState ? (
+            <View style={styles.note}>
+              <Note
+                tone="warn"
+                text={t(
+                  routeState === 'paused'
+                    ? `${T}.errors.paused`
+                    : `${T}.errors.routeUnavailable`,
+                )}
+              />
+            </View>
+          ) : (
+            <>
           {/* 200 ms cross-fade when another address in the group is picked */}
           <Animated.View
             key={selected.accumulationAddressId}
@@ -323,14 +450,98 @@ export default function AccumulationAddressDetail() {
               />
             )}
           </View>
+            </>
+          )}
+
+          {minimum && !routeState && (
+            <View style={styles.note}>
+              <Note text={t(`${T}.detail.minimum`, { amount: minimum })} />
+            </View>
+          )}
+          {!isStanding && (
+            <View style={styles.note}>
+              <Note text={t(`${T}.detail.legacyNote`)} />
+            </View>
+          )}
+
+          {isStanding && (
+            <View style={styles.deposits}>
+              <ThemeText
+                styles={styles.depositsTitle}
+                content={t(`${T}.deposits.title`)}
+              />
+              {deposits.loading ? (
+                <ThemeText
+                  styles={{ color: tokens.muted }}
+                  content={t('constants.loading')}
+                />
+              ) : deposits.error && !chainDeposits.length ? (
+                <ThemeText
+                  styles={{ color: tokens.muted }}
+                  content={t(`${T}.deposits.loadError`)}
+                />
+              ) : !chainDeposits.length ? (
+                <ThemeText
+                  styles={{ color: tokens.muted }}
+                  content={t(`${T}.deposits.empty`)}
+                />
+              ) : (
+                <ListCard>
+                  {chainDeposits.map(d => {
+                    const status = classifyStandingDeposit(d);
+                    const amount = formatDepositAmount(d.amount, d.decimals);
+                    const unsupported =
+                      d.code === 'standing_unsupported_asset' || amount == null;
+                    const date = d.observedAt
+                      ? formatDate(new Date(d.observedAt), 'dateTime')
+                      : '';
+                    return (
+                      <ListRow
+                        key={d.id}
+                        title={
+                          unsupported
+                            ? t(`${T}.deposits.unsupportedToken`)
+                            : `${amount} ${d.asset ?? ''}`.trim()
+                        }
+                        sub={[date, t(`${T}.deposits.status.${status}`)]
+                          .filter(Boolean)
+                          .join(' · ')}
+                        trailing={
+                          status === 'held' ? (
+                            <TextButton
+                              text={t(`${T}.deposits.requestRefund`)}
+                              onPress={() => handleRequestRefund(d)}
+                            />
+                          ) : undefined
+                        }
+                      />
+                    );
+                  })}
+                </ListCard>
+              )}
+              {deposits.nextOffset != null && (
+                <TextButton
+                  text={t(`${T}.deposits.loadMore`)}
+                  onPress={() => loadDeposits(deposits.nextOffset)}
+                  disabled={deposits.loadingMore}
+                />
+              )}
+            </View>
+          )}
         </CustomScrollView>
         <BottomActions>
           <CustomButton
             buttonStyles={styles.bottomButton}
             size="regular"
-            textContent={t('screens.accumulationAddresses.detail.reindex')}
-            actionFunction={handleAddressReindex}
-            useLoading={isCheckingBalance}
+            textContent={
+              isStanding
+                ? t(`${T}.detail.refresh`)
+                : t(`${T}.detail.reindex`)
+            }
+            actionFunction={
+              isStanding ? () => loadDeposits(0) : handleAddressReindex
+            }
+            useLoading={isStanding ? deposits.loading : isCheckingBalance}
           />
         </BottomActions>
       </View>
@@ -358,6 +569,8 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   note: { marginTop: 16 },
+  deposits: { marginTop: 24, gap: 12 },
+  depositsTitle: { ...TYPE.body },
   pillRow: { flexDirection: 'row', gap: 12, marginTop: 16 },
   pill: { flex: 1, width: 'auto' },
   bottomButton: { marginTop: CONTENT_KEYBOARD_OFFSET },

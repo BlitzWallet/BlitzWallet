@@ -445,6 +445,7 @@ export default async function initializeUserSettingsFromHistory({
         'nextChildDerivationIndex',
         'isChildAccount',
         'spendingLimit',
+        'accumulationAddresses',
       ].forEach(key => delete dbPayload[key]);
       // Deliberately not awaited. tempObject is already fully built in memory, so
       // this is pure persistence — and a firestore write promise only settles on

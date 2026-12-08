@@ -91,7 +91,7 @@ export default function ViewAllTxPage() {
       rawTxs &&
       buildActivitySections({
         transactions: rawTxs,
-        masterInfoObject,
+        tokens: sparkInformation.tokens,
         enabledLRC20: showTokensInformation,
         t,
       }),

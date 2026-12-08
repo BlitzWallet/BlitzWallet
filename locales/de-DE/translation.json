@@ -3537,6 +3537,7 @@
       }
     },
     "accumulationAddresses": {
+      "legacyBadge": "Legacy",
       "title": "Stablecoin-Adressen",
       "subtitle": "Stablecoins automatisch in BTC oder Dollar umwandeln",
       "navTitle": "Adressen",
@@ -3574,7 +3575,39 @@
         "selectAddress": "Adresse auswählen",
         "viewAll": "Alle Adressen anzeigen",
         "selectAddressSub": "Sie haben {{count}} {{asset}}-Adressen auf {{chain}}.",
-        "created": "Erstellt am {{date}}"
+        "created": "Erstellt am {{date}}",
+        "minimum": "Mindesteinzahlung: {{amount}}. Kleinere Einzahlungen werden zurückgehalten, bis genug eingegangen ist.",
+        "legacyNote": "Dies ist eine ältere Adresse. Sie konvertiert Einzahlungen weiterhin, aber neuere Adressen zeigen den Einzahlungsverlauf und unterstützen Erstattungen.",
+        "refresh": "Aktualisieren"
+      },
+      "deposits": {
+        "title": "Einzahlungen",
+        "empty": "Noch keine Einzahlungen",
+        "loadError": "Einzahlungen konnten nicht geladen werden. Bitte versuchen Sie es erneut.",
+        "loadMore": "Mehr laden",
+        "unsupportedToken": "Nicht unterstützter Token",
+        "requestRefund": "Erstattung anfordern",
+        "status": {
+          "converted": "Umgewandelt",
+          "processing": "Wird bearbeitet",
+          "held": "Zurückgehalten – nicht umgewandelt",
+          "refund_requested": "Erstattung angefordert",
+          "refunded": "Erstattet",
+          "needs_support": "Support kontaktieren"
+        }
+      },
+      "refund": {
+        "title": "Erstattung anfordern",
+        "body": "Geben Sie eine Adresse ein, die Sie auf {{chain}} kontrollieren und die {{asset}} empfangen kann. Netzwerkgebühren werden abgezogen. Die Einzahlung wird erst als erstattet angezeigt, nachdem die Erstattung gesendet wurde.",
+        "placeholder": "Erstattungsadresse",
+        "confirm": "Erstattung anfordern",
+        "requested": "Erstattung angefordert. Sie wird als erstattet angezeigt, sobald sie gesendet wurde.",
+        "errors": {
+          "invalidAddress": "Das ist keine gültige Adresse für dieses Netzwerk.",
+          "notAvailable": "Für diese Einzahlung ist keine Erstattung verfügbar.",
+          "support": "Diese Erstattung erfordert Unterstützung durch den Support.",
+          "tryAgain": "Erstattung konnte nicht angefordert werden. Bitte versuchen Sie es erneut."
+        }
       },
       "create": {
         "pickAsset": "Zahlungswährung auswählen",
@@ -3584,7 +3617,6 @@
         "alreadyExists": "Sie haben bereits eine Adresse für diese Kombination.",
         "convertDesc": "Ihre {{asset}} auf {{chain}} werden in {{receiveCurrency}} umgewandelt",
         "createNewAddress": "Neue Adresse erstellen",
-        "limitReached": "Sie haben die maximale Anzahl an Adressen für diese Option erreicht.",
         "pickChainSub": "Woher kommt das Geld?",
         "pickDestinationSub": "{{asset}} auf {{chain}} wird umgewandelt in…",
         "arrivesIn": "Kommt in Ihrem {{currency}}-Guthaben an"
@@ -3597,6 +3629,8 @@
       },
       "errors": {
         "createFailed": "Adresse konnte nicht erstellt werden. Bitte versuchen Sie es erneut.",
+        "routeUnavailable": "Diese Route ist derzeit nicht verfügbar. Versuchen Sie ein anderes Netzwerk oder versuchen Sie es später erneut.",
+        "paused": "Diese Adresse ist pausiert und konvertiert derzeit keine Einzahlungen.",
         "deleteFailed": "Adresse konnte nicht gelöscht werden. Bitte versuchen Sie es erneut."
       }
     },

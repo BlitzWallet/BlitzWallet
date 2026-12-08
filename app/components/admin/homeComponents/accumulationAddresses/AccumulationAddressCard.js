@@ -1,6 +1,9 @@
 import { StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { ACCUMULATION_CHAINS } from '../../../../constants/accumulationAddresses';
+import {
+  ACCUMULATION_CHAINS,
+  isStandingAddress,
+} from '../../../../constants/accumulationAddresses';
 import { Image } from 'expo-image';
 import { ICONS, TYPE } from '../../../../constants';
 import { useTranslation } from 'react-i18next';
@@ -94,6 +97,10 @@ export default function AccumulationAddressCard({ group }) {
           ? ` · ${t('screens.accumulationAddresses.addressCount', {
               count: group.count,
             })}`
+          : ''
+      }${
+        group.count === 1 && !isStandingAddress(group.representative)
+          ? ` · ${t('screens.accumulationAddresses.legacyBadge')}`
           : ''
       }`}
       subLines={1}
