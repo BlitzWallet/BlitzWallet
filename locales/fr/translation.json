@@ -1517,8 +1517,7 @@
       "title": "Exportez l'historique de vos paiements au format CSV (comma seperated value).",
       "paymentsCounter": "{{number}} paiements",
       "paymentsCounterTracker": "{{number}} de {{total}}",
-      "loadingMessage": "Chargement des transactions enregistrées",
-      "unit": "Unité"
+      "loadingMessage": "Chargement des transactions enregistrées"
     },
     "stablecoinSend": {
       "sendStablecoins": "Envoyer des Stablecoins",

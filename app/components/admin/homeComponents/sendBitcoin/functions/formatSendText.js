@@ -1,8 +1,8 @@
 import {
   formatSats,
-  formatToken,
   formatTyped,
 } from '../../../../../functions/displayAmount';
+import formatBalanceAmount from '../../../../../functions/formatNumber';
 import isFiatDustAmount from '../../../../../functions/isFiatDustAmount';
 
 // Display strings for the send pages' redesign heroes and rows. Same
@@ -24,10 +24,21 @@ const satsInDisplay = (sats, display, { masterInfoObject, fiatStats }) =>
 // `sats` is the same amount in sats: `amount` is already rounded to cents, so
 // only `sats` can tell that sub-cent fiat should not read "0.00".
 export function formatAmountText(amount, details, sats) {
-  const { masterInfoObject, primaryDisplay, isUsingLRC20, displayTokenTicker } =
-    details;
+  const {
+    masterInfoObject,
+    primaryDisplay,
+    isUsingLRC20,
+    tokenDecimals,
+    displayTokenTicker,
+  } = details;
+  // Typed, so shown as typed ("5." stays "5."), at the token's own precision.
   if (isUsingLRC20) {
-    return formatToken(amount, displayTokenTicker, { masterInfoObject });
+    return `${formatBalanceAmount(
+      amount,
+      false,
+      masterInfoObject,
+      tokenDecimals,
+    )} ${(displayTokenTicker || '').toUpperCase()}`.trim();
   }
   if (
     isFiatDustAmount({

@@ -1514,7 +1514,6 @@
       "txFees": "Transaction Fees (SAT)",
       "amount": "Amount (SAT)",
       "sent/received": "Sent/Received",
-      "unit": "Unit",
       "title": "Export your payment history in CSV (comma separated value) format.",
       "paymentsCounter": "{{number}} payments",
       "paymentsCounterTracker": "{{number}} of {{total}}",

@@ -1517,8 +1517,7 @@
       "title": "Exportera din betalningshistorik i CSV-format (kommaseparerat värde).",
       "paymentsCounter": "{{number}} Betalningar",
       "paymentsCounterTracker": "{{number}} av {{total}}",
-      "loadingMessage": "Läser in sparade transaktioner",
-      "unit": "Enhet"
+      "loadingMessage": "Läser in sparade transaktioner"
     },
     "stablecoinSend": {
       "sendStablecoins": "Skicka Stablecoins",

@@ -1517,8 +1517,7 @@
       "title": "Génneel jaar-jaaru sa fey yi ci melo CSV (comma separated value).",
       "paymentsCounter": "{{number}} fey",
       "paymentsCounterTracker": "{{number}} ci {{total}}",
-      "loadingMessage": "Mingi yeb jëflante yi ñu denc",
-      "unit": "Unite"
+      "loadingMessage": "Mingi yeb jëflante yi ñu denc"
     },
     "stablecoinSend": {
       "sendStablecoins": "Yónnee stablecoin",

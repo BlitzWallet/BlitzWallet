@@ -1531,8 +1531,7 @@
       "title": "Экспорт истории в CSV.",
       "paymentsCounter": "{{number}} платежей",
       "paymentsCounterTracker": "{{number}} из {{total}}",
-      "loadingMessage": "Загрузка транзакций",
-      "unit": "Единица"
+      "loadingMessage": "Загрузка транзакций"
     },
     "stablecoinSend": {
       "sendStablecoins": "Отправить стейблкоины",

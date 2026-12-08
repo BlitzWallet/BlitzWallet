@@ -91,7 +91,7 @@ export default function ViewAllTxPage() {
       rawTxs &&
       buildActivitySections({
         transactions: rawTxs,
-        tokens: sparkInformation.tokens,
+        masterInfoObject,
         enabledLRC20: showTokensInformation,
         t,
       }),
@@ -108,7 +108,7 @@ export default function ViewAllTxPage() {
     try {
       const response = await exportTransactionsCsv({
         accountId: sparkInformation.identityPubKey,
-        tokens: sparkInformation.tokens,
+        masterInfoObject,
         t,
       });
       if (response && !response.success) errorMessage = response.error;

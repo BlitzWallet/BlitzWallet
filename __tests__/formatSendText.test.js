@@ -41,4 +41,19 @@ describe('formatAmountText', () => {
     expect(formatAmountText('0.10', large, 100)).toBe('0.10 USD');
     expect(formatAmountText('0.00', large)).toBe('0.00 USD');
   });
+
+  it('shows a typed token amount as typed, with its ticker', () => {
+    const token = {
+      ...details,
+      isUsingLRC20: true,
+      tokenDecimals: 6,
+      displayTokenTicker: 'USDB',
+    };
+    expect(formatAmountText('5.', token)).toBe('5. USDB');
+    expect(formatAmountText('5', { ...token, displayTokenTicker: 'abc' })).toBe(
+      '5 ABC',
+    );
+    expect(formatAmountText('5.5', token)).toBe('5.5 USDB');
+    expect(formatAmountText('0.123456', token)).toBe('0.123456 USDB');
+  });
 });

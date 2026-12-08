@@ -1517,8 +1517,7 @@
       "title": "Exportieren Sie Ihren Zahlungsverlauf im CSV-Format (kommagetrennte Werte).",
       "paymentsCounter": "{{number}} Zahlungen",
       "paymentsCounterTracker": "{{number}} von {{total}}",
-      "loadingMessage": "Gespeicherte Transaktionen werden geladen…",
-      "unit": "Einheit"
+      "loadingMessage": "Gespeicherte Transaktionen werden geladen…"
     },
     "stablecoinSend": {
       "sendStablecoins": "Stablecoins senden",

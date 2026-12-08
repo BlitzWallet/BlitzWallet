@@ -9,12 +9,17 @@ import { crashlyticsLogReport } from '../../../../functions/crashlyticsLogs';
 import { useSparkWallet } from '../../../../../context-store/sparkContext';
 import { useTranslation } from 'react-i18next';
 import { getAllSparkTransactions } from '../../../../functions/spark/transactions';
-import formatTokensNumber from '../../../../functions/lrc20/formatTokensBalance';
+import { formatBalanceAmount } from '../../../../functions';
+import { useGlobalContextProvider } from '../../../../../context-store/context';
 import formatDate from '../../../../functions/formatDate';
 
 // Builds the CSV of every Spark tx and opens the share sheet. Resolves null
 // when there is nothing to export.
-export async function exportTransactionsCsv({ accountId, tokens, t }) {
+export async function exportTransactionsCsv({
+  accountId,
+  masterInfoObject,
+  t,
+}) {
   const allTxs = await getAllSparkTransactions({
     accountId,
   });
@@ -28,7 +33,6 @@ export async function exportTransactionsCsv({ accountId, tokens, t }) {
       t('wallet.exportTransactions.txFees'),
       t('wallet.exportTransactions.amount'),
       t('wallet.exportTransactions.sent/received'),
-      t('wallet.exportTransactions.unit'),
     ],
   ];
 
@@ -41,10 +45,6 @@ export async function exportTransactionsCsv({ accountId, tokens, t }) {
     try {
       const txDetails = JSON.parse(tx.details);
       const txDate = new Date(txDetails.time);
-      // CSV is data: plain numbers, token rows in token units, not base units.
-      const tokenMetadata = txDetails.isLRC20Payment
-        ? tokens?.[txDetails.LRC20Token]?.tokenMetadata
-        : null;
 
       const formattedTx = [
         tx.paymentType,
@@ -53,15 +53,11 @@ export async function exportTransactionsCsv({ accountId, tokens, t }) {
             String(txDetails.description).replace(/^[=+\-@\t\r]/, "'$&")
           : t('constants.noDescription'),
         formatDate(txDate, 'sortable'),
-        String(txDetails.fee ?? 0),
-        tokenMetadata
-          ? formatTokensNumber(txDetails.amount, tokenMetadata.decimals)
-          : String(txDetails.amount ?? 0),
+        formatBalanceAmount(txDetails.fee, undefined, masterInfoObject),
+        formatBalanceAmount(txDetails.amount, undefined, masterInfoObject),
         txDetails.direction === 'OUTGOING'
           ? t('constants.sent')
           : t('constants.received'),
-        tokenMetadata?.tokenTicker ||
-          (txDetails.isLRC20Payment ? txDetails.LRC20Token : 'SAT'),
       ];
       formatedData.push(formattedTx);
     } catch (err) {
@@ -85,6 +81,7 @@ export default function ConfirmExportPayments({
   startExport,
   handleBackPressFunction,
 }) {
+  const { masterInfoObject } = useGlobalContextProvider();
   const navigate = useNavigation();
   const { sparkInformation } = useSparkWallet();
   const { tokens } = GetThemeColors();
@@ -95,7 +92,7 @@ export default function ConfirmExportPayments({
       try {
         const response = await exportTransactionsCsv({
           accountId: sparkInformation.identityPubKey,
-          tokens: sparkInformation.tokens,
+          masterInfoObject,
           t,
         });
         if (!response) return;
@@ -121,10 +118,11 @@ export default function ConfirmExportPayments({
       }
     }, 1000);
   }, [
+    masterInfoObject.thousandsSeperator,
+    masterInfoObject.userSelectedLanguage,
     handleBackPressFunction,
     navigate,
     sparkInformation.identityPubKey,
-    sparkInformation.tokens,
     t,
   ]);
 

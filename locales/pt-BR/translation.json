@@ -1517,8 +1517,7 @@
       "title": "Exporte seu histórico de pagamentos no formato CSV (valores separados por vírgula).",
       "paymentsCounter": "{{number}} pagamentos",
       "paymentsCounterTracker": "{{number}} do {{total}}",
-      "loadingMessage": "Carregando transações salvas",
-      "unit": "Unidade"
+      "loadingMessage": "Carregando transações salvas"
     },
     "stablecoinSend": {
       "sendStablecoins": "Enviar dólar digital",
