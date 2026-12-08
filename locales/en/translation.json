@@ -3537,6 +3537,7 @@
       }
     },
     "accumulationAddresses": {
+      "legacyBadge": "Legacy",
       "title": "Accumulation addresses",
       "subtitle": "Auto-convert stablecoins to BTC or Dollars",
       "navTitle": "Addresses",
@@ -3574,7 +3575,39 @@
         "selectAddress": "Select address",
         "viewAll": "View All Addresses",
         "selectAddressSub": "You have {{count}} {{asset}} addresses on {{chain}}.",
-        "created": "Created {{date}}"
+        "created": "Created {{date}}",
+        "minimum": "Minimum deposit: {{amount}}. Smaller deposits are held until enough arrives.",
+        "legacyNote": "This is an older address. It still converts deposits, but newer addresses show deposit history and support refunds.",
+        "refresh": "Refresh"
+      },
+      "deposits": {
+        "title": "Deposits",
+        "empty": "No deposits yet",
+        "loadError": "Couldn't load deposits. Please try again.",
+        "loadMore": "Load more",
+        "unsupportedToken": "Unsupported token",
+        "requestRefund": "Request refund",
+        "status": {
+          "converted": "Converted",
+          "processing": "Processing",
+          "held": "Held — not converted",
+          "refund_requested": "Refund requested",
+          "refunded": "Refunded",
+          "needs_support": "Contact support"
+        }
+      },
+      "refund": {
+        "title": "Request a refund",
+        "body": "Enter an address you control on {{chain}} that can receive {{asset}}. Network fees are deducted. The deposit shows as refunded only after the refund is sent.",
+        "placeholder": "Refund address",
+        "confirm": "Request refund",
+        "requested": "Refund requested. It will show as refunded once it's sent.",
+        "errors": {
+          "invalidAddress": "That isn't a valid address for this chain.",
+          "notAvailable": "A refund isn't available for this deposit.",
+          "support": "This refund needs help from support.",
+          "tryAgain": "Couldn't request the refund. Please try again."
+        }
       },
       "create": {
         "pickAsset": "Select Payment Currency",
@@ -3584,7 +3617,6 @@
         "alreadyExists": "You already have an address for this combination",
         "convertDesc": "Your {{asset}} on {{chain}} will be converted into {{receiveCurrency}}.",
         "createNewAddress": "Create New Address",
-        "limitReached": "You've reached the maximum number of addresses for this option.",
         "pickChainSub": "Where will the money come from?",
         "pickDestinationSub": "{{asset}} on {{chain}} converts into…",
         "arrivesIn": "Arrives in your {{currency}} balance"
@@ -3597,6 +3629,8 @@
       },
       "errors": {
         "createFailed": "Failed to create address. Please try again.",
+        "routeUnavailable": "This route isn't available right now. Try another chain or try again later.",
+        "paused": "This address is paused and isn't converting deposits right now.",
         "deleteFailed": "Failed to delete address. Please try again."
       }
     },

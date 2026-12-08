@@ -3537,6 +3537,7 @@
       }
     },
     "accumulationAddresses": {
+      "legacyBadge": "Äldre",
       "title": "Ackumuleringsadresser",
       "subtitle": "Konvertera automatiskt stablecoins till BTC eller dollar",
       "navTitle": "Adresser",
@@ -3574,7 +3575,39 @@
         "selectAddress": "Välj adress",
         "viewAll": "Visa alla adresser",
         "selectAddressSub": "Du har {{count}} {{asset}}-adresser på {{chain}}.",
-        "created": "Skapad {{date}}"
+        "created": "Skapad {{date}}",
+        "minimum": "Minsta insättning: {{amount}}. Mindre insättningar hålls kvar tills tillräckligt mycket har anlänt.",
+        "legacyNote": "Det här är en äldre adress. Den konverterar fortfarande insättningar, men nyare adresser visar insättningshistorik och stöder återbetalningar.",
+        "refresh": "Uppdatera"
+      },
+      "deposits": {
+        "title": "Insättningar",
+        "empty": "Inga insättningar än",
+        "loadError": "Det gick inte att läsa in insättningar. Försök igen.",
+        "loadMore": "Läs in fler",
+        "unsupportedToken": "Token som inte stöds",
+        "requestRefund": "Begär återbetalning",
+        "status": {
+          "converted": "Konverterad",
+          "processing": "Bearbetas",
+          "held": "Kvarhållen — inte konverterad",
+          "refund_requested": "Återbetalning begärd",
+          "refunded": "Återbetald",
+          "needs_support": "Kontakta supporten"
+        }
+      },
+      "refund": {
+        "title": "Begär återbetalning",
+        "body": "Ange en adress som du kontrollerar på {{chain}} och som kan ta emot {{asset}}. Nätverksavgifter dras av. Insättningen visas som återbetald först när återbetalningen har skickats.",
+        "placeholder": "Adress för återbetalning",
+        "confirm": "Begär återbetalning",
+        "requested": "Återbetalning begärd. Den visas som återbetald när den har skickats.",
+        "errors": {
+          "invalidAddress": "Det är inte en giltig adress för den här kedjan.",
+          "notAvailable": "Ingen återbetalning är tillgänglig för den här insättningen.",
+          "support": "Den här återbetalningen behöver hjälp från supporten.",
+          "tryAgain": "Det gick inte att begära återbetalningen. Försök igen."
+        }
       },
       "create": {
         "pickAsset": "Välj betalningsvaluta",
@@ -3584,7 +3617,6 @@
         "alreadyExists": "Du har redan en adress för denna kombination",
         "convertDesc": "Din {{asset}} på {{chain}} kommer att konverteras till {{receiveCurrency}}",
         "createNewAddress": "Skapa ny adress",
-        "limitReached": "Du har nått det maximala antalet adresser för detta alternativ.",
         "pickChainSub": "Varifrån kommer pengarna?",
         "pickDestinationSub": "{{asset}} på {{chain}} omvandlas till…",
         "arrivesIn": "Anländer till ditt saldo i {{currency}}"
@@ -3597,6 +3629,8 @@
       },
       "errors": {
         "createFailed": "Det gick inte att skapa adressen. Försök igen.",
+        "routeUnavailable": "Den här vägen är inte tillgänglig just nu. Prova en annan kedja eller försök igen senare.",
+        "paused": "Den här adressen är pausad och konverterar inte insättningar just nu.",
         "deleteFailed": "Det gick inte att ta bort adressen. Försök igen."
       }
     },

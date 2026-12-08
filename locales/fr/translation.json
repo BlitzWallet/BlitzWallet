@@ -3537,6 +3537,7 @@
       }
     },
     "accumulationAddresses": {
+      "legacyBadge": "Ancienne",
       "title": "Adresses d’accumulation",
       "subtitle": "Convertissez automatiquement les stablecoins en BTC ou en dollars",
       "navTitle": "Adresses",
@@ -3574,7 +3575,39 @@
         "selectAddress": "Sélectionner une adresse",
         "viewAll": "Voir toutes les adresses",
         "selectAddressSub": "Vous avez {{count}} adresses {{asset}} sur {{chain}}.",
-        "created": "Créé le {{date}}"
+        "created": "Créé le {{date}}",
+        "minimum": "Dépôt minimum : {{amount}}. Les dépôts plus petits sont conservés jusqu’à ce que le montant suffisant soit atteint.",
+        "legacyNote": "Il s’agit d’une ancienne adresse. Elle convertit toujours les dépôts, mais les nouvelles adresses affichent l’historique des dépôts et prennent en charge les remboursements.",
+        "refresh": "Actualiser"
+      },
+      "deposits": {
+        "title": "Dépôts",
+        "empty": "Aucun dépôt pour l’instant",
+        "loadError": "Impossible de charger les dépôts. Veuillez réessayer.",
+        "loadMore": "Charger plus",
+        "unsupportedToken": "Jeton non pris en charge",
+        "requestRefund": "Demander un remboursement",
+        "status": {
+          "converted": "Converti",
+          "processing": "En cours de traitement",
+          "held": "Retenu — non converti",
+          "refund_requested": "Remboursement demandé",
+          "refunded": "Remboursé",
+          "needs_support": "Contacter le support"
+        }
+      },
+      "refund": {
+        "title": "Demander un remboursement",
+        "body": "Saisissez une adresse que vous contrôlez sur {{chain}} et pouvant recevoir des {{asset}}. Les frais de réseau sont déduits. Le dépôt n’apparaîtra comme remboursé qu’une fois le remboursement envoyé.",
+        "placeholder": "Adresse de remboursement",
+        "confirm": "Demander un remboursement",
+        "requested": "Remboursement demandé. Il apparaîtra comme remboursé dès son envoi.",
+        "errors": {
+          "invalidAddress": "Cette adresse n’est pas valide pour ce réseau.",
+          "notAvailable": "Aucun remboursement n’est disponible pour ce dépôt.",
+          "support": "Ce remboursement nécessite l’aide du support.",
+          "tryAgain": "Impossible de demander le remboursement. Veuillez réessayer."
+        }
       },
       "create": {
         "pickAsset": "Sélectionner la devise de paiement",
@@ -3584,7 +3617,6 @@
         "alreadyExists": "Vous avez déjà une adresse pour cette combinaison",
         "convertDesc": "Votre {{asset}} sur {{chain}} sera converti en {{receiveCurrency}}",
         "createNewAddress": "Créer une nouvelle adresse",
-        "limitReached": "Vous avez atteint le nombre maximal d'adresses pour cette option.",
         "pickChainSub": "D'où viendra l'argent ?",
         "pickDestinationSub": "{{asset}} sur {{chain}} est converti en…",
         "arrivesIn": "Arrive sur votre solde en {{currency}}"
@@ -3597,6 +3629,8 @@
       },
       "errors": {
         "createFailed": "Échec de la création de l’adresse. Veuillez réessayer.",
+        "routeUnavailable": "Cet itinéraire n’est pas disponible pour le moment. Essayez un autre réseau ou réessayez plus tard.",
+        "paused": "Cette adresse est en pause et ne convertit pas les dépôts pour le moment.",
         "deleteFailed": "Échec de la suppression de l’adresse. Veuillez réessayer."
       }
     },

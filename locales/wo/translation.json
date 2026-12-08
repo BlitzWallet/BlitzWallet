@@ -3537,6 +3537,7 @@
       }
     },
     "accumulationAddresses": {
+      "legacyBadge": "Bu ragg",
       "title": "Adreesu dajale yi",
       "subtitle": "Wecci stablecoin yi boppam ci BTC walla Dolaar",
       "navTitle": "Adrees yi",
@@ -3574,7 +3575,39 @@
         "selectAddress": "Tànnal adrees",
         "viewAll": "Xool adrees yi yépp",
         "selectAddressSub": "Am nga {{count}} adreesu {{asset}} ci {{chain}}.",
-        "created": "Sos nañu ko {{date}}"
+        "created": "Sos nañu ko {{date}}",
+        "minimum": "Dugal bu néew néew: {{amount}}. Dugal yu gën a néew dañu leen di tëj ba xaalis bi tollu.",
+        "legacyNote": "Adrees bu ragg la. Dafay wecci dugal yi ba noppi, waaye adrees yu bees dañu di wone taariixu dugal yi te dañu di delloo xaalis.",
+        "refresh": "Yeesal"
+      },
+      "deposits": {
+        "title": "Dugal yi",
+        "empty": "Amul dugal ba léegi",
+        "loadError": "Mënunu yóbbu dugal yi. Jéemaatal.",
+        "loadMore": "Yóbbu yeneen",
+        "unsupportedToken": "Token bi ñu nanguwul",
+        "requestRefund": "Laaj delloo xaalis",
+        "status": {
+          "converted": "Wecci nañu ko",
+          "processing": "Mingi dox",
+          "held": "Tëj nañu ko — wecciñu ko",
+          "refund_requested": "Laaj nañu delloo xaalis",
+          "refunded": "Delloo nañu ko",
+          "needs_support": "Jokkoo ak ndimbal"
+        }
+      },
+      "refund": {
+        "title": "Laaj delloo xaalis",
+        "body": "Bindal adrees bu sa kontorol ci {{chain}} bu mën a jot {{asset}}. Njëgu rezo dañu koy jële. Dugal bi dina wone rekk ne delloo nañu ko su ñu yónnee xaalis bi.",
+        "placeholder": "Adreesu delloo",
+        "confirm": "Laaj delloo xaalis",
+        "requested": "Laaj nañu delloo xaalis. Dina wone ne delloo nañu ko su ñu ko yónnee.",
+        "errors": {
+          "invalidAddress": "Adrees bii baaxul ci rezo bii.",
+          "notAvailable": "Amul delloo bu jàppandi ci dugal bii.",
+          "support": "Delloo bii dafay laaj ndimbal.",
+          "tryAgain": "Mënunu laaj delloo xaalis. Jéemaatal."
+        }
       },
       "create": {
         "pickAsset": "Tànnal xeetu xaalis bu fey bi",
@@ -3584,7 +3617,6 @@
         "alreadyExists": "Am nga ba noppi adrees ngir boole bii",
         "convertDesc": "Sa {{asset}} ci {{chain}} dinañu ko wecci ci {{receiveCurrency}}.",
         "createNewAddress": "Sos adrees bu bees",
-        "limitReached": "Agsi nga ci limu adrees bu gën a bari ci tànneef bii.",
         "pickChainSub": "Fan la xaalis bi di jóge?",
         "pickDestinationSub": "{{asset}} ci {{chain}} dafay soppiku jëm ci...",
         "arrivesIn": "Dina agsi ci sa xaalisu {{currency}}"
@@ -3597,6 +3629,8 @@
       },
       "errors": {
         "createFailed": "Mënunu sos adrees bi. Jéemaatal.",
+        "routeUnavailable": "Yoon bii amul léegi. Jéemaal beneen rezo walla jéemaatal ci kanam.",
+        "paused": "Adrees bii dañu ko taxawal te léegi dafay wecci dugal yi.",
         "deleteFailed": "Mënunu far adrees bi. Jéemaatal."
       }
     },

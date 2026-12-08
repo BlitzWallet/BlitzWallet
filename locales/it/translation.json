@@ -3537,6 +3537,7 @@
       }
     },
     "accumulationAddresses": {
+      "legacyBadge": "Legacy",
       "title": "Indirizzi di accumulo",
       "subtitle": "Converti automaticamente stablecoin in BTC o dollari",
       "navTitle": "Indirizzi",
@@ -3574,7 +3575,39 @@
         "selectAddress": "Seleziona indirizzo",
         "viewAll": "Visualizza tutti gli indirizzi",
         "selectAddressSub": "Hai {{count}} indirizzi {{asset}} su {{chain}}.",
-        "created": "Creato il {{date}}"
+        "created": "Creato il {{date}}",
+        "minimum": "Deposito minimo: {{amount}}. I depositi più piccoli vengono trattenuti finché non si raggiunge l’importo sufficiente.",
+        "legacyNote": "Questo è un indirizzo più vecchio. Converte ancora i depositi, ma i nuovi indirizzi mostrano la cronologia dei depositi e supportano i rimborsi.",
+        "refresh": "Aggiorna"
+      },
+      "deposits": {
+        "title": "Depositi",
+        "empty": "Nessun deposito per ora",
+        "loadError": "Impossibile caricare i depositi. Riprova.",
+        "loadMore": "Carica altri",
+        "unsupportedToken": "Token non supportato",
+        "requestRefund": "Richiedi rimborso",
+        "status": {
+          "converted": "Convertito",
+          "processing": "In elaborazione",
+          "held": "Trattenuto — non convertito",
+          "refund_requested": "Rimborso richiesto",
+          "refunded": "Rimborsato",
+          "needs_support": "Contatta il supporto"
+        }
+      },
+      "refund": {
+        "title": "Richiedi un rimborso",
+        "body": "Inserisci un indirizzo che controlli su {{chain}} e che possa ricevere {{asset}}. Le commissioni di rete vengono detratte. Il deposito risulta rimborsato solo dopo l’invio del rimborso.",
+        "placeholder": "Indirizzo di rimborso",
+        "confirm": "Richiedi rimborso",
+        "requested": "Rimborso richiesto. Risulterà rimborsato una volta inviato.",
+        "errors": {
+          "invalidAddress": "Non è un indirizzo valido per questa rete.",
+          "notAvailable": "Non è disponibile alcun rimborso per questo deposito.",
+          "support": "Questo rimborso richiede l’aiuto del supporto.",
+          "tryAgain": "Impossibile richiedere il rimborso. Riprova."
+        }
       },
       "create": {
         "pickAsset": "Seleziona valuta di pagamento",
@@ -3584,7 +3617,6 @@
         "alreadyExists": "Hai già un indirizzo per questa combinazione",
         "convertDesc": "Il tuo {{asset}} su {{chain}} verrà convertito in {{receiveCurrency}}",
         "createNewAddress": "Crea nuovo indirizzo",
-        "limitReached": "Hai raggiunto il numero massimo di indirizzi per questa opzione.",
         "pickChainSub": "Da dove arriverà il denaro?",
         "pickDestinationSub": "{{asset}} su {{chain}} viene convertito in…",
         "arrivesIn": "Arriva nel tuo saldo in {{currency}}"
@@ -3597,6 +3629,8 @@
       },
       "errors": {
         "createFailed": "Creazione dell’indirizzo non riuscita. Riprova.",
+        "routeUnavailable": "Questa rotta non è disponibile al momento. Prova un’altra rete o riprova più tardi.",
+        "paused": "Questo indirizzo è in pausa e al momento non converte i depositi.",
         "deleteFailed": "Eliminazione dell’indirizzo non riuscita. Riprova."
       }
     },

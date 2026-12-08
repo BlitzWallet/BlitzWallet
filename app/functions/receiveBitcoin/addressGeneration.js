@@ -303,11 +303,8 @@ export async function initializeAddressProcess(wolletInfo) {
         throw new Error('errormessages.stablecoinInvoiceError');
       }
 
-      // createAddress returns { address: string } for existing, { address: object } for new
-      const depositAddress =
-        typeof result.address === 'string'
-          ? result.address
-          : result.address?.depositAddress;
+      // createAddress always returns { address: <standing entry object> }
+      const depositAddress = result.address?.depositAddress;
 
       stateTracker = {
         generatedAddress: depositAddress,

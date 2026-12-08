@@ -3537,6 +3537,7 @@
       }
     },
     "accumulationAddresses": {
+      "legacyBadge": "Antigo",
       "title": "Conversão automática",
       "subtitle": "Converta automaticamente USDT ou USDC em BTC ou dólares USDB",
       "navTitle": "Conversão automática",
@@ -3574,7 +3575,39 @@
         "selectAddress": "Selecionar endereço",
         "viewAll": "Ver todos os endereços",
         "selectAddressSub": "Você tem {{count}} endereços {{asset}} na rede {{chain}}.",
-        "created": "Criado em {{date}}"
+        "created": "Criado em {{date}}",
+        "minimum": "Depósito mínimo: {{amount}}. Depósitos menores ficam retidos até que o valor suficiente seja atingido.",
+        "legacyNote": "Este é um endereço mais antigo. Ele ainda converte depósitos, mas os endereços novos mostram o histórico de depósitos e aceitam reembolsos.",
+        "refresh": "Atualizar"
+      },
+      "deposits": {
+        "title": "Depósitos",
+        "empty": "Ainda não há depósitos",
+        "loadError": "Não foi possível carregar os depósitos. Tente novamente.",
+        "loadMore": "Carregar mais",
+        "unsupportedToken": "Token não suportado",
+        "requestRefund": "Solicitar reembolso",
+        "status": {
+          "converted": "Convertido",
+          "processing": "Processando",
+          "held": "Retido — não convertido",
+          "refund_requested": "Reembolso solicitado",
+          "refunded": "Reembolsado",
+          "needs_support": "Falar com o suporte"
+        }
+      },
+      "refund": {
+        "title": "Solicitar reembolso",
+        "body": "Informe um endereço que você controla em {{chain}} e que possa receber {{asset}}. As taxas de rede são descontadas. O depósito só aparece como reembolsado depois que o reembolso é enviado.",
+        "placeholder": "Endereço de reembolso",
+        "confirm": "Solicitar reembolso",
+        "requested": "Reembolso solicitado. Ele aparecerá como reembolsado assim que for enviado.",
+        "errors": {
+          "invalidAddress": "Esse não é um endereço válido para esta rede.",
+          "notAvailable": "Não há reembolso disponível para este depósito.",
+          "support": "Este reembolso precisa da ajuda do suporte.",
+          "tryAgain": "Não foi possível solicitar o reembolso. Tente novamente."
+        }
       },
       "create": {
         "pickAsset": "Selecionar moeda",
@@ -3584,7 +3617,6 @@
         "alreadyExists": "Você já tem um endereço para esta combinação",
         "convertDesc": "Seu {{asset}} na rede {{chain}} será convertido em {{receiveCurrency}}",
         "createNewAddress": "Criar novo endereço",
-        "limitReached": "Você atingiu o número máximo de endereços para esta opção.",
         "pickChainSub": "De onde virá o dinheiro?",
         "pickDestinationSub": "{{asset}} na {{chain}} é convertido em…",
         "arrivesIn": "Chega ao seu saldo em {{currency}}"
@@ -3597,6 +3629,8 @@
       },
       "errors": {
         "createFailed": "Falha ao criar endereço. Tente novamente.",
+        "routeUnavailable": "Esta rota não está disponível no momento. Tente outra rede ou tente novamente mais tarde.",
+        "paused": "Este endereço está pausado e não está convertendo depósitos no momento.",
         "deleteFailed": "Falha ao excluir endereço. Tente novamente."
       }
     },
