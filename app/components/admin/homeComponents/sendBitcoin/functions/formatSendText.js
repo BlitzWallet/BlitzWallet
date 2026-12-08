@@ -1,25 +1,29 @@
-import { displayDenominationWithDust } from '../../../../../functions/displayCorrectDenomination';
+import {
+  formatSats,
+  formatTyped,
+} from '../../../../../functions/displayAmount';
 import formatBalanceAmount from '../../../../../functions/formatNumber';
-import formatTypedAmount from '../../../../../functions/formatTypedAmount';
-import { DUST_PREFIX } from '../../../../../constants';
+import isFiatDustAmount from '../../../../../functions/isFiatDustAmount';
 
 // Display strings for the send pages' redesign heroes and rows. Same
 // denomination and rounding the old FormattedBalanceInput / FormattedSatText
 // lines used, in the display locked by useSendPaymentDetails. Text only: no
 // amount sent is derived from these.
-const inDisplay = (display, masterInfoObject) => ({
-  ...masterInfoObject,
-  userBalanceDenomination: display?.denomination === 'fiat' ? 'fiat' : 'sats',
-});
-
-// A converted amount; sub-cent fiat reads "<0.01" instead of "0.00".
-export function formatConvertedText(args) {
-  const { text, isDust } = displayDenominationWithDust(args);
-  return isDust ? `${DUST_PREFIX}${text}` : text;
-}
+const satsInDisplay = (sats, display, { masterInfoObject, fiatStats }) =>
+  formatSats(
+    sats,
+    { masterInfoObject, fiatStats },
+    {
+      as: display?.denomination === 'fiat' ? 'fiat' : 'sats',
+      currency: display?.forceCurrency,
+      rate: display?.forceFiatStats || fiatStats,
+    },
+  );
 
 // The typed or fixed amount, in the primary display (or the token's own unit).
-export function formatAmountText(amount, details) {
+// `sats` is the same amount in sats: `amount` is already rounded to cents, so
+// only `sats` can tell that sub-cent fiat should not read "0.00".
+export function formatAmountText(amount, details, sats) {
   const {
     masterInfoObject,
     primaryDisplay,
@@ -27,6 +31,7 @@ export function formatAmountText(amount, details) {
     tokenDecimals,
     displayTokenTicker,
   } = details;
+  // Typed, so shown as typed ("5." stays "5."), at the token's own precision.
   if (isUsingLRC20) {
     return `${formatBalanceAmount(
       amount,
@@ -35,35 +40,27 @@ export function formatAmountText(amount, details) {
       tokenDecimals,
     )} ${(displayTokenTicker || '').toUpperCase()}`.trim();
   }
-  return formatTypedAmount(amount, primaryDisplay, masterInfoObject);
+  if (
+    isFiatDustAmount({
+      amount: sats,
+      denomination: primaryDisplay?.denomination,
+      fiatStats: primaryDisplay?.forceFiatStats,
+    })
+  ) {
+    return formatFeeText(sats, details);
+  }
+  return formatTyped(amount, primaryDisplay, { masterInfoObject });
 }
 
 // The other denomination under the hero; a token shows its name instead.
 export function formatSecondaryText(sats, details) {
-  const {
-    masterInfoObject,
-    secondaryDisplay,
-    fiatStats,
-    isUsingLRC20,
-    seletctedToken,
-  } = details;
+  const { secondaryDisplay, isUsingLRC20, seletctedToken } = details;
   if (isUsingLRC20) return seletctedToken?.tokenMetadata?.tokenName || '';
   if (!secondaryDisplay) return '';
-  return formatConvertedText({
-    amount: sats,
-    masterInfoObject: inDisplay(secondaryDisplay, masterInfoObject),
-    forceCurrency: secondaryDisplay.forceCurrency,
-    fiatStats: secondaryDisplay.forceFiatStats || fiatStats,
-  });
+  return satsInDisplay(sats, secondaryDisplay, details);
 }
 
 // A sat amount (the fee) in the primary display.
 export function formatFeeText(sats, details) {
-  const { masterInfoObject, primaryDisplay, fiatStats } = details;
-  return formatConvertedText({
-    amount: sats,
-    masterInfoObject: inDisplay(primaryDisplay, masterInfoObject),
-    forceCurrency: primaryDisplay.forceCurrency,
-    fiatStats: primaryDisplay.forceFiatStats || fiatStats,
-  });
+  return satsInDisplay(sats, details.primaryDisplay, details);
 }

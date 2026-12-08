@@ -27,8 +27,7 @@ export default function SwapReview({
 }) {
   const { t } = useTranslation();
   const { tokens } = useTheme();
-  const { formatSats, formatUsd, masterInfoObject, fiatStats } =
-    useSwapFormatters();
+  const { formatSats, formatUsd } = useSwapFormatters();
   const toBitcoin = toAsset === 'BTC';
 
   return (
@@ -50,14 +49,8 @@ export default function SwapReview({
         content={t('screens.inAccount.swapsPage.youWillReceive')}
       />
       <AmountHero
-        amount={toAmount || 0}
-        fiatStats={fiatStats}
-        masterInfoObject={{
-          ...masterInfoObject,
-          userBalanceDenomination: toBitcoin ? 'sats' : 'fiat',
-        }}
-        forceCurrency="USD"
-        convertAmount={toBitcoin}
+        amount={toBitcoin ? formatSats(toAmount || 0) : formatUsd(toAmount || 0)}
+        formatAmount={false}
         amountSize={AMOUNT_HERO_SIZE.secondary}
       />
 
@@ -66,7 +59,9 @@ export default function SwapReview({
           key="converting"
           label={t('screens.inAccount.swapsPage.yourAreConverting')}
           value={
-            fromAsset === 'BTC' ? formatSats(fromAmount) : formatUsd(fromAmount)
+            fromAsset === 'BTC'
+              ? formatSats(fromAmount)
+              : formatUsd(fromAmount)
           }
           mono={false}
         />

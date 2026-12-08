@@ -26,7 +26,8 @@ import AnimatedStep, {
   growThenStep,
   useStepSheetHeight,
 } from '../../../../functions/CustomElements/redesign/AnimatedStep';
-import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
+import { formatSats } from '../../../../functions/displayAmount';
+import noWrapDigits from '../../../../functions/noWrapDigits';
 import ThemeIcon from '../../../../functions/CustomElements/themeIcon';
 import GetThemeColors from '../../../../hooks/themeColors';
 import { useFlashnet } from '../../../../../context-store/flashnetContext';
@@ -133,7 +134,7 @@ export default function ContributeToPoolHalfModal({
   useHandleBackPressNew(handleBackPress);
 
   const formatAmount = amount =>
-    displayCorrectDenomination({ amount, masterInfoObject, fiatStats });
+    formatSats(amount, { masterInfoObject, fiatStats }, { reveal: true });
 
   const validate = sats =>
     validatePoolPayment({
@@ -392,7 +393,9 @@ export default function ContributeToPoolHalfModal({
         <View style={styles.loading}>
           <StepProgress
             title={t('wallet.pools.sendingContribution')}
-            subtitle={`${formatAmount(selectedAmountSats)} ${toPoolText}`}
+            subtitle={`${noWrapDigits(
+              formatAmount(selectedAmountSats),
+            )} ${toPoolText}`}
           />
         </View>
       </AnimatedStep>

@@ -8,7 +8,7 @@ import {
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { usePOSTransactions } from '../../../../../../context-store/pos';
-import { displayDenominationWithDust } from '../../../../../functions/displayCorrectDenomination';
+import { formatSats } from '../../../../../functions/displayAmount';
 import { useGlobalContextProvider } from '../../../../../../context-store/context';
 import { useNodeContext } from '../../../../../../context-store/nodeContext';
 import { useGlobalInsets } from '../../../../../../context-store/insetsProvider';
@@ -49,11 +49,11 @@ export default function ViewPOSTransactions() {
       const [name, { totalTipAmount }] = item;
       if (!name || totalTipAmount === undefined) return null;
       const unpaidTips = totalTipAmount
-        ? displayDenominationWithDust({
-            amount: totalTipAmount,
-            masterInfoObject,
-            fiatStats,
-          })
+        ? formatSats(
+            totalTipAmount,
+            { masterInfoObject, fiatStats },
+            { reveal: true },
+          )
         : null;
       return (
         <ListRow
@@ -68,11 +68,10 @@ export default function ViewPOSTransactions() {
           sub={
             unpaidTips
               ? t('settings.posPath.transactions.unpaidtips', {
-                  number: unpaidTips.text,
+                  number: unpaidTips,
                 })
               : t('settings.posPath.transactions.allPaid')
           }
-          subDustAmount={unpaidTips?.isDust ? unpaidTips.text : undefined}
           showChevron={true}
           chevronSize={18}
           onPress={() =>

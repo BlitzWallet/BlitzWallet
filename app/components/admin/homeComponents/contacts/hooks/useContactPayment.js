@@ -16,8 +16,7 @@ import { useGlobalContactsInfo } from '../../../../../../context-store/globalCon
 import { useToast } from '../../../../../../context-store/toastManager';
 import { publishMessage } from '../../../../../functions/messaging/publishMessage';
 import customUUID from '../../../../../functions/customUUID';
-import displayCorrectDenomination from '../../../../../functions/displayCorrectDenomination';
-import formatTokensNumber from '../../../../../functions/lrc20/formatTokensBalance';
+import { formatSats, formatUsd } from '../../../../../functions/displayAmount';
 import {
   dollarsToSats,
   getLightningPaymentQuote,
@@ -514,18 +513,13 @@ export default function useContactPayment({
             showToast({
               type: 'error',
               title: t('errormessages.lightningAmountRequiredWarning', {
-                amount: displayCorrectDenomination({
-                  amount: parseFloat(
-                    formatTokensNumber(quote.quote.tokenAmountRequired, 6),
-                  ).toFixed(2),
-                  masterInfoObject: {
-                    ...masterInfoObject,
-                    userBalanceDenomination: 'fiat',
-                  },
-                  fiatStats,
-                  convertAmount: false,
-                  forceCurrency: 'USD',
-                }),
+                // A requirement rounds up to the cent, never under it.
+                // Micros -> cents, up: a requirement never reads under itself.
+                amount: formatUsd(
+                  Math.ceil(Number(quote.quote.tokenAmountRequired) / 10_000) /
+                    100,
+                  { masterInfoObject },
+                ),
               }),
               duration: 6000,
             });
@@ -550,14 +544,11 @@ export default function useContactPayment({
             showToast({
               type: 'error',
               title: t('errormessages.lightningAmountFeeWarning', {
-                amount: displayCorrectDenomination({
-                  amount: fee,
-                  masterInfoObject: {
-                    ...masterInfoObject,
-                    userBalanceDenomination: 'sats',
-                  },
-                  fiatStats,
-                }),
+                amount: formatSats(
+                  fee,
+                  { masterInfoObject, fiatStats },
+                  { as: 'sats' },
+                ),
               }),
               duration: 6000,
             });
@@ -615,12 +606,14 @@ export default function useContactPayment({
             amountIn:
               paymentMethod === 'BTC'
                 ? convertedSendAmount
-                : normalizeDisplayCurrency(displayCurrency) === 'USD'
-                ? amountValue * Math.pow(10, 6)
-                : satsToDollars(
-                    convertedSendAmount,
-                    poolInfoRef.currentPriceAInB,
-                  )?.toFixed(2) * Math.pow(10, 6),
+                : Math.round(
+                    normalizeDisplayCurrency(displayCurrency) === 'USD'
+                      ? amountValue * Math.pow(10, 6)
+                      : satsToDollars(
+                          convertedSendAmount,
+                          poolInfoRef.currentPriceAInB,
+                        )?.toFixed(2) * Math.pow(10, 6),
+                  ),
           },
     },
     convertedSendAmount,

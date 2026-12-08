@@ -1,15 +1,18 @@
 import { SATSPERBITCOIN } from '../constants/math';
-import { isUsableRate } from './money';
+import { fiatDecimals, isUsableRate } from './money';
 
-// Fiat displays round to two decimals, so a non-zero balance under one cent
-// reads "0.00" (USDB has 6 decimals). Callers show "<0.01"
-// instead. `amount` is in sats unless convertAmount is false, matching
+// Fiat estimates round half-up to the currency's minor unit, so a non-zero
+// amount under half a unit would read "0.00". Callers show "<0.01" ("<1" for
+// JPY) instead; from half a unit up it rounds to a real 0.01. (Floored USDB holdings use isDollarDust, < 0.01.)
+// `amount` is in sats unless convertAmount is false, matching
 // displayCorrectDenomination. The prefix itself is DUST_PREFIX in app/constants.
 export default function isFiatDustAmount({
   amount,
   denomination,
   fiatStats,
   convertAmount = true,
+  // The shown currency; defaults to the rate's.
+  currency = fiatStats?.coin,
 }) {
   if (denomination !== 'fiat') return false;
 
@@ -21,5 +24,5 @@ export default function isFiatDustAmount({
   const fiatAmount = convertAmount
     ? (numericAmount * fiatStats.value) / SATSPERBITCOIN
     : numericAmount;
-  return fiatAmount > 0 && fiatAmount < 0.008;
+  return fiatAmount > 0 && fiatAmount < 0.5 * 10 ** -fiatDecimals(currency);
 }

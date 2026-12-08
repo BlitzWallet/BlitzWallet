@@ -21,8 +21,7 @@ import AnalyticsKinds from '../../components/admin/homeComponents/analytics/anal
 import getBudgetStatus from '../../components/admin/homeComponents/analytics/budgetStatus';
 import { GlobalThemeView, ThemeText } from '../../functions/CustomElements';
 import { useGlobalThemeContext } from '../../../context-store/theme';
-import { displayDenominationWithDust } from '../../functions/displayCorrectDenomination';
-import { DustText } from '../../functions/CustomElements/redesign/DustChevron';
+import { formatSats } from '../../functions/displayAmount';
 import { useNodeContext } from '../../../context-store/nodeContext';
 import { useFlashnet } from '../../../context-store/flashnetContext';
 import { useAnalyticsNumbers } from '../../../context-store/analyticsContext';
@@ -36,7 +35,9 @@ import ProgressBar from '../../functions/CustomElements/redesign/ProgressBar';
 import BarChart from '../../functions/CustomElements/redesign/BarChart';
 import usePeriodAnalytics from '../../functions/analytics/usePeriodAnalytics';
 import formatDate from '../../functions/formatDate';
-import buildSpendingChart from '../../functions/analytics/spendingChart';
+import buildSpendingChart, {
+  spentHeadlineSats,
+} from '../../functions/analytics/spendingChart';
 import { ANALYTICS_TIMEFRAMES } from '../../functions/analytics/periods';
 import IconButton from '../../functions/CustomElements/redesign/IconButton';
 import { FADE_TOP } from '../../functions/CustomElements/redesign/TopFade';
@@ -53,8 +54,8 @@ const PREVIOUS_PERIOD_LABEL = {
 export default function AnalyticsPage() {
   const navigate = useNavigation();
   const { masterInfoObject } = useGlobalContextProvider();
-  const { fiatStats } = useNodeContext();
-  const { poolInfoRef } = useFlashnet();
+  const { fiatStats, usdFiatStats } = useNodeContext();
+  const { poolInfoRef, swapUSDPriceDollars } = useFlashnet();
   const { bottomPadding } = useGlobalInsets();
   const { tokens } = useGlobalThemeContext();
   const { width } = useWindowDimensions();
@@ -68,13 +69,21 @@ export default function AnalyticsPage() {
 
   // Total, comparison, kinds and budget follow the global display setting.
   const formatAmount = amount =>
-    displayDenominationWithDust({ amount, masterInfoObject, fiatStats });
+    formatSats(amount, { masterInfoObject, fiatStats }, { reveal: true });
 
   const title = t('analytics.chart.titleSpent', {
     period: t(`analytics.chart.period.${timeframe}`),
   });
 
-  const heroTotal = formatAmount(analytics.total);
+  // Same headline as the Money tab's Spent card (the sum of the legend).
+  const heroTotal = formatAmount(
+    spentHeadlineSats(analytics, {
+      masterInfoObject,
+      fiatStats,
+      usdFiatStats,
+      swapUSDPriceDollars,
+    }),
+  );
   const previousLabelKey = PREVIOUS_PERIOD_LABEL[timeframe];
   const previousTotal = previousLabelKey
     ? formatAmount(analytics.previousTotal)
@@ -84,7 +93,7 @@ export default function AnalyticsPage() {
     previousLabelKey
       ? t('analytics.chart.previousTotal', {
           period: t(previousLabelKey),
-          amount: previousTotal.text,
+          amount: previousTotal,
         })
       : null,
   ]
@@ -161,18 +170,15 @@ export default function AnalyticsPage() {
                   </View>
                 ) : (
                   <>
-                    <DustText
-                      numberOfLines={1}
+                    <ThemeText
+                      CustomNumberOfLines={1}
                       adjustsFontSizeToFit={true}
                       minimumFontScale={0.5}
-                      text={heroTotal.text}
-                      isDust={heroTotal.isDust}
+                      content={heroTotal}
                       styles={styles.heroAmount}
                     />
-                    <DustText
-                      text={contextText}
-                      amount={previousTotal?.text}
-                      isDust={!!previousTotal?.isDust}
+                    <ThemeText
+                      content={contextText}
                       styles={[styles.muted, { color: tokens.muted }]}
                     />
                   </>
@@ -183,7 +189,7 @@ export default function AnalyticsPage() {
                     labels={analytics.buckets.map(bucket => bucket.label)}
                     legend={analytics.isLoading ? [] : chart.legend}
                     height={CHART_HEIGHT}
-                    accessibilityLabel={`${title}. ${heroTotal.text}`}
+                    accessibilityLabel={`${title}. ${heroTotal}`}
                   />
                 </View>
               </View>
@@ -266,13 +272,11 @@ export default function AnalyticsPage() {
               activeOpacity={0.8}
             >
               <View style={styles.budgetTitleRow}>
-                <DustText
+                <ThemeText
                   styles={[styles.budgetTitle, styles.budgetTitleTexts]}
-                  text={t('analytics.home.leftToSpend', {
-                    amount: leftToSpendDisplay.text,
+                  content={t('analytics.home.leftToSpend', {
+                    amount: leftToSpendDisplay,
                   })}
-                  amount={leftToSpendDisplay.text}
-                  isDust={leftToSpendDisplay.isDust}
                 />
                 <ThemeIcon
                   redesign
@@ -306,13 +310,11 @@ export default function AnalyticsPage() {
                     ),
                   })}
                 />
-                <DustText
+                <ThemeText
                   styles={[styles.muted, { color: tokens.muted }]}
-                  text={t('analytics.home.ofBudget', {
-                    amount: budgetAmountDisplay.text,
+                  content={t('analytics.home.ofBudget', {
+                    amount: budgetAmountDisplay,
                   })}
-                  amount={budgetAmountDisplay.text}
-                  isDust={budgetAmountDisplay.isDust}
                 />
               </View>
             </TouchableOpacity>

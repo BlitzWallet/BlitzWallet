@@ -16,7 +16,7 @@ import { initializeAddressProcess } from '../../functions/receiveBitcoin/address
 import { useNodeContext } from '../../../context-store/nodeContext';
 import { crashlyticsLogReport } from '../../functions/crashlyticsLogs';
 import { useGlobalContactsInfo } from '../../../context-store/globalContacts';
-import displayCorrectDenomination from '../../functions/displayCorrectDenomination';
+import { formatSats } from '../../functions/displayAmount';
 import { useActiveCustodyAccount } from '../../../context-store/activeAccount';
 import { useTranslation } from 'react-i18next';
 import { useSparkWallet } from '../../../context-store/sparkContext';
@@ -315,18 +315,18 @@ export default function ReceivePaymentHome(props) {
   const noAmountText = !displayedReceiveAmount
     ? isUSD
       ? t('screens.inAccount.receiveBtcPage.usdSwapMinNotice', {
-          amount: displayCorrectDenomination({
-            amount: MIN_BTC_USD_AMOUNT_RECEIVEPAGE,
-            masterInfoObject: {
-              ...masterInfoObject,
-              userBalanceDenomination: 'fiat',
+          amount: formatSats(
+            MIN_BTC_USD_AMOUNT_RECEIVEPAGE,
+            { masterInfoObject },
+            {
+              as: 'fiat',
+              currency: 'USD',
+              rate: resolveDisplayUsdRate(
+                marketUsdFiatStats,
+                swapUSDPriceDollars,
+              ),
             },
-            fiatStats: resolveDisplayUsdRate(
-              marketUsdFiatStats,
-              swapUSDPriceDollars,
-            ),
-            forceCurrency: 'USD',
-          }),
+          ),
         })
       : !paymentDescription && t('receive.anyAmountSub')
     : '';
@@ -396,14 +396,11 @@ export default function ReceivePaymentHome(props) {
                 styles={[styles.bigSecondary, { color: tokens.muted }]}
                 content={
                   isUSD
-                    ? displayCorrectDenomination({
-                        amount: displayedReceiveAmount,
-                        masterInfoObject: {
-                          ...masterInfoObject,
-                          userBalanceDenomination: 'sats',
-                        },
-                        fiatStats,
-                      })
+                    ? formatSats(
+                        displayedReceiveAmount,
+                        { masterInfoObject, fiatStats },
+                        { as: 'sats' },
+                      )
                     : secondary
                 }
               />
@@ -517,7 +514,7 @@ function useInvoiceAmountLines({
   // Render one amount line. The line that matches the fiat currency the user
   // actually typed shows their verbatim entered value (so $100 always reads
   // $100, never $100.1/$99.2 as the live rate ticks). The identity rate
-  // (value === SATSPERBITCOIN) lets displayCorrectDenomination format the
+  // (value === SATSPERBITCOIN) lets formatSats format the
   // literal through the normal fiat path without re-converting from sats. Every
   // other line still derives live from the real invoice sats (amountCardValue).
   const renderLine = (displayConfig, lineFiatStats) => {
@@ -535,17 +532,17 @@ function useInvoiceAmountLines({
       return '';
     }
 
-    return displayCorrectDenomination({
-      amount: isEnteredFiatLine ? paymentDisplayAmount : amountCardValue,
-      masterInfoObject: {
-        ...masterInfoObject,
-        userBalanceDenomination: displayConfig.denomination,
+    return formatSats(
+      isEnteredFiatLine ? paymentDisplayAmount : amountCardValue,
+      { masterInfoObject },
+      {
+        as: displayConfig.denomination,
+        rate: isEnteredFiatLine
+          ? { coin: enteredCurrency, value: SATSPERBITCOIN }
+          : lineFiatStats,
+        currency: displayConfig.forceCurrency,
       },
-      fiatStats: isEnteredFiatLine
-        ? { coin: enteredCurrency, value: SATSPERBITCOIN }
-        : lineFiatStats,
-      forceCurrency: displayConfig.forceCurrency,
-    });
+    );
   };
 
   return {

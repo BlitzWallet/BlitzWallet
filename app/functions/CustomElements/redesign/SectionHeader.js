@@ -1,19 +1,16 @@
 import { StyleSheet, View } from 'react-native';
 import { TYPE } from '../../../constants';
 import { useTheme } from '../../../../context-store/theme';
-import { DustText } from './DustChevron';
+import ThemeText from '../textTheme';
 
 // 14/400 muted, 24 above (SHARED §1.3, SHARED_FINDINGS I.8). `right` adds a
 // trailing control (D284 pencil); `first` drops the top margin to the design's
 // 16 after a top bar.
-// `titleDustAmount`: amount text inside `title` that is sub-cent fiat shown
-// as 0.01.
 export default function SectionHeader({
   title,
   right,
   first = false,
   style,
-  titleDustAmount,
 }) {
   const { tokens } = useTheme();
   return (
@@ -25,11 +22,9 @@ export default function SectionHeader({
         style,
       ]}
     >
-      <DustText
-        text={title}
+      <ThemeText
+        content={title}
         styles={[styles.header, { color: tokens.muted }]}
-        amount={titleDustAmount}
-        isDust={!!titleDustAmount}
       />
       {right}
     </View>

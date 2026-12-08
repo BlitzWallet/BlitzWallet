@@ -39,13 +39,16 @@ export default function formatBalanceAmount(
       let formatted = (numericValue / unit.div).toFixed(1);
       if (formatted.endsWith('.0')) formatted = formatted.slice(0, -2);
 
-      const [intPart, decPart] = formatted.split('.');
+      // Local: the app language's separators, like every other local amount
+      // (de: "2,5M" beside "1.234,56").
+      if (!useSpaces) {
+        return `${new Intl.NumberFormat(i18next.language || 'en', {
+          maximumFractionDigits: 1,
+        }).format(Number(formatted))}${unit.suffix}`;
+      }
 
-      const grouped = useSpaces
-        ? intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')
-        : new Intl.NumberFormat()
-            .format(parseInt(intPart))
-            .replace(/[^\d]/g, '');
+      const [intPart, decPart] = formatted.split('.');
+      const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 
       return decPart
         ? `${grouped}.${decPart}${unit.suffix}`
@@ -54,7 +57,17 @@ export default function formatBalanceAmount(
 
     // SPACE MODE
     if (useSpaces) {
-      const [intRaw, decRaw] = String(inputStr).split('.');
+      // Round extra decimals the same way the local branch's Intl does, so the
+      // separator setting never changes the number (0.009 -> 0.01, not 0.00).
+      const rounded =
+        decimalDigits > maxDecimals
+          ? new Intl.NumberFormat('en', {
+              useGrouping: false,
+              minimumFractionDigits: maxDecimals,
+              maximumFractionDigits: maxDecimals,
+            }).format(numericValue)
+          : inputStr;
+      const [intRaw, decRaw] = String(rounded).split('.');
       const grouped = intRaw.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 
       if (decRaw) {

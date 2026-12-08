@@ -6,7 +6,8 @@ import { ThemeText } from '../../../../functions/CustomElements';
 import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
 import { getTokenIcon } from '../../../../functions/lrc20/utils';
 import formatTokensNumber from '../../../../functions/lrc20/formatTokensBalance';
-import formatBalanceAmount from '../../../../functions/formatNumber';
+import { formatToken } from '../../../../functions/displayAmount';
+import { useNodeContext } from '../../../../../context-store/nodeContext';
 import { HIDDEN_BALANCE_CLOSE, TYPE } from '../../../../constants';
 
 // `token` is an [identifier, tokenInfo] entry of sparkInformation.tokens.
@@ -14,7 +15,12 @@ export default function TokenRow({ token }) {
   const navigate = useNavigation();
   const { tokensImageCache } = useSparkWallet();
   const { masterInfoObject } = useGlobalContextProvider();
+  const { fiatStats } = useNodeContext();
   const metadata = token[1]?.tokenMetadata;
+  const tokenBalance = formatTokensNumber(
+    token[1]?.balance,
+    metadata?.decimals,
+  );
   return (
     <ListRow
       onPress={() =>
@@ -38,10 +44,11 @@ export default function TokenRow({ token }) {
           content={
             masterInfoObject.userBalanceDenomination === 'hidden'
               ? HIDDEN_BALANCE_CLOSE
-              : formatBalanceAmount(
-                  formatTokensNumber(token[1]?.balance, metadata?.decimals),
-                  true,
-                  masterInfoObject,
+              : formatToken(
+                  tokenBalance,
+                  false,
+                  { masterInfoObject, fiatStats },
+                  { compact: true },
                 )
           }
         />

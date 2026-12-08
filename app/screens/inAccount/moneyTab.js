@@ -37,10 +37,7 @@ import { useNodeContext } from '../../../context-store/nodeContext';
 import { useSparkWallet } from '../../../context-store/sparkContext';
 import { useFlashnet } from '../../../context-store/flashnetContext';
 import { useTheme } from '../../../context-store/theme';
-import displayCorrectDenomination from '../../functions/displayCorrectDenomination';
-import formatDollarBalance, {
-  isDollarDust,
-} from '../../functions/dollarBalance';
+import { formatSats, formatUsd } from '../../functions/displayAmount';
 import { getMonthlyTransactions } from '../../functions/spark/transactions';
 import {
   microsToDollars,
@@ -53,7 +50,9 @@ import {
   aggregatePeriod,
   buildMonthWeekBuckets,
 } from '../../functions/analytics/periods';
-import buildSpendingChart from '../../functions/analytics/spendingChart';
+import buildSpendingChart, {
+  spentHeadlineSats,
+} from '../../functions/analytics/spendingChart';
 import formatDate from '../../functions/formatDate';
 
 const DONE_GIFT_STATES = ['Claimed', 'Reclaimed', 'Expired'];
@@ -117,13 +116,19 @@ function SpentCard({ weeklySpent, onPress }) {
   const { t } = useTranslation();
   const { tokens } = useTheme();
   const { masterInfoObject } = useGlobalContextProvider();
-  const { fiatStats } = useNodeContext();
+  const { fiatStats, usdFiatStats } = useNodeContext();
+  const { swapUSDPriceDollars } = useFlashnet();
   const reduceMotion = useReducedMotion();
 
   const now = new Date();
   // Month labels don't need the data, so the axis is stable while it loads.
   const labels = buildMonthWeekBuckets(now).map(bucket => bucket.label);
-  const total = weeklySpent?.aggregated.total || 0;
+  const total = spentHeadlineSats(weeklySpent?.aggregated, {
+    masterInfoObject,
+    fiatStats,
+    usdFiatStats,
+    swapUSDPriceDollars,
+  });
   const shown = useCountUp(
     total,
     labels.length * 120 + 400,
@@ -169,11 +174,7 @@ function SpentCard({ weeklySpent, onPress }) {
         content={
           isHidden
             ? HIDDEN_BALANCE_CLOSE
-            : displayCorrectDenomination({
-                amount: shown,
-                masterInfoObject,
-                fiatStats,
-              })
+            : formatSats(shown, { masterInfoObject, fiatStats })
         }
         styles={styles.spentAmount}
       />
@@ -239,12 +240,8 @@ export default function MoneyTab() {
     poolInfoRef.currentPriceAInB,
   ]);
 
-  const formatUsd = micros =>
-    formatDollarBalance({
-      amount: microsToDollars(micros),
-      masterInfoObject,
-      fiatStats,
-    });
+  const formatMicros = micros =>
+    formatUsd(microsToDollars(micros), { masterInfoObject, fiatStats });
 
   const nwcCount = Object.keys(masterInfoObject.NWC?.accounts || {}).length;
   const isHidden = masterInfoObject.userBalanceDenomination === 'hidden';
@@ -256,10 +253,8 @@ export default function MoneyTab() {
       title: t('money.savingsGoals'),
       value:
         rowValues?.savingsMicros != null && !isHidden
-          ? formatUsd(rowValues.savingsMicros)
+          ? formatMicros(rowValues.savingsMicros)
           : '',
-      valueDust:
-        !isHidden && isDollarDust(microsToDollars(rowValues?.savingsMicros)),
       route: 'SavingsStack',
     },
     {
@@ -326,7 +321,6 @@ export default function MoneyTab() {
                 paddingVertical={8}
                 lead={<Disc icon={row.icon} size={40} />}
                 value={row.value ? row.value : undefined}
-                valueDust={row.value ? row.valueDust : false}
                 trailing={row.value ? 'value' : undefined}
                 showChevron
                 chevronSize={18}

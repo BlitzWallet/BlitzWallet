@@ -343,15 +343,15 @@
       "restoreDesc": "¿Ya tienes una wallet? Tráela contigo."
     },
     "legacyWebMigration": {
-      "title": "Blitz has been updated",
-      "description": "Log in once with your existing password to move your wallet over. Your balance, accounts and history stay the same.",
-      "passwordPlaceholder": "Password",
-      "button": "Log in & update",
+      "title": "Blitz se ha actualizado",
+      "description": "Inicia sesión una vez con tu contraseña actual para transferir tu billetera. Tu saldo, tus cuentas y tu historial permanecen igual.",
+      "passwordPlaceholder": "Contraseña",
+      "button": "Iniciar sesión y actualizar",
       "useRecoveryPhrase": "Usar mi frase de recuperación en su lugar",
       "recoveryConfirm": "Esto eliminará la billetera antigua guardada en este navegador y te llevará a la configuración, donde podrás restaurar o crear una billetera. Necesitarás tu frase de recuperación para acceder a tus fondos actuales.",
       "recoveryError": "No se pudo eliminar la billetera antigua. Inténtalo de nuevo.",
-      "wrongPassword": "Wrong password, try again",
-      "error": "Update failed. Your wallet has not been changed — reload the page and try again."
+      "wrongPassword": "Contraseña incorrecta, inténtalo de nuevo",
+      "error": "La actualización falló. Tu billetera no ha cambiado — recarga la página e inténtalo de nuevo."
     }
   },
   "adminLogin": {
@@ -1414,8 +1414,8 @@
         "splitDifferent": "Importes diferentes",
         "splitEven": "Mismo importe",
         "sending": "Enviando",
-        "to": "to",
-        "fiatAmount": "{{currency}} amount",
+        "to": "a",
+        "fiatAmount": "Cantidad en {{currency}}",
         "slideToSend": "Desliza para enviar",
         "verified": "Verificado",
         "viewAddress": "Ver dirección",

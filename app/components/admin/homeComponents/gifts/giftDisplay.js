@@ -1,5 +1,5 @@
 import { STARTING_INDEX_FOR_GIFTS_DERIVE } from '../../../../constants';
-import { displayDenominationWithDust } from '../../../../functions/displayCorrectDenomination';
+import { formatSats, formatUsd } from '../../../../functions/displayAmount';
 import formatDate from '../../../../functions/formatDate';
 
 // Shared display helpers for gift rows, cards and sheets.
@@ -11,23 +11,13 @@ export function giftNumberLabel(giftNum) {
     .padStart(3, '0')}`;
 }
 
-// Dollar gifts always show USD; bitcoin gifts always show sats.
-export function formatGiftAmountWithDust({ gift, masterInfoObject, fiatStats }) {
-  const isUSD = gift?.denomination === 'USD';
-  return displayDenominationWithDust({
-    amount: isUSD ? gift?.dollarAmount : gift?.amount,
-    masterInfoObject: {
-      ...masterInfoObject,
-      userBalanceDenomination: isUSD ? 'fiat' : 'sats',
-    },
-    fiatStats,
-    convertAmount: !isUSD,
-    forceCurrency: isUSD ? 'USD' : false,
-  });
-}
-
-export function formatGiftAmount(args) {
-  return formatGiftAmountWithDust(args).text;
+// Dollar gifts always show USD; bitcoin gifts always show sats. Finished
+// text ("<$0.01" included).
+export function formatGiftAmount({ gift, masterInfoObject, fiatStats }) {
+  const ctx = { masterInfoObject, fiatStats };
+  return gift?.denomination === 'USD'
+    ? formatUsd(gift?.dollarAmount, ctx)
+    : formatSats(gift?.amount, ctx, { as: 'sats' });
 }
 
 // 'Oct 27'

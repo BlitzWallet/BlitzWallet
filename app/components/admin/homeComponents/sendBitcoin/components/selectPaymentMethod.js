@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useNavigation } from '@react-navigation/native';
-import displayCorrectDenomination from '../../../../../functions/displayCorrectDenomination';
+import { formatSats, formatUsd } from '../../../../../functions/displayAmount';
 import { useGlobalContextProvider } from '../../../../../../context-store/context';
 import { useNodeContext } from '../../../../../../context-store/nodeContext';
 import CurrencyIcon, {
@@ -11,9 +11,6 @@ import CurrencyIcon, {
   assetDividerInset,
 } from '../../../../../functions/CustomElements/redesign/CurrencyIcon';
 import { useUserBalanceContext } from '../../../../../../context-store/userBalanceContext';
-import formatDollarBalance, {
-  isDollarDust,
-} from '../../../../../functions/dollarBalance';
 import SheetHeader from '../../../../../functions/CustomElements/redesign/SheetHeader';
 import ListCard from '../../../../../functions/CustomElements/redesign/ListCard';
 import PickRow from '../../../../../functions/CustomElements/redesign/PickRow';
@@ -40,11 +37,8 @@ export default function SelectPaymentMethod({
   const navigate = useNavigation();
 
   const { t } = useTranslation();
-  const dollarText = formatDollarBalance({
-    amount: dollarBalanceToken,
-    masterInfoObject,
-    fiatStats,
-  });
+  const displayCtx = { masterInfoObject, fiatStats };
+  const dollarText = formatUsd(dollarBalanceToken, displayCtx);
   const [picked, setPicked] = useState(
     selectedPaymentMethod === 'USD' ? 'USD' : 'BTC',
   );
@@ -86,14 +80,7 @@ export default function SelectPaymentMethod({
           minHeight={ASSET_ROW_HEIGHT}
           title={t('constants.bitcoin_upper')}
           sub={t('constants.amountAvailable', {
-            amount: displayCorrectDenomination({
-              amount: bitcoinBalance,
-              masterInfoObject: {
-                ...masterInfoObject,
-                userBalanceDenomination: 'sats',
-              },
-              fiatStats,
-            }),
+            amount: formatSats(bitcoinBalance, displayCtx, { as: 'sats' }),
           })}
           selected={
             confirmText
@@ -109,8 +96,6 @@ export default function SelectPaymentMethod({
           lead={<CurrencyIcon size={ASSET_ICON_ROW} />}
           minHeight={ASSET_ROW_HEIGHT}
           title={t('constants.dollars_upper')}
-          subDust={isDollarDust(dollarBalanceToken)}
-          subAmount={dollarText}
           sub={t('constants.amountAvailable', { amount: dollarText })}
           selected={
             confirmText ? picked === 'USD' : selectedPaymentMethod === 'USD'

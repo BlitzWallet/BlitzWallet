@@ -10,11 +10,7 @@ import { useNavigation } from '@react-navigation/native';
 import CustomButton from '../../../../../functions/CustomElements/button';
 import CustomScrollView from '../../../../../functions/CustomElements/scrollView';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { displayDenominationWithDust } from '../../../../../functions/displayCorrectDenomination';
-import {
-  DustText,
-  withDustPrefix,
-} from '../../../../../functions/CustomElements/redesign/DustChevron';
+import { formatSats } from '../../../../../functions/displayAmount';
 import { useNodeContext } from '../../../../../../context-store/nodeContext';
 import { useGlobalContextProvider } from '../../../../../../context-store/context';
 import { useGlobalContactsInfo } from '../../../../../../context-store/globalContacts';
@@ -115,7 +111,7 @@ export default function TotalTipsScreen({
   }, [txs]);
 
   const formatAmount = amount =>
-    displayDenominationWithDust({ amount, masterInfoObject, fiatStats });
+    formatSats(amount, { masterInfoObject, fiatStats }, { reveal: true });
 
   const handlePayment = useCallback(async () => {
     try {
@@ -282,7 +278,7 @@ export default function TotalTipsScreen({
   const toPay = formatAmount(totalTipAmount);
   const paidBefore = totalPaidTxs ? formatAmount(totalPaidTxs) : null;
   // "2,450 sats" → big number + muted unit; fiat values stay whole.
-  const toPayText = withDustPrefix(String(toPay.text), null, toPay.isDust);
+  const toPayText = String(toPay);
   const toPayParts = toPayText.match(/^(.*\d)(\s+\D+)$/);
   const toPayAmountText = (
     <ThemeText
@@ -343,17 +339,15 @@ export default function TotalTipsScreen({
             />
             {toPayAmountText}
             {!!paidBefore && (
-              <DustText
+              <ThemeText
                 styles={[
                   styles.small,
                   styles.paidBefore,
                   { color: tokens.muted },
                 ]}
-                text={t('settings.posPath.totalTipsScreen.paidBefore', {
-                  amount: paidBefore.text,
+                content={t('settings.posPath.totalTipsScreen.paidBefore', {
+                  amount: paidBefore,
                 })}
-                amount={paidBefore.text}
-                isDust={paidBefore.isDust}
               />
             )}
           </View>
@@ -381,9 +375,8 @@ export default function TotalTipsScreen({
             disabled={totalTipAmount < 1}
             actionFunction={handlePayment}
             textContent={t('settings.posPath.totalTipsScreen.payAmount', {
-              amount: toPay.text,
+              amount: toPay,
             })}
-            dustAmount={toPay.isDust ? toPay.text : undefined}
             size="regular"
           />
         </View>
@@ -404,9 +397,8 @@ export default function TotalTipsScreen({
                 : t('settings.posPath.totalTipsScreen.payingTitle', { name })
             }
             subtitle={t('settings.posPath.totalTipsScreen.payingSub', {
-              amount: toPay.text,
+              amount: toPay,
             })}
-            subtitleDustAmount={toPay.isDust ? toPay.text : undefined}
           />
         </View>
       </AnimatedStep>

@@ -112,3 +112,4 @@ e2e-artifacts/
 
 # maplibre worker, copied from node_modules by postinstall
 public/maplibre-gl-worker.js
+android/gradle/gradle-daemon-jvm.properties

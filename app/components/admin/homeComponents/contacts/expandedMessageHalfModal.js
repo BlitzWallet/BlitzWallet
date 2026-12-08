@@ -20,7 +20,6 @@ export default function ExpandedMessageHalfModal({
   selectedContact,
   txParsed,
   amount,
-  amountDust = false,
   timestamp,
 }) {
   const { t } = useTranslation();
@@ -60,7 +59,6 @@ export default function ExpandedMessageHalfModal({
             />
           }
           title={title}
-          titleDustAmount={amountDust ? amount : undefined}
           sub={`${dayLabel(timestamp)} · ${time}`}
         />
       </View>

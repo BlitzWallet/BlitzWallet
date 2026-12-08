@@ -6,7 +6,7 @@ import {
   SMALLEST_ONCHAIN_SPARK_SEND_AMOUNT,
   USDB_TOKEN_ID,
 } from '../../../../../constants';
-import displayCorrectDenomination from '../../../../../functions/displayCorrectDenomination';
+import { formatSats } from '../../../../../functions/displayAmount';
 import { satsToDollars } from '../../../../../functions/spark/swapAmountUtils';
 
 export default function usePaymentValidation({
@@ -345,6 +345,7 @@ export default function usePaymentValidation({
    * Get user-friendly error message for a given error code
    */
   const getErrorMessage = errorCode => {
+    const ctx = { masterInfoObject, fiatStats };
     const errorMessages = {
       DECODING: t('wallet.sendPages.sendPaymentScreen.decodingPayment'),
       NO_AMOUNT: t('wallet.sendPages.acceptButton.noSendAmountError'),
@@ -354,14 +355,12 @@ export default function usePaymentValidation({
       INSUFFICIENT_LRC20_FEE_BALANCE: t(
         'wallet.sendPages.acceptButton.lrc20FeeError',
         {
-          amount: displayCorrectDenomination({
-            amount: 10,
-            masterInfoObject: {
-              ...masterInfoObject,
-              userBalanceDenomination: inputDenomination,
-            },
-            fiatStats: conversionFiatStats,
-            forceCurrency: primaryDisplay.forceCurrency,
+          // A minimum reads "0.01", never "<0.01".
+          amount: formatSats(10, ctx, {
+            as: inputDenomination,
+            currency: primaryDisplay.forceCurrency,
+            rate: conversionFiatStats,
+            roundUpDust: true,
           }),
           balance: bitcoinBalance,
         },
@@ -369,28 +368,20 @@ export default function usePaymentValidation({
       BELOW_USD_BTC_LN_MINIMUM: t(
         'wallet.sendPages.acceptButton.swapMinimumError',
         {
-          amount: displayCorrectDenomination({
-            amount: MIN_USD_BTC_LIGHTNING_SWAP,
-            masterInfoObject: {
-              ...masterInfoObject,
-              userBalanceDenomination: inputDenomination,
-            },
-            fiatStats: conversionFiatStats,
-            forceCurrency: primaryDisplay.forceCurrency,
+          amount: formatSats(MIN_USD_BTC_LIGHTNING_SWAP, ctx, {
+            as: inputDenomination,
+            currency: primaryDisplay.forceCurrency,
+            rate: conversionFiatStats,
           }),
           currency1: t('constants.dollars_upper'),
           currency2: t('constants.bitcoin_upper'),
         },
       ),
       BELOW_BITCOIN_MINIMUM: t('wallet.sendPages.acceptButton.onchainError', {
-        amount: displayCorrectDenomination({
-          amount: SMALLEST_ONCHAIN_SPARK_SEND_AMOUNT,
-          masterInfoObject: {
-            ...masterInfoObject,
-            userBalanceDenomination: inputDenomination,
-          },
-          fiatStats: conversionFiatStats,
-          forceCurrency: primaryDisplay.forceCurrency,
+        amount: formatSats(SMALLEST_ONCHAIN_SPARK_SEND_AMOUNT, ctx, {
+          as: inputDenomination,
+          currency: primaryDisplay.forceCurrency,
+          rate: conversionFiatStats,
         }),
       }),
       NO_SWAP_FOR_BITCOIN_PAYMENTS: t(
@@ -398,39 +389,29 @@ export default function usePaymentValidation({
       ),
       BELOW_LNURL_MINIMUM: t('wallet.sendPages.acceptButton.lnurlPayError', {
         context: 'minimum',
-        amount: displayCorrectDenomination({
-          amount: minLNURLSatAmount,
-          masterInfoObject: {
-            ...masterInfoObject,
-            userBalanceDenomination: inputDenomination,
-          },
-          fiatStats: conversionFiatStats,
-          forceCurrency: primaryDisplay.forceCurrency,
+        // A minimum reads "0.01", never "<0.01".
+        amount: formatSats(minLNURLSatAmount, ctx, {
+          as: inputDenomination,
+          currency: primaryDisplay.forceCurrency,
+          rate: conversionFiatStats,
+          roundUpDust: true,
         }),
       }),
       ABOVE_LNURL_MAXIMUM: t('wallet.sendPages.acceptButton.lnurlPayError', {
         context: 'maximum',
-        amount: displayCorrectDenomination({
-          amount: maxLNURLSatAmount,
-          masterInfoObject: {
-            ...masterInfoObject,
-            userBalanceDenomination: inputDenomination,
-          },
-          fiatStats: conversionFiatStats,
-          forceCurrency: primaryDisplay.forceCurrency,
+        amount: formatSats(maxLNURLSatAmount, ctx, {
+          as: inputDenomination,
+          currency: primaryDisplay.forceCurrency,
+          rate: conversionFiatStats,
         }),
       }),
       BELOW_USD_SWAP_MINIMUM: t(
         'wallet.sendPages.acceptButton.swapMinimumError',
         {
-          amount: displayCorrectDenomination({
-            amount: min_usd_swap_amount,
-            masterInfoObject: {
-              ...masterInfoObject,
-              userBalanceDenomination: inputDenomination,
-            },
-            fiatStats: conversionFiatStats,
-            forceCurrency: primaryDisplay.forceCurrency,
+          amount: formatSats(min_usd_swap_amount, ctx, {
+            as: inputDenomination,
+            currency: primaryDisplay.forceCurrency,
+            rate: conversionFiatStats,
           }),
           currency1: t('constants.dollars_upper'),
           currency2: t('constants.bitcoin_upper'),
@@ -439,14 +420,10 @@ export default function usePaymentValidation({
       BELOW_BTC_SWAP_MINIMUM: t(
         'wallet.sendPages.acceptButton.swapMinimumError',
         {
-          amount: displayCorrectDenomination({
-            amount: swapLimits.bitcoin,
-            masterInfoObject: {
-              ...masterInfoObject,
-              userBalanceDenomination: inputDenomination,
-            },
-            fiatStats: conversionFiatStats,
-            forceCurrency: primaryDisplay.forceCurrency,
+          amount: formatSats(swapLimits.bitcoin, ctx, {
+            as: inputDenomination,
+            currency: primaryDisplay.forceCurrency,
+            rate: conversionFiatStats,
           }),
           currency1: t('constants.bitcoin_upper'),
           currency2: t('constants.dollars_upper'),

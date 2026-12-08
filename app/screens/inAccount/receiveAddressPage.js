@@ -9,14 +9,13 @@ import TopBar from '../../functions/CustomElements/redesign/TopBar';
 import Note from '../../functions/CustomElements/redesign/Note';
 import BottomActions from '../../functions/CustomElements/redesign/BottomActions';
 import { FADE } from '../../functions/CustomElements/redesign/BottomFade';
-import displayCorrectDenomination from '../../functions/displayCorrectDenomination';
+import { formatFiat } from '../../functions/displayAmount';
 import { initializeAddressProcess } from '../../functions/receiveBitcoin/addressGeneration';
 import { shareMessage } from '../../functions/handleShare';
 import { ACCUMULATION_CHAINS } from '../../constants/accumulationAddresses';
 import { useAccumulationAddresses } from '../../hooks/useAccumulationAddresses';
 import useQrSize from '../../hooks/useQrSize';
 import { useGlobalContextProvider } from '../../../context-store/context';
-import { useNodeContext } from '../../../context-store/nodeContext';
 import { useFlashnet } from '../../../context-store/flashnetContext';
 import { useSparkWallet } from '../../../context-store/sparkContext';
 import { useActiveCustodyAccount } from '../../../context-store/activeAccount';
@@ -45,7 +44,6 @@ export default function ReceiveAddressPage(props) {
   const { t } = useTranslation();
   const { bottomPadding } = useGlobalInsets();
   const { masterInfoObject } = useGlobalContextProvider();
-  const { fiatStats } = useNodeContext();
   const { swapLimits, poolInfoRef } = useFlashnet();
   const { sparkInformation } = useSparkWallet();
   const { currentWalletMnemoinc } = useActiveCustodyAccount();
@@ -135,17 +133,7 @@ export default function ReceiveAddressPage(props) {
     };
   }, []);
 
-  const usd = amount =>
-    displayCorrectDenomination({
-      amount: Number(amount).toFixed(2),
-      masterInfoObject: {
-        ...masterInfoObject,
-        userBalanceDenomination: 'fiat',
-      },
-      fiatStats,
-      forceCurrency: 'USD',
-      convertAmount: false,
-    });
+  const usd = amount => formatFiat(Number(amount), 'USD', { masterInfoObject });
 
   const info = (title, body) => () =>
     navigate.navigate('CustomHalfModal', {

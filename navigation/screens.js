@@ -315,6 +315,15 @@ if (__DEV__) {
   require('react-native').DevSettings?.addMenuItem('Primitives gallery', () =>
     require('./navigationService').navigationRef.navigate('PrimitivesGallery'),
   );
+  SLIDE_FROM_RIGHT_SCREENS.push({
+    name: 'BalanceStatesGallery',
+    component: require('../app/screens/dev/balanceStatesGallery').default,
+  });
+  require('react-native').DevSettings?.addMenuItem('Balance states', () =>
+    require('./navigationService').navigationRef.navigate(
+      'BalanceStatesGallery',
+    ),
+  );
 }
 
 export {

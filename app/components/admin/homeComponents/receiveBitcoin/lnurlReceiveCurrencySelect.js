@@ -8,7 +8,7 @@ import CurrencyIcon, {
   assetDividerInset,
 } from '../../../../functions/CustomElements/redesign/CurrencyIcon';
 import { useTranslation } from 'react-i18next';
-import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
+import { formatSats } from '../../../../functions/displayAmount';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import CustomButton from '../../../../functions/CustomElements/button';
 import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
@@ -149,14 +149,11 @@ export default function LnurlReceiveCurrencySelect({
         <Note
           tone="warn"
           text={t('contacts.remotePaymentCurrencySelect.warningMessage', {
-            amount: displayCorrectDenomination({
-              amount: 2000,
-              masterInfoObject: {
-                ...masterInfoObject,
-                userBalanceDenomination: 'sats',
-              },
-              fiatStats,
-            }),
+            amount: formatSats(
+              2000,
+              { masterInfoObject, fiatStats },
+              { as: 'sats' },
+            ),
           })}
         />
       </View>

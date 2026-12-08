@@ -18,9 +18,8 @@ import { useGlobalContextProvider } from '../../../../../context-store/context';
 import { useFlashnet } from '../../../../../context-store/flashnetContext';
 import { dollarsToSats } from '../../../../functions/spark/flashnet';
 import useHandleBackPressNew from '../../../../hooks/useHandleBackPressNew';
-import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
-import { formatGiftAmountWithDust } from './giftDisplay';
-import { DustText } from '../../../../functions/CustomElements/redesign/DustChevron';
+import { formatSats } from '../../../../functions/displayAmount';
+import { formatGiftAmount } from './giftDisplay';
 import { getGiftFundingError } from '../../../../functions/gift/giftFunding';
 import AnimatedStep, {
   growThenStep,
@@ -60,21 +59,21 @@ export default function AddGiftQuantityHalfModal({
     step === 'custom' ? CUSTOM_HEIGHT : SELECT_HEIGHT,
   );
 
-  const perGiftAmount = formatGiftAmountWithDust({
+  const perGiftAmount = formatGiftAmount({
     gift: { denomination: giftDenomination, dollarAmount, amount },
     masterInfoObject,
   });
 
   const formatMinimumAmount = sats =>
-    displayCorrectDenomination({
-      amount: sats,
-      masterInfoObject: {
-        ...masterInfoObject,
-        userBalanceDenomination: displayDenomination || 'sats',
+    formatSats(
+      sats,
+      { masterInfoObject },
+      {
+        as: displayDenomination || 'sats',
+        currency: displayCurrency,
+        rate: displayFiatStats,
       },
-      fiatStats: displayFiatStats,
-      forceCurrency: displayCurrency || false,
-    });
+    );
 
   const currentDerivedGiftIndex = masterInfoObject.currentDerivedGiftIndex || 1;
 
@@ -182,10 +181,9 @@ export default function AddGiftQuantityHalfModal({
           first
           title={t('screens.inAccount.giftPages.createGift.quantityHeader')}
           sub={t('screens.inAccount.giftPages.createGift.quantitySub', {
-            amount: perGiftAmount.text,
+            amount: perGiftAmount,
             max: MAX_GIFT_QUANTITY,
           })}
-          subDustAmount={perGiftAmount.isDust ? perGiftAmount.text : undefined}
         />
         <View style={styles.grid}>
           {items.map(value => (
@@ -221,14 +219,12 @@ export default function AddGiftQuantityHalfModal({
             })}
           />
         </View>
-        <DustText
+        <ThemeText
           styles={[styles.maxGiftHint, { color: tokens.muted }]}
-          text={t('screens.inAccount.giftPages.createGift.quantityMaxHint', {
-            amount: perGiftAmount.text,
+          content={t('screens.inAccount.giftPages.createGift.quantityMaxHint', {
+            amount: perGiftAmount,
             max: MAX_GIFT_QUANTITY,
           })}
-          amount={perGiftAmount.text}
-          isDust={perGiftAmount.isDust}
         />
         <CustomNumberKeyboard
           showDot={false}

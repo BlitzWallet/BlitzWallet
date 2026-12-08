@@ -33,7 +33,7 @@ import { copyToClipboard } from '../../../../../functions';
 import { useToast } from '../../../../../../context-store/toastManager';
 import useHandleBackPressNew from '../../../../../hooks/useHandleBackPressNew';
 import { KeyboardController } from 'react-native-keyboard-controller';
-import { displayDenominationWithDust } from '../../../../../functions/displayCorrectDenomination';
+import { formatSats } from '../../../../../functions/displayAmount';
 import TopBar from '../../../../../functions/CustomElements/redesign/TopBar';
 import Skeleton from '../../../../../functions/CustomElements/redesign/Skeleton';
 import PageHeader from '../../../../../functions/CustomElements/redesign/PageHeader';
@@ -315,21 +315,17 @@ export default function SMSMessagingReceivedPage(props) {
   useHandleBackPressNew(handleBackPress);
 
   if (result) {
-    const paid = displayDenominationWithDust({
-      amount: result.paidSats,
-      masterInfoObject: {
-        ...masterInfoObject,
-        userBalanceDenomination: 'sats',
-      },
-      fiatStats,
-    });
+    const paid = formatSats(
+      result.paidSats,
+      { masterInfoObject, fiatStats },
+      { as: 'sats' },
+    );
     return (
       <SMSNumberResult
         result={result}
         contentWidth={contentWidth}
         onDone={done}
-        paidText={paid.text}
-        paidDust={paid.isDust}
+        paidText={paid}
         onCopy={number => copyToClipboard(number, showToast)}
       />
     );
@@ -438,7 +434,6 @@ function SMSNumberResult({
   contentWidth,
   onDone,
   paidText,
-  paidDust = false,
   onCopy,
 }) {
   const { t } = useTranslation();
@@ -457,7 +452,6 @@ function SMSNumberResult({
                 title: result.title,
                 amount: paidText,
               })}
-              subDustAmount={paidDust ? paidText : undefined}
             />
             <View
               style={[styles.numberCard, { backgroundColor: tokens.surface }]}

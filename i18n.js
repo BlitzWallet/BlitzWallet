@@ -9,6 +9,7 @@ import {
   getLocalStorageItem,
   setLocalStorageItem,
 } from './app/functions/localStorage';
+import noWrapDigits from './app/functions/noWrapDigits';
 
 // Lazy loaders: each translation is only parsed when first needed.
 // Metro bundles them all, but the JSON.parse work is deferred until the
@@ -64,7 +65,9 @@ i18n
       'wo',
     ],
     load: 'currentOnly',
-    interpolation: { escapeValue: false },
+    // No HTML escaping (React Native); every interpolated value instead keeps
+    // its digit groups together so amounts in sentences don't wrap mid-number.
+    interpolation: { escapeValue: true, escape: noWrapDigits },
     // Only English is bundled inline; everything else arrives via the backend.
     partialBundledLanguages: true,
     resources: {

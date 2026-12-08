@@ -7,7 +7,7 @@ import CustomNumberKeyboard from '../../../../functions/CustomElements/customNum
 import SkeletonBar from '../../../../functions/CustomElements/redesign/SkeletonBar';
 import ThemeIcon from '../../../../functions/CustomElements/themeIcon';
 import { formatBalanceAmount } from '../../../../functions';
-import formatTypedAmount from '../../../../functions/formatTypedAmount';
+import { formatTyped } from '../../../../functions/displayAmount';
 import { FONT, TYPE } from '../../../../constants';
 import { useTheme } from '../../../../../context-store/theme';
 import { AssetDisc } from '../savings/savingsSheetParts';
@@ -25,7 +25,6 @@ const PERCENT_PILLS = [
 // Convert / You will receive cards, ⇅ flip, % pills and the keypad.
 export default function SwapAmount({
   balanceLabel,
-  balanceDust = false,
   fromAsset,
   toAsset,
   fromAmount,
@@ -49,7 +48,7 @@ export default function SwapAmount({
   return (
     <>
       {showBackRow && (
-        <SwapBackRow onBack={onBack} title={balanceLabel} dust={balanceDust} />
+        <SwapBackRow onBack={onBack} title={balanceLabel} />
       )}
 
       <View style={styles.fields}>
@@ -151,7 +150,7 @@ function AmountField({ asset, label, amount, active, loading, onPress }) {
   // The unit sits beside the sats field, so only the dollar field gets a symbol.
   const value = isBitcoin
     ? formatBalanceAmount(amount || 0, false, masterInfoObject)
-    : formatTypedAmount(amount, USD_DISPLAY, masterInfoObject);
+    : formatTyped(amount, USD_DISPLAY, { masterInfoObject });
 
   return (
     <TouchableOpacity

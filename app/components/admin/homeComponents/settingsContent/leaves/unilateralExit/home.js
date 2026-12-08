@@ -17,7 +17,7 @@ import {
 import { useKeysContext } from '../../../../../../../context-store/keys';
 import { useGlobalContextProvider } from '../../../../../../../context-store/context';
 import { useNodeContext } from '../../../../../../../context-store/nodeContext';
-import displayCorrectDenomination from '../../../../../../functions/displayCorrectDenomination';
+import { formatSats } from '../../../../../../functions/displayAmount';
 import { getExitHandle } from '../../../../../../functions/spark';
 import { heldCoopSats } from '../../../../../../functions/unilateralExit/exitView';
 import TopBar from '../../../../../../functions/CustomElements/redesign/TopBar';
@@ -79,7 +79,7 @@ export default function UnilateralExitHome(props) {
     0,
   );
   const format = amount =>
-    displayCorrectDenomination({ amount, masterInfoObject, fiatStats });
+    formatSats(amount, { masterInfoObject, fiatStats }, { reveal: true });
 
   useEffect(() => {
     if (accountMnemoinc) startExitEngine(accountMnemoinc);

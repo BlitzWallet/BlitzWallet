@@ -20,7 +20,7 @@ import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
 import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
 import Disc from '../../../../functions/CustomElements/redesign/Disc';
 import useAccountBalancePreviews from '../../../../hooks/useAccountBalancePreviews';
-import { displayDenominationWithDust } from '../../../../functions/displayCorrectDenomination';
+import { formatSats } from '../../../../functions/displayAmount';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import SectionHeader from '../../../../functions/CustomElements/redesign/SectionHeader';
 import DiscText from '../../../../functions/CustomElements/redesign/DiscText';
@@ -69,11 +69,7 @@ export default function NosterWalletConnect({ route }) {
   const nwcSats = computeTotalSats({ uuid: NWC_ACCOUNT_UUID });
   const nwcBalance =
     nwcSats != null
-      ? displayDenominationWithDust({
-          amount: nwcSats,
-          masterInfoObject,
-          fiatStats,
-        })
+      ? formatSats(nwcSats, { masterInfoObject, fiatStats }, { reveal: true })
       : null;
 
   return (
@@ -86,8 +82,7 @@ export default function NosterWalletConnect({ route }) {
                 title={t('settings.nwc.accountBalance.title')}
                 sub={t('settings.nwc.accountBalance.subtitle')}
                 lead={<Disc icon={'Plug'} />}
-                value={nwcBalance?.text}
-                valueDust={nwcBalance?.isDust}
+                value={nwcBalance}
                 trailing={'value'}
                 showChevron={true}
                 onPress={() =>
@@ -107,11 +102,11 @@ export default function NosterWalletConnect({ route }) {
                 const budgetAmount =
                   value.permissions?.sendPayments &&
                   typeof value.budgetRenewalSettings?.amount === 'number'
-                    ? displayDenominationWithDust({
-                        amount: value.budgetRenewalSettings.amount,
-                        masterInfoObject,
-                        fiatStats,
-                      })
+                    ? formatSats(
+                        value.budgetRenewalSettings.amount,
+                        { masterInfoObject, fiatStats },
+                        { reveal: true },
+                      )
                     : null;
                 return (
                   <ListRow
@@ -133,15 +128,12 @@ export default function NosterWalletConnect({ route }) {
                         ? !budgetAmount
                           ? t('settings.nwc.connectionSummary.noBudget')
                           : t('settings.nwc.connectionSummary.canSend', {
-                              amount: budgetAmount.text,
+                              amount: budgetAmount,
                               period: t(
                                 `settings.nwc.authRequest.period.${value.budgetRenewalSettings.option?.toLowerCase()}`,
                               ),
                             })
                         : t('settings.nwc.connectionSummary.cantSend')
-                    }
-                    subDustAmount={
-                      budgetAmount?.isDust ? budgetAmount.text : undefined
                     }
                     showChevron={true}
                   />

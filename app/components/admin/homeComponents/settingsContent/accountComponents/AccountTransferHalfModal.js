@@ -43,7 +43,7 @@ import ResultAnimation from '../../../../../functions/CustomElements/redesign/Re
 import AnimatedStep from '../../../../../functions/CustomElements/redesign/AnimatedStep';
 import { SheetResult } from '../../savings/savingsSheetParts';
 import SheetHeader from '../../../../../functions/CustomElements/redesign/SheetHeader';
-import displayCorrectDenomination from '../../../../../functions/displayCorrectDenomination';
+import { formatSats, formatUsd } from '../../../../../functions/displayAmount';
 
 import {
   executeAccountTransfer,
@@ -651,19 +651,11 @@ export default function AccountTransferHalfModal({
 
   const fromName = getAccountName(sourceAccount, t);
   const toName = getAccountName(destinationAccount, t);
-  const amountMasterInfo = {
-    ...masterInfoObject,
-    userBalanceDenomination: isUsdAsset ? 'fiat' : 'sats',
-  };
-  const amountDisplayProps = isUsdAsset
-    ? {
-        amount: (amountOut / 1e6).toFixed(2),
-        masterInfoObject: amountMasterInfo,
-        fiatStats: usdFiatStats,
-        forceCurrency: 'USD',
-        convertAmount: false,
-      }
-    : { amount: amountOut, masterInfoObject: amountMasterInfo, fiatStats };
+  // The amount moved, in the asset's own unit (finished text).
+  const amountText = isUsdAsset
+    ? formatUsd(amountOut / 1e6, { masterInfoObject })
+    : formatSats(amountOut, { masterInfoObject, fiatStats }, { as: 'sats' });
+  const amountDisplayProps = { amount: amountText, formatAmount: false };
 
   return (
     <View style={styles.container}>
@@ -831,7 +823,7 @@ export default function AccountTransferHalfModal({
             subtitle={t(
               'settings.accountComponents.transferModal.sendingSubtitle',
               {
-                amount: displayCorrectDenomination(amountDisplayProps),
+                amount: amountText,
                 from: fromName,
                 to: toName,
               },

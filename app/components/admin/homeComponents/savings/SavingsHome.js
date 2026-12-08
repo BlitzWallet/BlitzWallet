@@ -17,9 +17,7 @@ import {
 import GetThemeColors from '../../../../hooks/themeColors';
 import CircularProgress from '../pools/circularProgress';
 import { microsToDollars, mergeAndSortSavingsActivity } from './utils';
-import formatDollarBalance, {
-  isDollarDust,
-} from '../../../../functions/dollarBalance';
+import { formatUsd } from '../../../../functions/displayAmount';
 import { useGlobalContextProvider } from '../../../../../context-store/context';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import SavingsActivityContainer from './SavingsActivityContainer';
@@ -81,12 +79,7 @@ export default function SavingsHome() {
     [allSavingsTransactions, interestPayouts, t, isReady],
   );
 
-  const formatUsd = amount =>
-    formatDollarBalance({
-      amount,
-      masterInfoObject,
-      fiatStats,
-    });
+  const usd = amount => formatUsd(amount, { masterInfoObject, fiatStats });
 
   if (isInitializing) {
     return (
@@ -161,8 +154,7 @@ export default function SavingsHome() {
             />
             <AmountHero
               formatAmount={false}
-              amount={formatUsd(microsToDollars(savingsBalanceMicros))}
-              isDust={isDollarDust(microsToDollars(savingsBalanceMicros))}
+              amount={usd(microsToDollars(savingsBalanceMicros))}
               amountSize={AMOUNT_HERO_SIZE.secondary}
             />
           </View>
@@ -210,14 +202,11 @@ export default function SavingsHome() {
                       }
                       title={goal.name || t('savings.home.savingsGoalFallback')}
                       titleStyle={styles.rowTitle}
-                      sub={`${formatUsd(
+                      sub={`${usd(
                         microsToDollars(goal.currentAmountMicros),
                       )} ${t('wallet.pools.ofAmount', {
-                        amount: formatUsd(microsToDollars(goal.amountMicros)),
+                        amount: usd(microsToDollars(goal.amountMicros)),
                       })}`}
-                      subDust={isDollarDust(
-                        microsToDollars(goal.currentAmountMicros),
-                      )}
                       subLines={1}
                       minHeight={64}
                       trailing={

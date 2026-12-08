@@ -70,6 +70,14 @@ export const txFiatAmount = details => {
   return satsToFiat(details.amount, { value: fv.rate });
 };
 
+// The rate stored with a tx as fiatStats, for FormattedSatText's
+// forceFiatStats, so a past payment's fiat never drifts with today's price.
+export const txStoredRateStats = details => {
+  const fv = details?.fiatValue;
+  if (details?.isLRC20Payment || !isValidFiatValue(fv)) return null;
+  return { coin: fv.currency.toUpperCase(), value: fv.rate };
+};
+
 // SM-3: what the history row shows in fiat mode.
 // null = caller keeps its rendering; {sats:true} = no usable rate, show sats.
 export const resolveTxFiatDisplay = ({

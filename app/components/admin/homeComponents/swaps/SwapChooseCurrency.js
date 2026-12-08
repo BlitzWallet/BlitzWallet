@@ -7,8 +7,6 @@ import EmptyState from '../../../../functions/CustomElements/redesign/EmptyState
 import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
 import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
 import TextButton from '../../../../functions/CustomElements/redesign/TextButton';
-import { formatBalanceAmount } from '../../../../functions';
-import formatDollarBalance from '../../../../functions/dollarBalance';
 import { useFlashnet } from '../../../../../context-store/flashnetContext';
 import { useUserBalanceContext } from '../../../../../context-store/userBalanceContext';
 import { useSparkWallet } from '../../../../../context-store/sparkContext';
@@ -37,16 +35,13 @@ export default function SwapChooseCurrency({
   const { swapLimits } = useFlashnet();
   const { dollarBalanceToken, bitcoinBalance } = useUserBalanceContext();
   const { sparkInformation } = useSparkWallet();
-  const { formatSats, formatUsd, masterInfoObject, fiatStats } =
-    useSwapFormatters();
+  const { formatSats, formatUsd } = useSwapFormatters();
 
   const btcBalance = sparkInformation?.balance || 0;
   const bitcoinBalanceIsAboveSwapLimit = bitcoinBalance >= swapLimits.bitcoin;
   const dollarBalanceIsAboveSwapLimit = dollarBalanceToken >= swapLimits.usd;
   const formattedBitcoinSwapMin = formatSats(swapLimits.bitcoin);
-  const formattedDollarSwapMin = formatUsd(
-    formatBalanceAmount(swapLimits.usd, false, masterInfoObject),
-  );
+  const formattedDollarSwapMin = formatUsd(swapLimits.usd);
 
   if (!dollarBalanceToken && !bitcoinBalance) {
     return (
@@ -156,11 +151,7 @@ export default function SwapChooseCurrency({
       title: t('constants.usd_balance'),
       sub: dollarBalanceIsAboveSwapLimit
         ? t('screens.inAccount.swapsPage.availableToSwapInto', {
-            amount: formatDollarBalance({
-              amount: dollarBalanceToken,
-              masterInfoObject,
-              fiatStats,
-            }),
+            amount: formatUsd(dollarBalanceToken),
             asset: t('constants.bitcoin_upper'),
           })
         : t('screens.inAccount.swapsPage.minimumToSwap', {

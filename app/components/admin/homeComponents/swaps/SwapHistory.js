@@ -9,7 +9,6 @@ import { SkeletonRow } from '../../../../functions/CustomElements/redesign/Skele
 import EmptyState from '../../../../functions/CustomElements/redesign/EmptyState';
 import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
 import { ListDivider } from '../../../../functions/CustomElements/redesign/ListCard';
-import { formatBalanceAmount } from '../../../../functions';
 import { getTimeDisplay } from '../../../../functions/contacts';
 import {
   BTC_ASSET_ADDRESS,
@@ -55,7 +54,7 @@ export default function SwapHistory({ onBack }) {
   const navigate = useNavigation();
   const { tokens } = useTheme();
   const { currentWalletMnemoinc } = useActiveCustodyAccount();
-  const { formatSats, formatUsd, masterInfoObject } = useSwapFormatters();
+  const { formatSats, formatUsd } = useSwapFormatters();
   const [swapHistory, setSwapHistory] = useState({ swaps: [], totalCount: 0 });
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -116,10 +115,7 @@ export default function SwapHistory({ onBack }) {
 
   const renderItem = ({ item }) => {
     const isBtcToUsd = item.assetInAddress === BTC_ASSET_ADDRESS;
-    const dollars = micros =>
-      formatUsd(
-        formatBalanceAmount(micros / Math.pow(10, 6), false, masterInfoObject),
-      );
+    const dollars = micros => formatUsd(micros / Math.pow(10, 6));
     const received = isBtcToUsd
       ? dollars(item.amountOut)
       : formatSats(item.amountOut);

@@ -25,12 +25,11 @@ import { AssetDisc } from '../savings/savingsSheetParts';
 import BottomActions from '../../../../functions/CustomElements/redesign/BottomActions';
 import { FADE } from '../../../../functions/CustomElements/redesign/BottomFade';
 import {
-  formatGiftAmountWithDust,
+  formatGiftAmount,
   giftAsset,
   giftNumberLabel,
   giftShortDate,
 } from './giftDisplay';
-import { DustText } from '../../../../functions/CustomElements/redesign/DustChevron';
 import { FADE_TOP } from '../../../../functions/CustomElements/redesign/TopFade';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -103,7 +102,7 @@ export default function GiftsOverview() {
   };
 
   const amountOf = gift =>
-    formatGiftAmountWithDust({ gift, masterInfoObject, fiatStats });
+    formatGiftAmount({ gift, masterInfoObject, fiatStats });
   const titleOf = gift =>
     gift.description ||
     `${t('constants.gift')} ${giftNumberLabel(gift.giftNum)}`;
@@ -156,9 +155,8 @@ export default function GiftsOverview() {
             />
           </View>
         </View>
-        <DustText
-          text={amount.text}
-          isDust={amount.isDust}
+        <ThemeText
+          content={amount}
           styles={styles.heroAmount}
         />
         <ThemeText
@@ -215,9 +213,8 @@ export default function GiftsOverview() {
               styles={[styles.sub, mutedStyle]}
             />
           </View>
-          <DustText
-            text={amount.text}
-            isDust={amount.isDust}
+          <ThemeText
+            content={amount}
             styles={styles.amount}
           />
           <ThemeIcon redesign iconName="ChevronRight" size={16} />
@@ -253,9 +250,8 @@ export default function GiftsOverview() {
         onPress={reclaimable ? () => reclaim(gift) : undefined}
         trailing={
           <View style={styles.pastTrailing}>
-            <DustText
-              text={amount.text}
-              isDust={amount.isDust}
+            <ThemeText
+              content={amount}
               styles={styles.amount}
             />
             <ThemeText content={status} styles={[styles.sub, mutedStyle]} />

@@ -15,7 +15,7 @@ import EmptyState from '../../../../../functions/CustomElements/redesign/EmptySt
 import StepProgress from '../../../../../functions/CustomElements/redesign/StepProgress';
 import AnimatedStep from '../../../../../functions/CustomElements/redesign/AnimatedStep';
 import { sparkPaymenWrapper } from '../../../../../functions/spark/payments';
-import { displayDenominationWithDust } from '../../../../../functions/displayCorrectDenomination';
+import { formatSats } from '../../../../../functions/displayAmount';
 import { useSparkWallet } from '../../../../../../context-store/sparkContext';
 import { useGlobalContextProvider } from '../../../../../../context-store/context';
 import { useActiveCustodyAccount } from '../../../../../../context-store/activeAccount';
@@ -66,15 +66,8 @@ export default function SMSConfirmSheet({
     setContentHeight(sheetHeight);
   }, [setContentHeight, sheetHeight]);
 
-  const formatSats = amount =>
-    displayDenominationWithDust({
-      amount,
-      masterInfoObject: {
-        ...masterInfoObject,
-        userBalanceDenomination: 'sats',
-      },
-      fiatStats,
-    });
+  const satsText = amount =>
+    formatSats(amount, { masterInfoObject, fiatStats }, { as: 'sats' });
 
   useEffect(() => {
     let mounted = true;
@@ -153,8 +146,8 @@ export default function SMSConfirmSheet({
 
         {!!invoiceInformation &&
           (() => {
-            const price = formatSats(invoiceInformation.amountSat);
-            const fee = formatSats(
+            const price = satsText(invoiceInformation.amountSat);
+            const fee = satsText(
               invoiceInformation.fee + invoiceInformation.supportFee,
             );
             return (
@@ -169,14 +162,12 @@ export default function SMSConfirmSheet({
                 ))}
                 <KeyValueRow
                   label={t('apps.sms4sats.confirmationSlideUp.price')}
-                  value={price.text}
-                  valueDust={price.isDust}
+                  value={price}
                   mono={false}
                 />
                 <KeyValueRow
                   label={t('apps.sms4sats.confirmationSlideUp.fee')}
-                  value={fee.text}
-                  valueDust={fee.isDust}
+                  value={fee}
                   mono={false}
                 />
               </ListCard>

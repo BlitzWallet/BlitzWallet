@@ -1,6 +1,6 @@
 import { StyleSheet, View } from 'react-native';
 import PageTitle from './PageTitle';
-import { DustText } from './DustChevron';
+import ThemeText from '../textTheme';
 import { FONT, SIZES, TYPE } from '../../../constants';
 import { useTheme } from '../../../../context-store/theme';
 
@@ -9,7 +9,6 @@ export default function PageHeader({
   titleStyles,
   sub,
   subStyles,
-  subDustAmount,
   showSub = true,
   // Page-level header (onboarding): 28/34 title, 15/22 muted sub.
   large = false,
@@ -25,10 +24,8 @@ export default function PageHeader({
         }}
       />
       {showSub && (
-        <DustText
-          text={sub}
-          amount={subDustAmount}
-          isDust={!!subDustAmount}
+        <ThemeText
+          content={sub}
           styles={[
             large
               ? [styles.subtitleLarge, { color: tokens.muted }]

@@ -1,23 +1,18 @@
-import { Platform, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useGlobalContextProvider } from '../../../context-store/context';
 import {
-  BITCOIN_SAT_TEXT,
-  BITCOIN_SATS_ICON,
   CUSTOM_TOKEN_CURRENCY_OPTIONS,
-  DUST_PREFIX,
   HIDDEN_BALANCE_CLOSE,
 } from '../../constants';
 import ThemeText from './textTheme';
-import { formatCurrency } from '../formatCurrency';
 import { useNodeContext } from '../../../context-store/nodeContext';
-import formatBalanceAmount from '../formatNumber';
 import formatTokensLabel from '../lrc20/formatTokensLabel';
-import numberConverter from '../numberConverter';
-import { useMemo } from 'react';
-import truncateToTwoDecimals from '../truncateNumber';
-import isFiatDustAmount from '../isFiatDustAmount';
 import { isUsableRate } from '../money';
+import { formatSats, formatToken } from '../displayAmount';
 
+// An amount as one or more Texts: optional front/back text around the
+// displayAmount text. A non-currency token's label is its own Text so a long
+// ticker can shrink without squeezing the number.
 export default function FormattedSatText({
   balance = 0,
   styles,
@@ -27,109 +22,33 @@ export default function FormattedSatText({
   neverHideBalance,
   globalBalanceDenomination,
   backText,
-  useBalance,
   useCustomLabel = false,
   customLabel = '',
   useMillionDenomination = false,
-  useSpaces = true,
-  useSizing = false,
   forceCurrency = null,
   forceFiatStats = null,
   autoAdjustFontSize = false,
-  // Explicit dust state for a preformatted balance (useBalance); otherwise
-  // detected from `balance`.
-  isDust: isDustProp,
 }) {
   const { masterInfoObject } = useGlobalContextProvider();
-  const { fiatStats: globalFiatStats } = useNodeContext();
+  const { fiatStats } = useNodeContext();
+  const ctx = { masterInfoObject, fiatStats };
+  const compact = useMillionDenomination;
 
-  const showCustomCurrencyLabel = CUSTOM_TOKEN_CURRENCY_OPTIONS.find(
+  const denomination =
+    globalBalanceDenomination || masterInfoObject.userBalanceDenomination;
+  const isMasked =
+    !neverHideBalance && denomination !== 'sats' && denomination !== 'fiat';
+  const isCurrencyToken = CUSTOM_TOKEN_CURRENCY_OPTIONS.some(
     item => item.token === customLabel,
   );
-
-  const fiatStats = forceFiatStats || globalFiatStats;
-  const requestedDenomination =
-    globalBalanceDenomination || masterInfoObject.userBalanceDenomination;
-  const currencyText = forceCurrency
-    ? forceCurrency
-    : showCustomCurrencyLabel
-    ? showCustomCurrencyLabel.currency
-    : masterInfoObject.fiatCurrency || 'USD';
-  // A fiat label only ever sits next to a number from a rate of that same coin.
-  const localBalanceDenomination =
-    requestedDenomination === 'fiat' &&
-    !useBalance &&
-    !useCustomLabel &&
-    !isUsableRate(fiatStats, currencyText)
-      ? 'sats'
-      : requestedDenomination;
-
-  // Fiat above zero but under one cent reads "‹ 0.01" instead of "0.00".
-  const isDust =
-    isDustProp ??
-    (!useCustomLabel &&
-      isFiatDustAmount({
-        amount: balance,
-        denomination: localBalanceDenomination,
-        fiatStats,
-        convertAmount: !useBalance,
-      }));
-  const customNumber = Number(balance);
-  const isTokenDust =
-    useCustomLabel &&
-    !!showCustomCurrencyLabel &&
-    customNumber > 0 &&
-    customNumber < 0.01;
-
-  const formattedBalance = useMemo(
-    () =>
-      isDust
-        ? formatBalanceAmount('0.01', false, masterInfoObject)
-        : useBalance
-        ? balance
-        : formatBalanceAmount(
-            numberConverter(
-              balance,
-              localBalanceDenomination,
-              localBalanceDenomination === 'fiat' ? 2 : 0,
-              fiatStats,
-            ),
-            useMillionDenomination,
-            masterInfoObject,
-          ),
-    [
-      isDust,
-      balance,
-      useBalance,
-      localBalanceDenomination,
-      fiatStats,
-      useMillionDenomination,
-      masterInfoObject.thousandsSeperator,
-      masterInfoObject.userSelectedLanguage,
-    ],
-  );
-
-  const currencyOptions = useMemo(
-    () =>
-      formatCurrency({
-        amount: formattedBalance,
-        code: currencyText,
-      }),
-    [formattedBalance, currencyText],
-  );
-
-  const isSymbolInFront = currencyOptions[3];
-  const currencySymbol = currencyOptions[2];
-  const showSymbol = masterInfoObject.satDisplay === 'symbol';
-  const showSats =
-    localBalanceDenomination === 'sats' ||
-    localBalanceDenomination === 'hidden';
-  const dustPrefix = isDust || isTokenDust ? DUST_PREFIX : '';
-
-  const shouldShowAmount =
-    neverHideBalance ||
-    localBalanceDenomination === 'sats' ||
-    localBalanceDenomination === 'fiat';
+  // Without forceCurrency, a forced rate (a tx's stored rate) is used only
+  // when it is in the shown currency; otherwise the live rate.
+  const shownCurrency = forceCurrency || masterInfoObject.fiatCurrency || 'USD';
+  const rate =
+    forceFiatStats &&
+    (forceCurrency || isUsableRate(forceFiatStats, shownCurrency))
+      ? forceFiatStats
+      : undefined;
 
   const renderText = (content, extra = {}) => (
     <ThemeText
@@ -137,79 +56,53 @@ export default function FormattedSatText({
       adjustsFontSizeToFit={autoAdjustFontSize}
       key={content}
       reversed={reversed}
-      styles={{ includeFontPadding: false, ...styles, ...extra }}
+      styles={{
+        includeFontPadding: false,
+        ...StyleSheet.flatten(styles),
+        ...extra,
+      }}
       content={content}
     />
   );
 
-  let children = [];
-
-  if (!shouldShowAmount) {
-    children = [
-      frontText && renderText(frontText),
-      renderText(HIDDEN_BALANCE_CLOSE),
-      backText && renderText(backText),
-    ];
-  } else if (useCustomLabel) {
-    if (showCustomCurrencyLabel) {
-      children = [
-        frontText && renderText(frontText),
-        renderText(
-          `${dustPrefix}${
-            isSymbolInFront && showSymbol ? currencySymbol : ''
-          }${formatBalanceAmount(
-            truncateToTwoDecimals(isTokenDust ? 0.01 : balance),
-            true,
-            masterInfoObject,
-          )}${!isSymbolInFront && showSymbol ? currencySymbol : ''}${
-            !showSymbol ? ' ' + currencyText : ''
-          }`,
-        ),
-        backText && renderText(backText),
-      ];
-    } else {
-      children = [
-        frontText && renderText(frontText, { marginLeft: 'auto' }),
-        renderText(
-          formatBalanceAmount(
-            balance,
-            useMillionDenomination,
-            masterInfoObject,
-          ),
-          {
-            marginLeft: frontText ? 0 : 'auto',
-          },
-        ),
-        renderText(` ${formatTokensLabel(customLabel)}`, { flexShrink: 1 }),
-        backText && renderText(backText),
-      ];
-    }
-  } else if (showSats) {
-    children = [
-      frontText && renderText(frontText),
-      renderText(
-        `${showSymbol ? BITCOIN_SATS_ICON : ''}${formattedBalance}${
-          !showSymbol
-            ? `${Platform.OS == 'android' ? ' ' : ' '}` + BITCOIN_SAT_TEXT
-            : ''
-        }`,
-      ),
-      backText && renderText(backText),
+  // [text, extra style] per Text.
+  let parts;
+  if (isMasked) {
+    parts = [[frontText], [HIDDEN_BALANCE_CLOSE], [backText]];
+  } else if (useCustomLabel && !isCurrencyToken) {
+    parts = [
+      [frontText, { marginLeft: 'auto' }],
+      [
+        formatToken(balance, false, ctx, { compact }),
+        { marginLeft: frontText ? 0 : 'auto' },
+      ],
+      [` ${formatTokensLabel(customLabel)}`, { flexShrink: 1 }],
+      [backText],
     ];
   } else {
-    // Fiat
-    children = [
-      frontText && renderText(frontText),
-      renderText(
-        `${dustPrefix}${isSymbolInFront && showSymbol ? currencySymbol : ''}${
-          currencyOptions[1]
-        }${!isSymbolInFront && showSymbol ? currencySymbol : ''}${
-          !showSymbol ? ' ' + currencyText : ''
-        }`,
-      ),
-      backText && renderText(backText),
+    parts = [
+      [frontText],
+      [
+        useCustomLabel
+          ? formatToken(balance, customLabel, ctx, { compact })
+          : formatSats(balance, ctx, {
+              as: denomination,
+              currency: forceCurrency || undefined,
+              rate,
+              compact,
+            }),
+      ],
+      [backText],
     ];
   }
+  parts = parts.filter(([content]) => content);
+  // autoAdjustFontSize: one line that fills the row and shrinks to fit, so a
+  // long exact amount never wraps or splits its ticker. Filling the row (not
+  // sizing to content) keeps Android from shrinking amounts that already fit.
+  // Give the container `alignSelf: 'stretch'` and the text `textAlign`.
+  const children = autoAdjustFontSize
+    ? renderText(parts.map(([content]) => content).join(''), localStyles.fill)
+    : parts.map(([content, extra]) => renderText(content, extra));
 
   return (
     <View
@@ -218,7 +111,7 @@ export default function FormattedSatText({
         ...containerStyles,
       }}
     >
-      {children.filter(Boolean)}
+      {children}
     </View>
   );
 }
@@ -231,4 +124,5 @@ const localStyles = StyleSheet.create({
     flexShrink: 1,
     paddingHorizontal: 5,
   },
+  fill: { flexGrow: 1, flexShrink: 1 },
 });

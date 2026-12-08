@@ -15,7 +15,7 @@ import { useSparkWallet } from '../../../../context-store/sparkContext';
 import GetThemeColors from '../../../hooks/themeColors';
 import { useGlobalInsets } from '../../../../context-store/insetsProvider';
 import BalanceCard, { getAssetBalanceText } from './homeLightning/balanceCard';
-import { isDollarDust } from '../../../functions/dollarBalance';
+import { formatFiat, formatSats } from '../../../functions/displayAmount';
 import BalanceActions from './homeLightning/balanceActions';
 import ConnectionErrorCard from './homeLightning/connectionErrorCard';
 import HomeCard from './homeLightning/homeCard';
@@ -23,10 +23,10 @@ import {
   AMOUNT_HERO_SIZE,
   CENTER,
   FONT,
+  HIDDEN_BALANCE_CLOSE,
   MAX_WEB_CONTENT_WIDTH,
   SIZES,
 } from '../../../constants';
-import FormattedSatText from '../../../functions/CustomElements/satTextDisplay';
 import Animated, {
   useSharedValue,
   useAnimatedScrollHandler,
@@ -54,7 +54,6 @@ import {
   isUsableRate,
   resolveDisplayUsdRate,
 } from '../../../functions/money';
-import formatBalanceAmount from '../../../functions/formatNumber';
 import handleDBStateChange from '../../../functions/handleDBStateChange';
 import TopFade from '../../../functions/CustomElements/redesign/TopFade';
 
@@ -65,10 +64,7 @@ const MemoizedStickyNavbarContainer = memo(
     backgroundColor,
     onLayout,
     navbarHeight,
-    balanceDenomination,
     totalBalance,
-    isTotalPreformatted,
-    isTotalDust,
     balanceOpacityStyle,
   }) {
     return (
@@ -88,13 +84,9 @@ const MemoizedStickyNavbarContainer = memo(
             style={[styles.navbarBalance, balanceOpacityStyle]}
             pointerEvents="none"
           >
-            <FormattedSatText
+            <ThemeText
               styles={styles.navbarBalanceText}
-              globalBalanceDenomination={balanceDenomination}
-              balance={totalBalance}
-              useBalance={isTotalPreformatted}
-              isDust={isTotalDust}
-              useSizing={true}
+              content={totalBalance}
             />
           </Animated.View>
         </View>
@@ -173,24 +165,17 @@ export default function HomeLightning() {
         usdRate: resolveDisplayUsdRate(usdFiatStats, swapUSDPriceDollars),
       })
     : null;
-  const heroTotalProps =
+  const ctx = { masterInfoObject, fiatStats };
+  // Floored like the balance cards it sums (S-5).
+  const heroAmount =
     totalFiat == null
-      ? {
-          amount: totalSatValue,
-          masterInfoObject: isFiatMode
-            ? { ...masterInfoObject, userBalanceDenomination: 'sats' }
-            : masterInfoObject,
-        }
-      : {
-          amount: formatBalanceAmount(
-            totalFiat > 0 && totalFiat < 0.01 ? '0.01' : totalFiat.toFixed(2),
-            false,
-            masterInfoObject,
-          ),
-          convertAmount: false,
-          isDust: totalFiat > 0 && totalFiat < 0.01,
-          masterInfoObject,
-        };
+      ? formatSats(totalSatValue, ctx, {
+          as: isFiatMode ? 'sats' : 'user',
+          reveal: true,
+        })
+      : formatFiat(totalFiat, masterInfoObject.fiatCurrency, ctx, {
+          floor: true,
+        });
   const lastVisibleDenomination = useRef('sats');
   if (!isHidden) {
     lastVisibleDenomination.current = masterInfoObject.userBalanceDenomination;
@@ -293,12 +278,7 @@ export default function HomeLightning() {
             backgroundColor={backgroundColor}
             onLayout={handleNavbarLayout}
             navbarHeight={navbarHeight}
-            balanceDenomination={
-              heroTotalProps.masterInfoObject.userBalanceDenomination
-            }
-            totalBalance={heroTotalProps.amount}
-            isTotalPreformatted={heroTotalProps.convertAmount === false}
-            isTotalDust={heroTotalProps.isDust}
+            totalBalance={isHidden ? HIDDEN_BALANCE_CLOSE : heroAmount}
             balanceOpacityStyle={balanceOpacityStyle}
           />
           <ThemeText
@@ -322,8 +302,8 @@ export default function HomeLightning() {
                   >
                     <AmountHero
                       amountSize={AMOUNT_HERO_SIZE.primary}
-                      {...heroTotalProps}
-                      fiatStats={fiatStats}
+                      amount={heroAmount}
+                      formatAmount={false}
                       isHidden={isHidden}
                     />
                   </TouchableOpacity>
@@ -362,13 +342,11 @@ export default function HomeLightning() {
                 label={t('constants.dollars_upper')}
                 isHidden={isHidden}
                 isLoading={!isWalletLoaded}
-                isDust={isDollarDust(dollarBalanceToken)}
                 amount={getAssetBalanceText({
                   isBitcoin: false,
                   amount: dollarBalanceToken,
                   masterInfoObject,
                   fiatStats,
-                  roundUpDust: true,
                 })}
               />
               <BalanceCard

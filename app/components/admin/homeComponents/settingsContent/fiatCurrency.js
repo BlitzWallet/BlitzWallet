@@ -13,7 +13,7 @@ import { useNodeContext } from '../../../../../context-store/nodeContext';
 import { useKeysContext } from '../../../../../context-store/keys';
 import loadNewFiatData from '../../../../functions/saveAndUpdateFiatData';
 import { fiatCurrencies } from '../../../../functions/currencyOptions';
-import displayCorrectDenomination from '../../../../functions/displayCorrectDenomination';
+import { formatFiat } from '../../../../functions/displayAmount';
 import { keyboardGoBack } from '../../../../functions/customNavigation';
 import TopBar from '../../../../functions/CustomElements/redesign/TopBar';
 import SearchField from '../../../../functions/CustomElements/redesign/SearchField';
@@ -106,15 +106,8 @@ export default function FiatCurrencyPage() {
   );
 
   const rateSubtitle = fiatStats?.value
-    ? `1 BTC ≈ ${displayCorrectDenomination({
-        amount: Math.round(fiatStats.value),
-        masterInfoObject: {
-          ...masterInfoObject,
-          userBalanceDenomination: 'fiat',
-        },
-        fiatStats,
-        forceCurrency: masterInfoObject.fiatCurrency,
-        convertAmount: false,
+    ? `1 BTC ≈ ${formatFiat(fiatStats.value, masterInfoObject.fiatCurrency, {
+        masterInfoObject,
       })}`
     : undefined;
 

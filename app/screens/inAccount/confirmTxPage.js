@@ -204,6 +204,7 @@ export default function ConfirmTxPage(props) {
   const lnurlUsername = lnurlAddress?.split('@')[0]?.toLowerCase();
   const blitzContactInfo = props.route.params?.blitzContactInfo;
   const displayAmount = props.route.params?.displayAmount;
+  const displaySats = props.route.params?.displaySats;
   const stablecoinInfo = props.route.params?.stablecoinInfo;
   // The display currency the user entered/reviewed the payment in (e.g. EUR),
   // passed from the send screens so the success amount matches what they saw.
@@ -479,14 +480,18 @@ export default function ConfirmTxPage(props) {
   // The exact string AmountHero shows; the dust only re-forms an identical one.
   const heroText =
     displayAmount && paymentDisplay
-      ? formatAmountText(displayAmount, {
-          masterInfoObject,
-          primaryDisplay: paymentDisplay,
-          conversionFiatStats: paymentDisplay.forceFiatStats,
-          isUsingLRC20: !!displayTokenTicker,
-          tokenDecimals: token?.tokenMetadata?.decimals ?? 0,
-          displayTokenTicker,
-        })
+      ? formatAmountText(
+          displayAmount,
+          {
+            masterInfoObject,
+            primaryDisplay: paymentDisplay,
+            conversionFiatStats: paymentDisplay.forceFiatStats,
+            isUsingLRC20: !!displayTokenTicker,
+            tokenDecimals: token?.tokenMetadata?.decimals ?? 0,
+            displayTokenTicker,
+          },
+          displaySats,
+        )
       : null;
   // A failed send keeps the amount it tried to send (muted) when the send
   // screen passed it, so the dust re-forms it and the page says what failed.
@@ -548,15 +553,9 @@ export default function ConfirmTxPage(props) {
 
         {showHero && (
           <View style={styles.amountBox} onLayout={trackAmount('amount')}>
-            <Reveal
-              at={at.amount}
-              style={heroText != null && styles.heroAmount}
-            >
+            <Reveal at={at.amount} style={styles.heroAmount}>
               <View
-                style={[
-                  heroText != null && styles.heroAmount,
-                  amountHidden && styles.hiddenAmount,
-                ]}
+                style={[styles.heroAmount, amountHidden && styles.hiddenAmount]}
               >
                 {heroText != null ? (
                   <AmountHero
@@ -573,10 +572,10 @@ export default function ConfirmTxPage(props) {
                       !didSucceed && { color: tokens.muted },
                     ]}
                     neverHideBalance={true}
+                    autoAdjustFontSize
                     balance={isLRC20Payment ? formattedTokensBalance : amount}
                     useCustomLabel={isLRC20Payment}
                     customLabel={token?.tokenMetadata?.tokenTicker}
-                    useMillionDenomination={true}
                     globalBalanceDenomination={
                       paymentDisplay && !isLRC20Payment
                         ? paymentDisplay.denomination
@@ -849,6 +848,7 @@ const styles = StyleSheet.create({
     fontSize: AMOUNT_HERO_SIZE.primary,
     letterSpacing: -(AMOUNT_HERO_SIZE.primary * 0.035),
     includeFontPadding: false,
+    textAlign: 'center',
   },
   recipientWrap: { alignSelf: 'center', maxWidth: 300, marginTop: 12 },
   recipient: {
