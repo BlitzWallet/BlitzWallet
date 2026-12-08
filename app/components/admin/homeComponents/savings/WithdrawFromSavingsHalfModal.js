@@ -32,7 +32,6 @@ import { sparkPaymenWrapper } from '../../../../functions/spark/payments';
 import { useKeysContext } from '../../../../../context-store/keys';
 import { deriveSparkGiftMnemonic } from '../../../../functions/gift/deriveGiftWallet';
 import { formatSats, formatUsd } from '../../../../functions/displayAmount';
-import { DustText } from '../../../../functions/CustomElements/redesign/DustChevron';
 import { FONT } from '../../../../constants/theme';
 import CustomNumberKeyboard from '../../../../functions/CustomElements/customNumberKeyboard';
 import CustomButton from '../../../../functions/CustomElements/button';
@@ -1081,10 +1080,9 @@ export default function WithdrawFromSavingsHalfModal({
             mutedValue={!amountValue}
             amountSize={AMOUNT_HERO_SIZE.sheet}
           />
-          <DustText
-            styles={[styles.hint, { color: tokens.muted }]}
-            style={styles.hintRow}
-            text={t('savings.withdraw.availableFrom', {
+          <ThemeText
+            styles={[styles.hintRow, styles.hint, { color: tokens.muted }]}
+            content={t('savings.withdraw.availableFrom', {
               amount: availableHintAmount,
               source: sourceLabel,
             })}

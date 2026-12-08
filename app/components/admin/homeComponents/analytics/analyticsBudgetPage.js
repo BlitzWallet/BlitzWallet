@@ -19,7 +19,6 @@ import FormattedSatText from '../../../../functions/CustomElements/satTextDispla
 import { useGlobalThemeContext } from '../../../../../context-store/theme';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import { formatSats } from '../../../../functions/displayAmount';
-import { DustText } from '../../../../functions/CustomElements/redesign/DustChevron';
 import { useAnalyticsNumbers } from '../../../../../context-store/analyticsContext';
 import { useTranslation } from 'react-i18next';
 import TopBar from '../../../../functions/CustomElements/redesign/TopBar';
@@ -151,10 +150,10 @@ export default function AnalyticsBudgetPage() {
                 CustomNumberOfLines={1}
                 adjustsFontSizeToFit={true}
               />
-              <DustText
+              <ThemeText
                 styles={styles.centerText}
-                text={leftToSpendDisplay}
-                numberOfLines={1}
+                content={leftToSpendDisplay}
+                CustomNumberOfLines={1}
                 adjustsFontSizeToFit={true}
               />
 

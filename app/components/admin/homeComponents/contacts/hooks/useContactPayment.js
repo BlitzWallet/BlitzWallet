@@ -17,7 +17,6 @@ import { useToast } from '../../../../../../context-store/toastManager';
 import { publishMessage } from '../../../../../functions/messaging/publishMessage';
 import customUUID from '../../../../../functions/customUUID';
 import { formatSats, formatUsd } from '../../../../../functions/displayAmount';
-import formatTokensNumber from '../../../../../functions/lrc20/formatTokensBalance';
 import {
   dollarsToSats,
   getLightningPaymentQuote,
@@ -514,8 +513,11 @@ export default function useContactPayment({
             showToast({
               type: 'error',
               title: t('errormessages.lightningAmountRequiredWarning', {
+                // A requirement rounds up to the cent, never under it.
+                // Micros -> cents, up: a requirement never reads under itself.
                 amount: formatUsd(
-                  formatTokensNumber(quote.quote.tokenAmountRequired, 6),
+                  Math.ceil(Number(quote.quote.tokenAmountRequired) / 10_000) /
+                    100,
                   { masterInfoObject },
                 ),
               }),

@@ -4,14 +4,12 @@ import { useTheme } from '../../../../context-store/theme';
 import ThemeText from '../textTheme';
 import ThemeIcon from '../themeIcon';
 import Spinner from './Spinner';
-import { DustText } from './DustChevron';
 
 // D297 export progress: ring header, 20/26 title, 15/22 sub, 36 pt step rows.
 // steps: [{ key, label, state: 'done' | 'active' | 'pending' | 'skipped' }]
 export default function StepProgress({
   title,
   subtitle,
-  subtitleDustAmount,
   steps = [],
 }) {
   const { tokens } = useTheme();
@@ -22,10 +20,8 @@ export default function StepProgress({
       <Spinner accessibilityLabel={title} />
       <ThemeText content={title} styles={styles.title} />
       {!!subtitle && (
-        <DustText
-          text={subtitle}
-          amount={subtitleDustAmount}
-          isDust={!!subtitleDustAmount}
+        <ThemeText
+          content={subtitle}
           styles={[styles.subtitle, { color: tokens.muted }]}
         />
       )}

@@ -29,7 +29,6 @@ import CustomButton from '../../../../functions/CustomElements/button';
 import GetThemeColors from '../../../../hooks/themeColors';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import { formatSats } from '../../../../functions/displayAmount';
-import { DustText } from '../../../../functions/CustomElements/redesign/DustChevron';
 import FullLoadingScreen from '../../../../functions/CustomElements/loadingScreen';
 import Skeleton, {
   SkeletonButtons,
@@ -509,9 +508,9 @@ export default function PoolDetailScreen(props) {
                               content={t('wallet.pools.organizer')}
                             />
                           ) : (
-                            <DustText
+                            <ThemeText
                               styles={styles.activityAmount}
-                              text={formatAmount(item.amount)}
+                              content={formatAmount(item.amount)}
                             />
                           )
                         }

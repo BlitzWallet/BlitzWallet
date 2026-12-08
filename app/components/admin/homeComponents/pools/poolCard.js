@@ -2,7 +2,7 @@ import { StyleSheet } from 'react-native';
 import CircularProgress from './circularProgress';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import { formatSats } from '../../../../functions/displayAmount';
-import { DustText } from '../../../../functions/CustomElements/redesign/DustChevron';
+import ThemeText from '../../../../functions/CustomElements/textTheme';
 import { useGlobalContextProvider } from '../../../../../context-store/context';
 import { useTranslation } from 'react-i18next';
 import GetThemeColors from '../../../../hooks/themeColors';
@@ -54,9 +54,9 @@ export default function PoolCard({ pool, onPress }) {
       }
       trailing={
         isActive && (
-          <DustText
+          <ThemeText
             styles={styles.amountText}
-            text={amount}
+            content={amount}
           />
         )
       }

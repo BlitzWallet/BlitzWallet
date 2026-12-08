@@ -43,7 +43,7 @@ import {
 // Dev-only: every balance display setting on one screen, at fixed rates, so
 // each state can be screenshotted and compared. Columns per row:
 // reference string (displayCorrectDenomination) · FormattedSatText ·
-// AmountHero · with-dust string (ListRow / DustText). The row turns red when
+// AmountHero · with-dust string (roundUpDust + "<"). The row turns red when
 // the two string paths disagree. __tests__/balanceDisplayConsistency.test.js
 // asserts the rendered components match too, for every combination.
 

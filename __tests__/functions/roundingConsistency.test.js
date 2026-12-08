@@ -130,4 +130,13 @@ describe('rounding consistency (dust-rounding audit 2026-12-07)', () => {
       '15 000 000 JPY',
     );
   });
+
+  it('rounded fiat under half a unit reads as dust, not 0.00', () => {
+    const mio = { ...space, satDisplay: 'word' };
+    const fiat = (v, c) => formatFiat(v, c, { masterInfoObject: mio });
+    expect(fiat(0.001, 'USD')).toBe(`${DUST_PREFIX}0.01 USD`);
+    expect(fiat(0.005, 'USD')).toBe('0.01 USD');
+    expect(fiat(0, 'USD')).toBe('0.00 USD');
+    expect(fiat(0.4, 'JPY')).toBe(`${DUST_PREFIX}1 JPY`);
+  });
 });

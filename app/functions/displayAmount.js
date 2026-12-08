@@ -1,7 +1,8 @@
 import { DUST_PREFIX, HIDDEN_BALANCE_CLOSE } from '../constants';
 import displayCorrectDenomination from './displayCorrectDenomination';
 import formatBalanceAmount from './formatNumber';
-import { fiatDecimals, floorFiatTotal } from './money';
+import isFiatDustAmount from './isFiatDustAmount';
+import { fiatDecimals, fiatMinorUnitText, floorFiatTotal } from './money';
 
 // The one place an amount becomes text. Screens call these four and nothing
 // else: no masterInfoObject overrides, no toFixed, no "<" of their own.
@@ -28,7 +29,8 @@ export function formatSats(
     reveal = false,
   } = {},
 ) {
-  const user = masterInfoObject.userBalanceDenomination;
+  // Unset (settings not loaded) masks, as FormattedSatText did.
+  const user = masterInfoObject.userBalanceDenomination || 'hidden';
   const denomination =
     as !== 'user'
       ? as === 'hidden'
@@ -81,9 +83,18 @@ export function formatFiat(
   { floor = false } = {},
 ) {
   const decimals = fiatDecimals(currency);
+  const value = Number(amount) || 0;
+  // Rounded: under half a unit would read "0.00", so it reads "<$0.01".
   const total = floor
-    ? floorFiatTotal(Number(amount) || 0, currency)
-    : { amount: (Number(amount) || 0).toFixed(decimals), isDust: false };
+    ? floorFiatTotal(value, currency)
+    : isFiatDustAmount({
+        amount: value,
+        denomination: 'fiat',
+        convertAmount: false,
+        currency,
+      })
+    ? { amount: fiatMinorUnitText(currency), isDust: true }
+    : { amount: value.toFixed(decimals), isDust: false };
   const text = displayCorrectDenomination({
     amount: formatBalanceAmount(
       total.amount,

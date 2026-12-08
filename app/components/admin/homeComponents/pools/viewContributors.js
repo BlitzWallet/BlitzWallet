@@ -8,7 +8,7 @@ import { useGlobalContextProvider } from '../../../../../context-store/context';
 import ContributorAvatar from './contributorAvatar';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import { formatSats } from '../../../../functions/displayAmount';
-import { DustText } from '../../../../functions/CustomElements/redesign/DustChevron';
+import ThemeText from '../../../../functions/CustomElements/textTheme';
 import { useTranslation } from 'react-i18next';
 import TopBar from '../../../../functions/CustomElements/redesign/TopBar';
 import IconButton from '../../../../functions/CustomElements/redesign/IconButton';
@@ -104,9 +104,9 @@ export default function ViewContibutors(props) {
                     isOrganizer ? t('wallet.pools.organizer') : contributedDate
                   }
                   trailing={
-                    <DustText
+                    <ThemeText
                       styles={styles.amountLabel}
-                      text={formatSats(
+                      content={formatSats(
                         item.amount,
                         { masterInfoObject, fiatStats },
                         { reveal: true },

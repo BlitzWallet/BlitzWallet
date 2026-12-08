@@ -1,8 +1,7 @@
 import displayCorrectDenomination from '../../functions/displayCorrectDenomination';
-import { withDustPrefix } from '../../functions/CustomElements/redesign/DustChevron';
 import formatBalanceAmount from '../../functions/formatNumber';
 import { fiatDecimals, floorFiatTotal } from '../../functions/money';
-import { HIDDEN_BALANCE_CLOSE } from '../../constants';
+import { DUST_PREFIX, HIDDEN_BALANCE_CLOSE } from '../../constants';
 import {
   formatSats,
   formatUsd,
@@ -123,8 +122,8 @@ export function expectedTokenText(c, mi) {
   });
 }
 
-// The other string path (ListRow, DustText, AmountHero used it): text with
-// dust rounded up, the caller adds "<".
+// The engine's other string path: text with dust rounded up, the caller
+// adds "<".
 function displayDenominationWithDust(args) {
   let isDust = false;
   const text = displayCorrectDenomination({
@@ -135,6 +134,8 @@ function displayDenominationWithDust(args) {
   return { text, isDust };
 }
 
+const withDust = (text, isDust) => (isDust ? `${DUST_PREFIX}${text}` : text);
+
 export function withDustSatText(c, mi) {
   if (isHidden(mi)) return HIDDEN_BALANCE_CLOSE;
   const { text, isDust } = displayDenominationWithDust({
@@ -143,7 +144,7 @@ export function withDustSatText(c, mi) {
     fiatStats: rateFor(mi.fiatCurrency),
     useMillionDenomination: !!c.m,
   });
-  return withDustPrefix(text, null, isDust);
+  return withDust(text, isDust);
 }
 
 export function withDustTokenText(c, mi) {
@@ -156,7 +157,7 @@ export function withDustTokenText(c, mi) {
     customLabel: c.token,
     useMillionDenomination: !!c.m,
   });
-  return withDustPrefix(text, null, isDust);
+  return withDust(text, isDust);
 }
 
 // A price as the old formatFiatAmount built it (rounded, preformatted).
@@ -178,7 +179,7 @@ export const priceText = mi => {
 // Home total as homeLightning builds it (floored, preformatted).
 export function totalText(mi) {
   const total = floorFiatTotal(TOTAL, mi.fiatCurrency);
-  return withDustPrefix(
+  return withDust(
     displayCorrectDenomination({
       amount: formatBalanceAmount(
         total.amount,
@@ -189,7 +190,6 @@ export function totalText(mi) {
       masterInfoObject: { ...mi, userBalanceDenomination: 'fiat' },
       convertAmount: false,
     }),
-    null,
     total.isDust,
   );
 }

@@ -17,7 +17,11 @@ export function spentHeadlineSats(
   { masterInfoObject, fiatStats, usdFiatStats, swapUSDPriceDollars },
 ) {
   if (!aggregated) return 0;
-  const usdSpentSats = isUsableRate(fiatStats, masterInfoObject.fiatCurrency)
+  // Sats (or hidden) has no fiat legend to sum to: keep the pool-price total
+  // the chart, previous period and budget use.
+  const usdSpentSats =
+    masterInfoObject.userBalanceDenomination === 'fiat' &&
+    isUsableRate(fiatStats, masterInfoObject.fiatCurrency)
     ? fiatToSats(
         homeTotalFiat({
           btcSats: 0,

@@ -17,7 +17,6 @@ import { useTranslation } from 'react-i18next';
 import GetThemeColors from '../hooks/themeColors';
 import { useGlobalThemeContext } from '../../context-store/theme';
 import { formatSats, formatToken, formatUsd } from '../functions/displayAmount';
-import { DustText } from '../functions/CustomElements/redesign/DustChevron';
 import formatTokensNumber from '../functions/lrc20/formatTokensBalance';
 import ThemeIcon from '../functions/CustomElements/themeIcon';
 
@@ -219,11 +218,11 @@ export function Toast({
                       'screens.inAccount.sendAndReplace.toastMessageTitle',
                     )}
                   />
-                  <DustText
-                    numberOfLines={1}
+                  <ThemeText
+                    CustomNumberOfLines={1}
                     adjustsFontSizeToFit
                     styles={styles.paymentReceivedTitle}
-                    text={t('pushNotifications.paymentReceived.body', {
+                    content={t('pushNotifications.paymentReceived.body', {
                       totalAmount: receivedAmount,
                     })}
                   />
@@ -238,11 +237,11 @@ export function Toast({
                     ]}
                     content={t('pushNotifications.paymentReceived.title')}
                   />
-                  <DustText
-                    numberOfLines={1}
+                  <ThemeText
+                    CustomNumberOfLines={1}
                     adjustsFontSizeToFit
                     styles={styles.paymentReceivedTitle}
-                    text={t('pushNotifications.paymentReceived.body', {
+                    content={t('pushNotifications.paymentReceived.body', {
                       totalAmount: receivedAmount,
                     })}
                   />

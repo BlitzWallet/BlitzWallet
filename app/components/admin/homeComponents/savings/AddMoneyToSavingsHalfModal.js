@@ -43,7 +43,6 @@ import {
 import { sparkPaymenWrapper } from '../../../../functions/spark/payments';
 import { useSparkWallet } from '../../../../../context-store/sparkContext';
 import { useActiveCustodyAccount } from '../../../../../context-store/activeAccount';
-import { DustText } from '../../../../functions/CustomElements/redesign/DustChevron';
 import TopBar, {
   TOPBAR_SIDE,
 } from '../../../../functions/CustomElements/redesign/TopBar';
@@ -586,10 +585,9 @@ export default function AddMoneyToSavingsHalfModal({
             mutedValue={!amountValue}
             amountSize={AMOUNT_HERO_SIZE.sheet}
           />
-          <DustText
-            styles={[styles.hint, { color: tokens.muted }]}
-            style={styles.hintRow}
-            text={hintText}
+          <ThemeText
+            styles={[styles.hintRow, styles.hint, { color: tokens.muted }]}
+            content={hintText}
           />
         </View>
 

@@ -11,7 +11,6 @@ import CustomButton from '../../../../../functions/CustomElements/button';
 import CustomScrollView from '../../../../../functions/CustomElements/scrollView';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { formatSats } from '../../../../../functions/displayAmount';
-import { DustText } from '../../../../../functions/CustomElements/redesign/DustChevron';
 import { useNodeContext } from '../../../../../../context-store/nodeContext';
 import { useGlobalContextProvider } from '../../../../../../context-store/context';
 import { useGlobalContactsInfo } from '../../../../../../context-store/globalContacts';
@@ -340,13 +339,13 @@ export default function TotalTipsScreen({
             />
             {toPayAmountText}
             {!!paidBefore && (
-              <DustText
+              <ThemeText
                 styles={[
                   styles.small,
                   styles.paidBefore,
                   { color: tokens.muted },
                 ]}
-                text={t('settings.posPath.totalTipsScreen.paidBefore', {
+                content={t('settings.posPath.totalTipsScreen.paidBefore', {
                   amount: paidBefore,
                 })}
               />

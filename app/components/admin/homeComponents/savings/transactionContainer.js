@@ -3,7 +3,7 @@ import { formatTxDate, fromMicros, microsToDollars } from './utils';
 import { useGlobalContextProvider } from '../../../../../context-store/context';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import { formatSats, formatUsd } from '../../../../functions/displayAmount';
-import { DustText } from '../../../../functions/CustomElements/redesign/DustChevron';
+import ThemeText from '../../../../functions/CustomElements/textTheme';
 import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
 import Disc from '../../../../functions/CustomElements/redesign/Disc';
 import { TYPE } from '../../../../constants';
@@ -41,9 +41,9 @@ export default function SavingsTransactionComponenet({ item }) {
       subLines={1}
       minHeight={64}
       trailing={
-        <DustText
+        <ThemeText
           styles={[styles.activityAmount]}
-          text={`${isPositive ? '+' : '−'}${amountText}`}
+          content={`${isPositive ? '+' : '−'}${amountText}`}
         />
       }
     />

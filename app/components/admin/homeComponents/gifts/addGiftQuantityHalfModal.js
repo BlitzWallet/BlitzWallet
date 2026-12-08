@@ -20,7 +20,6 @@ import { dollarsToSats } from '../../../../functions/spark/flashnet';
 import useHandleBackPressNew from '../../../../hooks/useHandleBackPressNew';
 import { formatSats } from '../../../../functions/displayAmount';
 import { formatGiftAmount } from './giftDisplay';
-import { DustText } from '../../../../functions/CustomElements/redesign/DustChevron';
 import { getGiftFundingError } from '../../../../functions/gift/giftFunding';
 import AnimatedStep, {
   growThenStep,
@@ -220,9 +219,9 @@ export default function AddGiftQuantityHalfModal({
             })}
           />
         </View>
-        <DustText
+        <ThemeText
           styles={[styles.maxGiftHint, { color: tokens.muted }]}
-          text={t('screens.inAccount.giftPages.createGift.quantityMaxHint', {
+          content={t('screens.inAccount.giftPages.createGift.quantityMaxHint', {
             amount: perGiftAmount,
             max: MAX_GIFT_QUANTITY,
           })}

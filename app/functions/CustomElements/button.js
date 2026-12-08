@@ -6,14 +6,12 @@ import { useGlobalThemeContext } from '../../../context-store/theme';
 import { useMemo } from 'react';
 import ThemeIcon from './themeIcon';
 import { useInSheet } from './redesign/sheetSurface';
-import { DustText } from './redesign/DustChevron';
 
 export default function CustomButton({
   buttonStyles,
   textStyles,
   actionFunction,
   textContent,
-  dustAmount,
   useLoading,
   loadingColor,
   useArrow = false,
@@ -192,22 +190,12 @@ export default function CustomButton({
               colorOverride={label}
             />
           )}
-          {dustAmount ? (
-            <DustText
-              numberOfLines={enableElipsis ? 1 : undefined}
-              text={textContent}
-              amount={dustAmount}
-              isDust={true}
-              styles={memorizedTextStyles}
-            />
-          ) : (
-            <ThemeText
-              onTextLayout={onTextLayout}
-              CustomNumberOfLines={enableElipsis ? 1 : undefined}
-              content={textContent}
-              styles={memorizedTextStyles}
-            />
-          )}
+          <ThemeText
+            onTextLayout={onTextLayout}
+            CustomNumberOfLines={enableElipsis ? 1 : undefined}
+            content={textContent}
+            styles={memorizedTextStyles}
+          />
         </>
       )}
     </TouchableOpacity>

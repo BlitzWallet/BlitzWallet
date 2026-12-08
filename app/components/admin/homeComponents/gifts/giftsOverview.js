@@ -30,7 +30,6 @@ import {
   giftNumberLabel,
   giftShortDate,
 } from './giftDisplay';
-import { DustText } from '../../../../functions/CustomElements/redesign/DustChevron';
 import { FADE_TOP } from '../../../../functions/CustomElements/redesign/TopFade';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -156,8 +155,8 @@ export default function GiftsOverview() {
             />
           </View>
         </View>
-        <DustText
-          text={amount}
+        <ThemeText
+          content={amount}
           styles={styles.heroAmount}
         />
         <ThemeText
@@ -214,8 +213,8 @@ export default function GiftsOverview() {
               styles={[styles.sub, mutedStyle]}
             />
           </View>
-          <DustText
-            text={amount}
+          <ThemeText
+            content={amount}
             styles={styles.amount}
           />
           <ThemeIcon redesign iconName="ChevronRight" size={16} />
@@ -251,8 +250,8 @@ export default function GiftsOverview() {
         onPress={reclaimable ? () => reclaim(gift) : undefined}
         trailing={
           <View style={styles.pastTrailing}>
-            <DustText
-              text={amount}
+            <ThemeText
+              content={amount}
               styles={styles.amount}
             />
             <ThemeText content={status} styles={[styles.sub, mutedStyle]} />

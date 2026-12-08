@@ -22,7 +22,6 @@ import getBudgetStatus from '../../components/admin/homeComponents/analytics/bud
 import { GlobalThemeView, ThemeText } from '../../functions/CustomElements';
 import { useGlobalThemeContext } from '../../../context-store/theme';
 import { formatSats } from '../../functions/displayAmount';
-import { DustText } from '../../functions/CustomElements/redesign/DustChevron';
 import { useNodeContext } from '../../../context-store/nodeContext';
 import { useFlashnet } from '../../../context-store/flashnetContext';
 import { useAnalyticsNumbers } from '../../../context-store/analyticsContext';
@@ -171,15 +170,15 @@ export default function AnalyticsPage() {
                   </View>
                 ) : (
                   <>
-                    <DustText
-                      numberOfLines={1}
+                    <ThemeText
+                      CustomNumberOfLines={1}
                       adjustsFontSizeToFit={true}
                       minimumFontScale={0.5}
-                      text={heroTotal}
+                      content={heroTotal}
                       styles={styles.heroAmount}
                     />
-                    <DustText
-                      text={contextText}
+                    <ThemeText
+                      content={contextText}
                       styles={[styles.muted, { color: tokens.muted }]}
                     />
                   </>
@@ -273,9 +272,9 @@ export default function AnalyticsPage() {
               activeOpacity={0.8}
             >
               <View style={styles.budgetTitleRow}>
-                <DustText
+                <ThemeText
                   styles={[styles.budgetTitle, styles.budgetTitleTexts]}
-                  text={t('analytics.home.leftToSpend', {
+                  content={t('analytics.home.leftToSpend', {
                     amount: leftToSpendDisplay,
                   })}
                 />
@@ -311,9 +310,9 @@ export default function AnalyticsPage() {
                     ),
                   })}
                 />
-                <DustText
+                <ThemeText
                   styles={[styles.muted, { color: tokens.muted }]}
-                  text={t('analytics.home.ofBudget', {
+                  content={t('analytics.home.ofBudget', {
                     amount: budgetAmountDisplay,
                   })}
                 />

@@ -2,10 +2,9 @@ import { StyleSheet, View } from 'react-native';
 import { useTheme } from '../../../../context-store/theme';
 import ThemeText from '../textTheme';
 import ThemeIcon from '../themeIcon';
-import { DustText } from './DustChevron';
 
 // 32 disc + muted 13/19 text, no tinted box (rule 3). warn = amber disc.
-export default function Note({ text, tone = 'info', textStyle, dustAmount }) {
+export default function Note({ text, tone = 'info', textStyle }) {
   const { tokens } = useTheme();
   const warn = tone === 'warn';
   return (
@@ -23,22 +22,11 @@ export default function Note({ text, tone = 'info', textStyle, dustAmount }) {
           colorOverride={warn ? tokens.warn : tokens.ink}
         />
       </View>
-      {dustAmount ? (
-        <DustText
-          variant="hint"
-          text={text}
-          amount={dustAmount}
-          isDust={true}
-          style={styles.text}
-          styles={textStyle}
-        />
-      ) : (
-        <ThemeText
-          variant="hint"
-          content={text}
-          styles={[styles.text, textStyle]}
-        />
-      )}
+      <ThemeText
+        variant="hint"
+        content={text}
+        styles={[styles.text, textStyle]}
+      />
     </View>
   );
 }

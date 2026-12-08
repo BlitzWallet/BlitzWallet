@@ -35,7 +35,6 @@ import {
   SATS_DISPLAY_CURRENCY,
 } from '../../../../../functions/displayCurrency';
 import { formatSats } from '../../../../../functions/displayAmount';
-import { DustText } from '../../../../../functions/CustomElements/redesign/DustChevron';
 import { saveNWCAccount } from '../../../../../functions/nwc';
 import {
   parseNWCAuthRequest,
@@ -358,9 +357,9 @@ export default function NWCAuthApproval({
                   : 'settings.nwc.authRequest.connectedTitle',
               )}
             />
-            <DustText
+            <ThemeText
               styles={[styles.resultBody, { color: tokens.muted }]}
-              text={page === 'error' ? t(errorMessage || '') : successText}
+              content={page === 'error' ? t(errorMessage || '') : successText}
             />
           </View>
           {page === 'success' && request?.returnTo ? (

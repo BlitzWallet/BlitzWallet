@@ -13,7 +13,7 @@ import { useToast } from '../../../../../../../context-store/toastManager';
 import TopBar from '../../../../../../functions/CustomElements/redesign/TopBar';
 import Note from '../../../../../../functions/CustomElements/redesign/Note';
 import QrCard from '../../../../../../functions/CustomElements/redesign/QrCard';
-import { DustText } from '../../../../../../functions/CustomElements/redesign/DustChevron';
+import ThemeText from '../../../../../../functions/CustomElements/textTheme';
 import Skeleton from '../../../../../../functions/CustomElements/redesign/Skeleton';
 import FullLoadingScreen from '../../../../../../functions/CustomElements/loadingScreen';
 import { formatSats } from '../../../../../../functions/displayAmount';
@@ -191,10 +191,10 @@ export default function UnilateralExitPayFee() {
             </View>
           )}
           {feeNeeded && !needsMore && (
-            <DustText
+            <ThemeText
               variant={'hint'}
               styles={[styles.block, styles.centerText]}
-              text={t('settings.unilateralExit.sendAtLeast', {
+              content={t('settings.unilateralExit.sendAtLeast', {
                 amount: feeNeeded,
               })}
             />

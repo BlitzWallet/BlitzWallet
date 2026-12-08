@@ -32,9 +32,6 @@ import {
   sparkTransactionsEventEmitter,
 } from '../../functions/spark/transactions';
 import { formatFiat, formatSats } from '../../functions/displayAmount';
-import { DustText } from '../../functions/CustomElements/redesign/DustChevron';
-import isFiatDustAmount from '../../functions/isFiatDustAmount';
-import { fiatMinorUnitText } from '../../functions/money';
 import { useNodeContext } from '../../../context-store/nodeContext';
 import { useGlobalContextProvider } from '../../../context-store/context';
 import { useGlobalContactsInfo } from '../../../context-store/globalContacts';
@@ -120,8 +117,6 @@ function DetailRow({
   onIconPress,
   lines = 1,
   useList = false,
-  // Amount text inside `value` that is sub-cent fiat shown as 0.01.
-  valueDustAmount,
 }) {
   const { tokens } = useGlobalThemeContext();
   const Container = onPress ? TouchableOpacity : View;
@@ -139,12 +134,10 @@ function DetailRow({
           { color: tokens.muted },
         ]}
       />
-      <DustText
-        numberOfLines={lines}
-        ellipsizeMode={mono ? 'middle' : 'tail'}
-        text={value}
-        amount={valueDustAmount}
-        isDust={!!valueDustAmount}
+      <ThemeText
+        CustomNumberOfLines={lines}
+        CustomEllipsizeMode={mono ? 'middle' : 'tail'}
+        content={value}
         styles={[
           styles.rowValue,
           mono && styles.rowValueMono,
@@ -299,23 +292,9 @@ export default function ExpandedTx({
 
   // The value is stored in sats; fiat is sats x the rate saved with the tx,
   // so it always matches the amount shown above.
-  const storedValueIsDust =
-    masterInfoObject.userBalanceDenomination !== 'sats' &&
-    showFiatValueRows &&
-    isFiatDustAmount({
-      amount: txFiatAmount(transaction.details),
-      denomination: 'fiat',
-      convertAmount: false,
-      currency: storedFiat?.currency,
-    });
   const storedValueText = () => {
     if (masterInfoObject.userBalanceDenomination !== 'sats') {
-      return fiatText(
-        storedValueIsDust
-          ? fiatMinorUnitText(storedFiat.currency)
-          : txFiatAmount(transaction.details),
-        storedFiat.currency,
-      );
+      return fiatText(txFiatAmount(transaction.details), storedFiat.currency);
     }
     return formatSats(
       transaction.details.amount,
@@ -668,9 +647,6 @@ export default function ExpandedTx({
               value={`${
                 storedFiat.source === 'snapshot' ? '≈ ' : ''
               }${storedValueText()}`}
-              valueDustAmount={
-                storedValueIsDust ? storedValueText() : undefined
-              }
             />
             <DetailRow
               label={t('screens.inAccount.expandedTxPage.rateAtTime')}

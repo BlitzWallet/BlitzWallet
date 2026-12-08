@@ -25,7 +25,6 @@ import { useNodeContext } from '../../../../../../context-store/nodeContext';
 import { encriptMessage } from '../../../../../functions/messaging/encodingAndDecodingMessages';
 import sendStorePayment from '../../../../../functions/apps/payments';
 import { formatSats } from '../../../../../functions/displayAmount';
-import { DustText } from '../../../../../functions/CustomElements/redesign/DustChevron';
 import { keyboardNavigate } from '../../../../../functions/customNavigation';
 import { formatSmsPhoneNumber, SMS_SEND_MAX_LENGTH } from './utils';
 import useHandleBackPressNew from '../../../../../hooks/useHandleBackPressNew';
@@ -195,10 +194,10 @@ export default function SMSMessagingSendDescriptionPage(props) {
               styles={styles.confirmTitle}
               content={t('apps.sms4sats.sendPage.confirmedMessage')}
             />
-            <DustText
+            <ThemeText
               styles={styles.confirmSub}
               variant={'hint'}
-              text={t('apps.sms4sats.sendPage.confirmedSubtitle', {
+              content={t('apps.sms4sats.sendPage.confirmedSubtitle', {
                 phone: formatSmsPhoneNumber(normalizedPhoneNumber),
                 amount: sentAmount,
               })}

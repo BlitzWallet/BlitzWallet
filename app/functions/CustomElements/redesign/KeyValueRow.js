@@ -6,7 +6,6 @@ import { useToast } from '../../../../context-store/toastManager';
 import copyToClipboard from '../../copyToClipboard';
 import ThemeText from '../textTheme';
 import ThemeIcon from '../themeIcon';
-import { DustText } from './DustChevron';
 
 // Label · value (D294 key/value rows). `layout="stacked"` puts the value under
 // the label (fee rows, D300). `truncate="middle"` fits long ids on one line.
@@ -26,15 +25,12 @@ export default function KeyValueRow({
   mono = true,
   valueColor,
   enableValueClick = false,
-  valueDust = false,
-  valueDustAmount,
 }) {
   const { tokens } = useTheme();
   const { t } = useTranslation();
   const { showToast } = useToast();
   const displayValue =
     truncate === 'middle' ? middleEllipsis(value) : String(value ?? '');
-  const isValueDust = valueDust || !!valueDustAmount;
 
   if (layout === 'stacked') {
     return (
@@ -44,11 +40,9 @@ export default function KeyValueRow({
           content={label}
           styles={styles.stackedLabel}
         />
-        <DustText
+        <ThemeText
           variant="body"
-          text={displayValue}
-          amount={valueDustAmount}
-          isDust={isValueDust}
+          content={displayValue}
           styles={[styles.stackedValue, { color: tokens.muted }]}
         />
       </View>
@@ -101,29 +95,15 @@ export default function KeyValueRow({
           content={label}
           styles={[styles.label, { color: tokens.muted }]}
         />
-        {isValueDust ? (
-          <DustText
-            text={displayValue}
-            amount={valueDustAmount}
-            isDust={true}
-            style={[styles.wrapValue, styles.dustValueRight]}
-            styles={[
-              styles.dustValueText,
-              !mono && styles.valueText,
-              { color: valueColor || tokens.ink },
-            ]}
-          />
-        ) : (
-          <ThemeText
-            content={displayValue}
-            styles={[
-              styles.value,
-              styles.wrapValue,
-              !mono && styles.valueText,
-              { color: valueColor || tokens.ink },
-            ]}
-          />
-        )}
+        <ThemeText
+          content={displayValue}
+          styles={[
+            styles.value,
+            styles.wrapValue,
+            !mono && styles.valueText,
+            { color: valueColor || tokens.ink },
+          ]}
+        />
       </View>
     );
   }
@@ -189,12 +169,6 @@ const styles = StyleSheet.create({
   },
 
   wrapValue: { flex: 0, flexGrow: 1, flexShrink: 1, flexBasis: 'auto' },
-  dustValueRight: { textAlign: 'right' },
-  dustValueText: {
-    fontFamily: FONT.mono,
-    ...TYPE.hint,
-    includeFontPadding: false,
-  },
   valueText: {
     fontFamily: FONT.Title_Regular,
     ...TYPE.body,

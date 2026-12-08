@@ -44,7 +44,6 @@ import {
   SkeletonRow,
 } from '../../../../../../functions/CustomElements/redesign/Skeleton';
 import { formatSats } from '../../../../../../functions/displayAmount';
-import { DustText } from '../../../../../../functions/CustomElements/redesign/DustChevron';
 import copyToClipboard from '../../../../../../functions/copyToClipboard';
 import {
   startExitEngine,
@@ -180,13 +179,16 @@ export default function UnilateralExitTracker() {
               loop={false}
               style={styles.lottie}
             />
-            <DustText
-              text={t('settings.unilateralExit.doneTitle', {
+            <ThemeText
+              content={t('settings.unilateralExit.doneTitle', {
                 // keep the amount on one line
                 amount: receivedText,
               })}
-              style={styles.doneTextWrap}
-              styles={[styles.doneText, { color: tokens.muted }]}
+              styles={[
+                styles.doneTextWrap,
+                styles.doneText,
+                { color: tokens.muted },
+              ]}
             />
             <ListCard style={styles.doneList} dividerInset={68}>
               {transactionsRow}

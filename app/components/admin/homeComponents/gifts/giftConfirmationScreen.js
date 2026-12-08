@@ -29,7 +29,6 @@ import TextButton from '../../../../functions/CustomElements/redesign/TextButton
 import { useGifts } from '../../../../../context-store/giftContext';
 import useHandleBackPressNew from '../../../../hooks/useHandleBackPressNew';
 import { formatGiftAmount } from './giftDisplay';
-import { DustText } from '../../../../functions/CustomElements/redesign/DustChevron';
 import BottomActions from '../../../../functions/CustomElements/redesign/BottomActions';
 import { FADE } from '../../../../functions/CustomElements/redesign/BottomFade';
 import useContentWidth from '../../../../functions/CustomElements/redesign/useContentWidth';
@@ -48,9 +47,9 @@ function GiftRow({ title, sub, copied, onCopy, onPress }) {
     >
       <Disc icon="Gift" size={40} />
       <View style={styles.rowText}>
-        <DustText
+        <ThemeText
           styles={styles.rowTitle}
-          text={title}
+          content={title}
         />
         <ThemeText
           CustomNumberOfLines={1}
