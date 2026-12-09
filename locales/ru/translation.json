@@ -3276,7 +3276,7 @@
         "balance": "Баланс",
         "maxSupply": "Макс. эмиссия",
         "tokenTicker": "Тикер",
-        "tokenPubKey": "Pubkey токена",
+        "tokenPubKey": "ID токена",
         "tokenInfo": "Просмотреть информацию о токене"
       },
       "giftPages": {

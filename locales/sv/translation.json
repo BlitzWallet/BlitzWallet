@@ -3246,7 +3246,7 @@
         "balance": "Balans",
         "maxSupply": "Max strömförsörjning",
         "tokenTicker": "Token-ticker",
-        "tokenPubKey": "Token Offentlig nyckel",
+        "tokenPubKey": "Token-ID",
         "tokenInfo": "Visa tokeninformation"
       },
       "giftPages": {

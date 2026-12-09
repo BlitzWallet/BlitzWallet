@@ -3246,7 +3246,7 @@
         "balance": "Balance",
         "maxSupply": "Max Supply",
         "tokenTicker": "Token Ticker",
-        "tokenPubKey": "Token Public Key",
+        "tokenPubKey": "Token ID",
         "tokenInfo": "View Token Info"
       },
       "giftPages": {

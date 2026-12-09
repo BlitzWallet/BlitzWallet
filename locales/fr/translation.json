@@ -3246,7 +3246,7 @@
         "balance": "Équilibre",
         "maxSupply": "Alimentation maximale",
         "tokenTicker": "Symbole du jeton",
-        "tokenPubKey": "Token Clé publique",
+        "tokenPubKey": "ID du token",
         "tokenInfo": "Voir les informations du token"
       },
       "giftPages": {

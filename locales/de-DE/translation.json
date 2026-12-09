@@ -3246,7 +3246,7 @@
         "balance": "Guthaben",
         "maxSupply": "Max. Gesamtmenge",
         "tokenTicker": "Token-Symbol",
-        "tokenPubKey": "Öffentliche Token-Adresse",
+        "tokenPubKey": "Token-ID",
         "tokenInfo": "Token-Informationen anzeigen"
       },
       "giftPages": {

@@ -21,7 +21,6 @@ import IconButton from '../../../../functions/CustomElements/redesign/IconButton
 import TextButton from '../../../../functions/CustomElements/redesign/TextButton';
 import { middleEllipsis } from '../../../../functions/CustomElements/redesign/KeyValueRow';
 import { getTokenIcon } from '../../../../functions/lrc20/utils';
-import { convertToBech32m } from '../../../../functions/lrc20/bech32';
 import openWebBrowser from '../../../../functions/openWebBrowser';
 import { useNavigation } from '@react-navigation/native';
 
@@ -53,7 +52,7 @@ export default function ViewAllTokensHalfModal({ token, setContentHeight }) {
     metadata?.decimals,
   );
   const maxSupply = formatTokensNumber(metadata?.maxSupply, metadata?.decimals);
-  const publicKey = metadata?.tokenPublicKey;
+  const tokenId = metadata?.tokenIdentifier;
 
   return (
     <View
@@ -97,7 +96,7 @@ export default function ViewAllTokensHalfModal({ token, setContentHeight }) {
         />
         <ListRow
           title={t('screens.inAccount.lrc20TokenDataHalfModal.tokenPubKey')}
-          sub={middleEllipsis(publicKey, 6, 6)}
+          sub={middleEllipsis(tokenId, 6, 6)}
           titleStyle={{ ...styles.detail, color: tokens.muted }}
           subStyle={styles.key}
           minHeight={64}
@@ -107,7 +106,7 @@ export default function ViewAllTokensHalfModal({ token, setContentHeight }) {
               icon={'Copy'}
               iconSize={18}
               label={'constants.copy'}
-              onPress={() => copyToClipboard(publicKey, showToast)}
+              onPress={() => copyToClipboard(tokenId, showToast)}
             />
           }
         />
@@ -117,14 +116,9 @@ export default function ViewAllTokensHalfModal({ token, setContentHeight }) {
         text={t('screens.inAccount.lrc20TokenDataHalfModal.tokenInfo')}
         onPress={() => {
           try {
-            const tokenIdentifierHex = Buffer.from(
-              Object.values(metadata?.rawTokenIdentifier),
-            ).toString('hex');
             openWebBrowser({
               navigate,
-              link: `https://sparkscan.io/token/${convertToBech32m(
-                tokenIdentifierHex,
-              )}`,
+              link: `https://sparkscan.io/token/${metadata.tokenIdentifier}`,
             });
           } catch (err) {
             console.log(err, 'error in webview');

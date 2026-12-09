@@ -3246,7 +3246,7 @@
         "balance": "Saldo",
         "maxSupply": "Limite de emissão",
         "tokenTicker": "Ticker do token",
-        "tokenPubKey": "Chave pública do token",
+        "tokenPubKey": "ID do token",
         "tokenInfo": "Ver informações do token"
       },
       "giftPages": {
