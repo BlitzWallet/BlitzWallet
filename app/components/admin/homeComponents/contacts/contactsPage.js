@@ -237,7 +237,8 @@ export default function ContactsPage({ navigation }) {
             />
           }
         >
-          {pinnedContacts.length !== 0 && filteredContacts.length !== 0 && (
+          {pinnedContacts.length !== 0 &&
+            !(inputText.trim() && filteredContacts.length === 0) && (
             <>
               <SectionHeader
                 style={{ marginTop: 5 }}
