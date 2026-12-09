@@ -185,11 +185,6 @@ export default function HomeLightning() {
     : isUsableRate(fiatStats, masterInfoObject.fiatCurrency)
     ? formatSats(totalSatValue, ctx, { as: 'fiat', floor: true })
     : null;
-  const lastVisibleDenomination = useRef('sats');
-  if (!isHidden) {
-    lastVisibleDenomination.current = masterInfoObject.userBalanceDenomination;
-  }
-
   const saveTimeoutRef = useRef(null);
   const initialValueRef = useRef(masterInfoObject.userBalanceDenomination);
   const scrollY = useSharedValue(0);
@@ -246,13 +241,11 @@ export default function HomeLightning() {
     }
     if (!isWalletLoaded) return;
 
-    // Tap hides and shows; sats vs fiat is chosen in Settings.
+    const next = { sats: 'fiat', fiat: 'hidden' }[
+      masterInfoObject.userBalanceDenomination
+    ];
     handleDBStateChange(
-      {
-        userBalanceDenomination: isHidden
-          ? lastVisibleDenomination.current
-          : 'hidden',
-      },
+      { userBalanceDenomination: next || 'sats' },
       setMasterInfoObject,
       toggleMasterInfoObject,
       saveTimeoutRef,
