@@ -25,7 +25,8 @@ import useCurrencyDisplay from '../../../../hooks/useCurrencyDisplay';
 import useDisplayCurrencyController from '../../../../hooks/useDisplayCurrencyController';
 import useAmountInputConversion from '../../../../hooks/useAmountInputConversion';
 import {
-  dollarsToSats,
+  dollarsToMicros,
+  microsToSats,
   satsToDollars,
 } from '../../../../functions/spark/flashnet';
 import { sparkPaymenWrapper } from '../../../../functions/spark/payments';
@@ -301,17 +302,16 @@ export default function WithdrawFromSavingsHalfModal({
   const localSatAmount = exactSats ?? convertDisplayToSats(amountValue);
 
   // USD value of what the user wants to withdraw (in micros)
-  // Rounded so micros are an integer ($2.01 * 1e6 is 2009999.9999999998).
-  const fiatMicros = Math.round(
-    (satsToDollars(localSatAmount, swapUSDPriceDollars) / 100).toFixed(2) *
-      1_000_000,
+  // swapUSDPriceDollars is currentPriceAInB * 100, hence the / 100.
+  const fiatMicros = dollarsToMicros(
+    (satsToDollars(localSatAmount, swapUSDPriceDollars) / 100).toFixed(2),
   );
 
   // Full savings wallet balance (all goals + unallocated) — used for Withdraw All.
   const totalWithdrawMicros =
     walletUsdDollars != null
-      ? Math.round(walletUsdDollars * 1_000_000)
-      : walletBalanceMicros ?? (currentBalance || 0) * 1_000_000;
+      ? dollarsToMicros(walletUsdDollars)
+      : walletBalanceMicros ?? dollarsToMicros(currentBalance);
 
   const totalGoalsMicros = savingsGoals.reduce(
     (sum, g) => sum + (g.currentAmountMicros || 0),
@@ -326,7 +326,7 @@ export default function WithdrawFromSavingsHalfModal({
       ? Math.max(0, totalWithdrawMicros - totalGoalsMicros)
       : Math.min(getGoalBalanceMicros(selectedGoalId), totalWithdrawMicros);
 
-  const balanceUsd = availableBalanceMicros / 1_000_000;
+  const balanceUsd = microsToDollars(availableBalanceMicros);
 
   // Nothing to send from the chosen source — the amount page shows an empty
   // state instead. A zero SDK balance wins over a stale goal/context value.
@@ -638,7 +638,7 @@ export default function WithdrawFromSavingsHalfModal({
         ? availableBalanceMicros
         : Math.min(fiatMicros, availableBalanceMicros);
       const confirmSats = Math.round(
-        dollarsToSats(confirmMicros / 1_000_000, poolInfoRef.currentPriceAInB),
+        microsToSats(confirmMicros, poolInfoRef.currentPriceAInB),
       );
 
       const initResponse = await openDerivedWallet(savingsMnemonic);
@@ -728,7 +728,7 @@ export default function WithdrawFromSavingsHalfModal({
           if (goalMicros > 0) {
             ledgerGoalsMicros += goalMicros;
             await withdrawMoney({
-              amount: goalMicros / 1_000_000,
+              amount: microsToDollars(goalMicros),
               goalId: goal.id,
             });
           }
@@ -737,13 +737,13 @@ export default function WithdrawFromSavingsHalfModal({
         const unallocatedMicros = totalWithdrawMicros - ledgerGoalsMicros;
         if (unallocatedMicros > 0) {
           await withdrawMoney({
-            amount: unallocatedMicros / 1_000_000,
+            amount: microsToDollars(unallocatedMicros),
             goalId: UNALLOCATED_GOAL_ID,
           });
         }
       } else {
         await withdrawMoney({
-          amount: confirmMicros / 1_000_000,
+          amount: microsToDollars(confirmMicros),
           goalId: selectedGoalId,
         });
       }

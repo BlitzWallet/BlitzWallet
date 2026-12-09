@@ -8,7 +8,7 @@ import { sparkPaymenWrapper } from '../../../../../functions/spark/payments';
 import { InputTypes, parseInput } from 'bitcoin-address-parser';
 import { getBolt11InvoiceForContact } from '../../../../../functions/contacts';
 import {
-  dollarsToSats,
+  microsToSats,
   getLightningPaymentQuote,
   USD_ASSET_ADDRESS,
 } from '../../../../../functions/spark/flashnet';
@@ -341,8 +341,8 @@ export default async function processLNUrlPay(input, context) {
             dollarBalanceSat,
           };
           const estimatedAmmFeeSat = Math.round(
-            dollarsToSats(
-              paymentQuote.quote.estimatedAmmFee / Math.pow(10, 6),
+            microsToSats(
+              paymentQuote.quote.estimatedAmmFee,
               poolInfoRef.currentPriceAInB,
             ),
           );

@@ -13,6 +13,7 @@ import { getTimeDisplay } from '../../../../functions/contacts';
 import {
   BTC_ASSET_ADDRESS,
   getUserSwapHistory,
+  microsToDollars,
 } from '../../../../functions/spark/flashnet';
 import { useActiveCustodyAccount } from '../../../../../context-store/activeAccount';
 import { useTheme } from '../../../../../context-store/theme';
@@ -115,7 +116,7 @@ export default function SwapHistory({ onBack }) {
 
   const renderItem = ({ item }) => {
     const isBtcToUsd = item.assetInAddress === BTC_ASSET_ADDRESS;
-    const dollars = micros => formatUsd(micros / Math.pow(10, 6));
+    const dollars = micros => formatUsd(microsToDollars(micros));
     const received = isBtcToUsd
       ? dollars(item.amountOut)
       : formatSats(item.amountOut);

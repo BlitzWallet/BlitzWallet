@@ -33,8 +33,9 @@ import {
 } from '../../../../functions/displayCurrency';
 import BudgetCurrencyButton from '../../../../functions/CustomElements/redesign/CurrencyButton';
 import {
+  dollarsToMicros,
   BTC_ASSET_ADDRESS,
-  dollarsToSats,
+  microsToSats,
   INTEGRATOR_FEE,
   satsToDollars,
   simulateSwap,
@@ -185,10 +186,9 @@ export default function AddMoneyToSavingsHalfModal({
 
   // When paying from BTC: sats entered directly; fiat micros derived from price.
   // When paying from USD: fiat entered directly; convert to sats for sparkPaymenWrapper.
-  // Rounded so micros are an integer ($2.01 * 1e6 is 2009999.9999999998).
-  const fiatMicros = Math.round(
-    (satsToDollars(localSatAmount, swapUSDPriceDollars) / 100).toFixed(2) *
-      1_000_000,
+  // swapUSDPriceDollars is currentPriceAInB * 100, hence the / 100.
+  const fiatMicros = dollarsToMicros(
+    (satsToDollars(localSatAmount, swapUSDPriceDollars) / 100).toFixed(2),
   );
 
   // BTC-paying path needs a swap (BTC→USDB). Simulate upfront so fees are ready.
@@ -314,8 +314,8 @@ export default function AddMoneyToSavingsHalfModal({
           throw new Error(t('savings.swapSimulationError'));
 
         const btcFee = Math.round(
-          dollarsToSats(
-            Number(simulationResult.feePaidAssetIn) / 1_000_000,
+          microsToSats(
+            simulationResult.feePaidAssetIn,
             poolInfoRef.currentPriceAInB,
           ) +
             localSatAmount * INTEGRATOR_FEE,
@@ -363,7 +363,7 @@ export default function AddMoneyToSavingsHalfModal({
         },
         fiatValueConvertedSendAmount: Math.min(
           fiatMicros,
-          dollarBalanceToken * 1_000_000,
+          dollarsToMicros(dollarBalanceToken),
         ),
         poolInfoRef,
       });
@@ -376,8 +376,9 @@ export default function AddMoneyToSavingsHalfModal({
       if (elapsed2 < MIN_STEP_MS) await sleep(MIN_STEP_MS - elapsed2);
 
       setLoadingStep('adding');
-      const dollarValue =
-        (paymentResponse.amountOutMicrodollars ?? fiatMicros) / 1_000_000;
+      const dollarValue = microsToDollars(
+        paymentResponse.amountOutMicrodollars ?? fiatMicros,
+      );
       await addMoney({ amount: dollarValue, goalId: selectedGoalId });
 
       setAddedDollars(dollarValue);
@@ -543,7 +544,7 @@ export default function AddMoneyToSavingsHalfModal({
     const deactivateButton =
       ((paymentMode === 'BTC' && localSatAmount > bitcoinBalance) ||
         (paymentMode === 'USD' &&
-          fiatMicros > dollarBalanceToken * Math.pow(10, 6)) ||
+          fiatMicros > dollarsToMicros(dollarBalanceToken)) ||
         (paymentMode === 'BTC' && localSatAmount < swapLimits.bitcoin) ||
         (paymentMode === 'USD' && fiatMicros === 0)) &&
       localSatAmount !== 0;
@@ -611,7 +612,7 @@ export default function AddMoneyToSavingsHalfModal({
               if (
                 (paymentMode === 'BTC' && localSatAmount > bitcoinBalance) ||
                 (paymentMode === 'USD' &&
-                  fiatMicros > dollarBalanceToken * Math.pow(10, 6))
+                  fiatMicros > dollarsToMicros(dollarBalanceToken))
               ) {
                 navigate.navigate('ErrorScreen', {
                   errorMessage: t(
@@ -681,7 +682,7 @@ export default function AddMoneyToSavingsHalfModal({
         <View style={styles.confirmAmount}>
           <AmountHero
             formatAmount={false}
-            amount={usd(fiatMicros / Math.pow(10, 6))}
+            amount={usd(microsToDollars(fiatMicros))}
             amountSize={AMOUNT_HERO_SIZE.sheet}
           />
           {selectedSource !== 'dollar' && (
@@ -769,7 +770,7 @@ export default function AddMoneyToSavingsHalfModal({
           <StepProgress
             title={t('savings.addMoney.loadingTitle')}
             subtitle={t('savings.addMoney.loadingSubtitle', {
-              amount: usd((fiatMicros / Math.pow(10, 6)).toFixed(2)),
+              amount: usd(microsToDollars(fiatMicros).toFixed(2)),
               destination: destinationLabel,
             })}
             steps={progressSteps}

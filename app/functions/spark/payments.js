@@ -19,13 +19,18 @@ import {
 import { SPEND_AND_REPLACE_STORAGE_KEY, USDB_TOKEN_ID } from '../../constants';
 import {
   calculateFlashnetAmountIn,
-  dollarsToSats,
+  dollarsToMicros,
   executeSwap,
   getUserSwapHistory,
+  microsToSats,
   payLightningWithToken,
   satsToDollars,
   USD_ASSET_ADDRESS,
 } from './flashnet';
+import {
+  EXPLICIT_FEE_SEND_BUFFER,
+  usdToBtcSwapAmountIn,
+} from './swapAmountUtils';
 import { setFlashnetTransfer } from './handleFlashnetTransferIds';
 import {
   addSingleUnpaidSparkLightningTransaction,
@@ -192,14 +197,14 @@ export const sparkPaymenWrapper = async ({
           details: {
             sendingUUID,
             fee: Math.round(
-              dollarsToSats(
-                swapPaymentResponse.result.ammFeePaid / 1000000,
+              microsToSats(
+                swapPaymentResponse.result.ammFeePaid,
                 poolInfoRef.currentPriceAInB,
               ),
             ),
             totalFee: Math.round(
-              dollarsToSats(
-                swapPaymentResponse.result.ammFeePaid / 1000000,
+              microsToSats(
+                swapPaymentResponse.result.ammFeePaid,
                 poolInfoRef.currentPriceAInB,
               ),
             ),
@@ -393,15 +398,9 @@ export const sparkPaymenWrapper = async ({
       let usedUSDB = false;
       if (needsSwap) {
         if (usablePaymentMethod === 'USD') {
-          //add fee here
-          const dollarFee = satsToDollars(
-            swapPaymentQuote.satFee,
-            poolInfoRef.currentPriceAInB,
-          );
-          const formatted = calculateFlashnetAmountIn({
-            baseAmountIn: swapPaymentQuote.amountIn + dollarFee,
-            isUsdAssetIn: true,
-            dollarBalanceSat: swapPaymentQuote.dollarBalanceSat,
+          // Same amount the review screen estimated from (#1068).
+          const { amountIn: formatted } = usdToBtcSwapAmountIn({
+            swapPaymentQuote,
             currentPriceAInB: poolInfoRef.currentPriceAInB,
           });
           executionResponse = await executeSwap(mnemonic, {
@@ -413,9 +412,12 @@ export const sparkPaymenWrapper = async ({
           usedUSDB = true;
         } else {
           const formatted = calculateFlashnetAmountIn({
+            // satFee already holds the full 0.55% (pool + integrator), so only
+            // a drift margin goes on top, same as the USD -> BTC path.
             baseAmountIn: swapPaymentQuote.amountIn + swapPaymentQuote.satFee,
             isUsdAssetIn: false,
             maxBalance: swapPaymentQuote.bitcoinBalance,
+            bufferMultiplier: EXPLICIT_FEE_SEND_BUFFER,
           });
           executionResponse = await executeSwap(mnemonic, {
             poolId: swapPaymentQuote.poolId,
@@ -457,9 +459,9 @@ export const sparkPaymenWrapper = async ({
       // the intent store + foreground reconcile own the retry decision.
       {
         if (expectedReceiveType === 'tokens' && seletctedToken === 'Bitcoin') {
-          const originalSendAmount =
-            satsToDollars(amountSats, poolInfoRef.currentPriceAInB).toFixed(3) *
-            Math.pow(10, 6);
+          const originalSendAmount = dollarsToMicros(
+            satsToDollars(amountSats, poolInfoRef.currentPriceAInB).toFixed(3),
+          );
           const usdbAmount = isSwap
             ? executionResponse.swap.amountOut >= originalSendAmount
               ? originalSendAmount
@@ -561,8 +563,8 @@ export const sparkPaymenWrapper = async ({
           tx.details.LRC20Token = USDB_TOKEN_ID;
           tx.details.fee =
             tx.details.fee +
-            dollarsToSats(
-              executionResponse.swap.feeAmount / Math.pow(10, 6),
+            microsToSats(
+              executionResponse.swap.feeAmount,
               poolInfoRef.currentPriceAInB,
             );
           tx.details.totalFee = tx.details.fee;
@@ -573,8 +575,8 @@ export const sparkPaymenWrapper = async ({
           tx.details.LRC20Token = '';
           tx.details.fee =
             tx.details.fee +
-            dollarsToSats(
-              executionResponse.swap.feeAmount / Math.pow(10, 6),
+            microsToSats(
+              executionResponse.swap.feeAmount,
               poolInfoRef.currentPriceAInB,
             );
           tx.details.totalFee = tx.details.fee;

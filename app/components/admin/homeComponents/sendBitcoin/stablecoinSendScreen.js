@@ -54,7 +54,8 @@ import {
 import { bulkUpdateSparkTransactions } from '../../../../functions/spark/transactions';
 import {
   calculateFlashnetAmountIn,
-  dollarsToSats,
+  dollarsToMicros,
+  microsToSats,
 } from '../../../../functions/spark/flashnet';
 import useCurrencyDisplay from '../../../../hooks/useCurrencyDisplay';
 import useAmountInputConversion from '../../../../hooks/useAmountInputConversion';
@@ -262,7 +263,7 @@ export default function StablecoinSendScreen() {
         const maxBalance =
           sourceMethod === 'BTC'
             ? balanceRef.current.bitcoin
-            : balanceRef.current.dollarToken * Math.pow(10, 6);
+            : dollarsToMicros(balanceRef.current.dollarToken);
         const isUsingMax = maxBalance > 0 && sats >= maxBalance * 0.98;
 
         // ── stale-response guard ──────────────────────────────────────────────
@@ -308,10 +309,7 @@ export default function StablecoinSendScreen() {
         const formattedFee =
           sourceMethod === 'BTC'
             ? result.fee
-            : dollarsToSats(
-                result?.fee / Math.pow(10, 6),
-                poolInfoRef.currentPriceAInB,
-              );
+            : microsToSats(result?.fee, poolInfoRef.currentPriceAInB);
         setQuote({ ...result, fee: formattedFee, expiresAt });
         startCountdown(expiresAt);
       } catch (err) {
@@ -344,7 +342,8 @@ export default function StablecoinSendScreen() {
       const exceedsBalance =
         sourceMethod === 'BTC'
           ? convertedSendAmount > balanceRef.current.bitcoin
-          : Number(rawInput) > Number(balanceRef.current.dollarToken);
+          : dollarsToMicros(rawInput) >
+            dollarsToMicros(balanceRef.current.dollarToken);
 
       // Stop quote fetch if we do not have an available balance
       if (exceedsBalance) {
@@ -365,7 +364,7 @@ export default function StablecoinSendScreen() {
         baseAmountIn:
           sourceMethod === 'BTC'
             ? exactSats ?? convertDisplayToSats(rawInput)
-            : rawInput * Math.pow(10, 6),
+            : dollarsToMicros(rawInput),
         isUsdAssetIn: sourceMethod === 'USD',
         dollarBalanceSat,
         maxBalance: bitcoinBalance,

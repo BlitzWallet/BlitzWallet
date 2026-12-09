@@ -1,24 +1,21 @@
 import { DEFAULT_GOAL_EMOJI } from '../../../../constants';
 import formatDate from '../../../../functions/formatDate';
+import {
+  dollarsToMicros,
+  microsToDollars,
+} from '../../../../functions/spark/swapAmountUtils';
+
+// Exact dollars as a number for display. `fromMicros` rounds to a 2-decimal
+// string, which hides sub-cent dust from isDollarDust / formatDollarBalance.
+export { microsToDollars };
 
 export const toMicros = value => {
   const numeric = Number(value || 0);
   if (!Number.isFinite(numeric) || numeric <= 0) return 0;
-  return Math.round(numeric * 1_000_000);
+  return dollarsToMicros(numeric);
 };
 
-export const fromMicros = value => {
-  const numeric = Number(value || 0);
-  if (!Number.isFinite(numeric)) return 0;
-  return (numeric / 1_000_000).toFixed(2);
-};
-
-// Exact dollars as a number for display. `fromMicros` rounds to a 2-decimal
-// string, which hides sub-cent dust from isDollarDust / formatDollarBalance.
-export const microsToDollars = value => {
-  const numeric = Number(value || 0);
-  return Number.isFinite(numeric) ? numeric / 1_000_000 : 0;
-};
+export const fromMicros = value => microsToDollars(value).toFixed(2);
 
 export const formatTxDate = timestamp => {
   return formatDate(Number(timestamp || Date.now()), 'date');

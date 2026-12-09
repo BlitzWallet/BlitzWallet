@@ -26,7 +26,10 @@ import {
 } from '../../../../functions/displayCurrency';
 import CustomNumberKeyboard from '../../../../functions/CustomElements/customNumberKeyboard';
 import CustomButton from '../../../../functions/CustomElements/button';
-import { satsToDollars } from '../../../../functions/spark/flashnet';
+import {
+  microsToDollars,
+  satsToDollars,
+} from '../../../../functions/spark/flashnet';
 import TopBar, {
   TOPBAR_SIDE,
 } from '../../../../functions/CustomElements/redesign/TopBar';
@@ -143,7 +146,7 @@ export default function SavingsGoalAmount(props) {
           <AmountHero
             amount={
               showCurrentTarget
-                ? (selectedGoal.targetAmountMicros / 1e6).toFixed(2)
+                ? microsToDollars(selectedGoal.targetAmountMicros).toFixed(2)
                 : amountValue
             }
             typedIn={

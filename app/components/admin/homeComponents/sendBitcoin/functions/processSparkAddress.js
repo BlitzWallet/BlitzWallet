@@ -3,7 +3,8 @@ import { crashlyticsLogReport } from '../../../../../functions/crashlyticsLogs';
 import {
   BTC_ASSET_ADDRESS,
   convertToDecimals,
-  dollarsToSats,
+  dollarsToMicros,
+  microsToSats,
   INTEGRATOR_FEE,
   satsToDollars,
   simulateSwap,
@@ -11,6 +12,8 @@ import {
 } from '../../../../../functions/spark/flashnet';
 
 import { sparkPaymenWrapper } from '../../../../../functions/spark/payments';
+import { usdToBtcSwapAmountIn } from '../../../../../functions/spark/swapAmountUtils';
+import { getDollarBalanceToken } from '../../../../../functions/spark/balanceStore';
 
 export default async function processSparkAddress(input, context) {
   const {
@@ -154,14 +157,16 @@ export default async function processSparkAddress(input, context) {
           dollarBalanceSat,
           poolInfoRef.currentPriceAInB,
         );
-        // Make sure with the 5% buffer we don't go over sending amount and cause a failure on our side
-        const maxAmount = Math.min(
-          amountToSendConversion,
-          usdBalanceConversion,
-        );
-
-        const usdAmount = Math.round(
-          convertToDecimals(maxAmount) * Math.pow(10, 6),
+        // Round to the cent, then cap: capping first let $2.605 round up to
+        // $2.61, more than the balance (#1068). Cap at the exact token
+        // balance, as the send does: the sats round trip drifts above it
+        // when the pool price moved since dollarBalanceSat was computed.
+        const exactDollarBalance = getDollarBalanceToken();
+        const usdAmount = Math.min(
+          dollarsToMicros(convertToDecimals(amountToSendConversion)),
+          exactDollarBalance > 0
+            ? exactDollarBalance
+            : dollarsToMicros(usdBalanceConversion),
         );
 
         operations.usdSwap = promises.length;
@@ -239,10 +244,7 @@ export default async function processSparkAddress(input, context) {
 
             if (result.didWork) {
               const fees = result.simulation.feePaidAssetIn;
-              const satFee = dollarsToSats(
-                fees / 1000000,
-                poolInfoRef.currentPriceAInB,
-              );
+              const satFee = microsToSats(fees, poolInfoRef.currentPriceAInB);
 
               usdFeeResult = { fee: satFee, supportFee: 0 };
               swapPaymentQuote = {
@@ -255,6 +257,30 @@ export default async function processSparkAddress(input, context) {
                 bitcoinBalance,
                 dollarBalanceSat,
               };
+
+              // The balance can't cover the quote plus buffer, so the swap is
+              // cut to the balance and returns fewer sats. Price that cut
+              // swap so the review shows what the receiver gets (#1068).
+              const execution = usdToBtcSwapAmountIn({
+                swapPaymentQuote,
+                currentPriceAInB: poolInfoRef.currentPriceAInB,
+              });
+              if (execution.capped) {
+                const cappedSim = await simulateSwap(currentWalletMnemoinc, {
+                  poolId: poolInfoRef.lpPublicKey,
+                  assetInAddress: USD_ASSET_ADDRESS,
+                  assetOutAddress: BTC_ASSET_ADDRESS,
+                  amountIn: execution.amountIn,
+                });
+                const satsOut = Number(cappedSim.simulation?.expectedOutput);
+                if (
+                  cappedSim.didWork &&
+                  Number.isFinite(satsOut) &&
+                  satsOut < amountSat
+                ) {
+                  swapPaymentQuote.expectedSatsOut = Math.floor(satsOut);
+                }
+              }
             }
           }
         }
@@ -280,10 +306,7 @@ export default async function processSparkAddress(input, context) {
 
             if (result.didWork) {
               const fees = Number(result.simulation.feePaidAssetIn);
-              let satFee = dollarsToSats(
-                fees / Math.pow(10, 6),
-                poolInfoRef.currentPriceAInB,
-              );
+              let satFee = microsToSats(fees, poolInfoRef.currentPriceAInB);
               satFee += satAmount * INTEGRATOR_FEE; //add blitz fee
 
               addressInfo.paymentFee = Math.round(satFee);

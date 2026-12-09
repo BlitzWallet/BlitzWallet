@@ -51,7 +51,7 @@ export default function AccountCard({
     ? formatSats(
         balanceSats,
         { masterInfoObject, fiatStats },
-        { reveal: true },
+        { reveal: true, floor: true },
       )
     : null;
 

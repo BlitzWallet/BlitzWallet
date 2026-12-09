@@ -46,8 +46,9 @@ import { useActiveCustodyAccount } from '../../../../../context-store/activeAcco
 import { useFlashnet } from '../../../../../context-store/flashnetContext';
 import { sparkPaymenWrapper } from '../../../../functions/spark/payments';
 import {
+  dollarsToMicros,
   getLightningPaymentQuote,
-  dollarsToSats,
+  microsToSats,
   USD_ASSET_ADDRESS,
 } from '../../../../functions/spark/flashnet';
 import useHandleBackPressNew from '../../../../hooks/useHandleBackPressNew';
@@ -340,7 +341,7 @@ export default function BitrefillShopModal() {
           }
 
           const tokenAmountRequired = usdQuote.quote.tokenAmountRequired;
-          const userDollarBalance = dollarBalanceToken * Math.pow(10, 6);
+          const userDollarBalance = dollarsToMicros(dollarBalanceToken);
 
           if (userDollarBalance < tokenAmountRequired) {
             navigateError(t('screens.bitrefill.insufficientBalance'));
@@ -348,8 +349,8 @@ export default function BitrefillShopModal() {
           }
 
           const estimatedAmmFeeSat = Math.round(
-            dollarsToSats(
-              usdQuote.quote.estimatedAmmFee / Math.pow(10, 6),
+            microsToSats(
+              usdQuote.quote.estimatedAmmFee,
               poolInfoRef.currentPriceAInB,
             ),
           );

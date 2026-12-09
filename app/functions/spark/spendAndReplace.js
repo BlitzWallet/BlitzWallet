@@ -5,6 +5,7 @@ import {
   BTC_ASSET_ADDRESS,
 } from './flashnet';
 import { getDollarBalanceToken } from './balanceStore';
+import { dollarsToMicros } from './swapAmountUtils';
 import { sendSparkTokens } from '.';
 import { USDB_TOKEN_ID } from '../../constants';
 import {
@@ -146,8 +147,8 @@ export const runSpendAndReplace = async ({
   const { currentPriceAInB } = poolResult;
   const dollarBalanceMicro = getDollarBalanceToken();
   const totalSats = paymentAmountsSats.reduce((a, b) => a + b, 0);
-  const totalUSDNeededMicro = Math.round(
-    satsToDollars(totalSats * 1.0125, currentPriceAInB) * 1_000_000,
+  const totalUSDNeededMicro = dollarsToMicros(
+    satsToDollars(totalSats * 1.0125, currentPriceAInB),
   );
   // Cap at available balance: 'completed' means an order was submitted, not that
   // the full BTC amount was replaced.

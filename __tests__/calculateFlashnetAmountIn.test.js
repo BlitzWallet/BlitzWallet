@@ -1,6 +1,7 @@
 import {
   calculateFlashnetAmountIn,
   SEND_AMOUNT_INCREASE_BUFFER,
+  EXPLICIT_FEE_SEND_BUFFER,
 } from '../app/functions/spark/swapAmountUtils';
 
 const PRICE = 1_000_000; // 1 sat = $1.00 at this mock price (simplifies math)
@@ -33,6 +34,17 @@ describe('calculateFlashnetAmountIn', () => {
         bufferMultiplier: 1.02,
       });
       expect(result).toBe(10_200);
+    });
+
+    it('BTC→USD send: explicit 0.55% fee plus drift buffer, not the 1% buffer', () => {
+      // 100,000 sats + 550 sats fee (pool 5 bps + integrator 50 bps)
+      const result = calculateFlashnetAmountIn({
+        baseAmountIn: 100_550,
+        isUsdAssetIn: false,
+        maxBalance: 1_000_000,
+        bufferMultiplier: EXPLICIT_FEE_SEND_BUFFER,
+      });
+      expect(result).toBe(101_002); // ~1.0100x the 100,000 target, was 1.0156x
     });
 
     it('returns integer', () => {

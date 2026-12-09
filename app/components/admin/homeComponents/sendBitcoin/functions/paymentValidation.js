@@ -7,7 +7,11 @@ import {
   USDB_TOKEN_ID,
 } from '../../../../../constants';
 import { formatSats } from '../../../../../functions/displayAmount';
-import { satsToDollars } from '../../../../../functions/spark/swapAmountUtils';
+import {
+  dollarsToMicros,
+  satsToDollars,
+  usdbSendMicros,
+} from '../../../../../functions/spark/swapAmountUtils';
 
 export default function usePaymentValidation({
   // Payment info
@@ -209,10 +213,16 @@ export default function usePaymentValidation({
       }
 
       if (isDirectUsdToUsd) {
+        // The exact dollars the review screen sends. Sats with no pool price
+        // can't be priced, so they can't be checked.
+        const priceAInB = poolInfoRef?.currentPriceAInB;
         if (
-          typedUsdAmount != null
-            ? typedUsdAmount > Number(dollarBalanceToken)
-            : dollarBalanceSat < totalCost
+          (typedUsdAmount == null && !priceAInB) ||
+          usdbSendMicros({
+            typedUsdAmount,
+            sats: convertedSendAmount,
+            priceAInB,
+          }) > dollarsToMicros(dollarBalanceToken)
         ) {
           result.errors.push('INSUFFICIENT_BALANCE');
           return result;
@@ -252,12 +262,10 @@ export default function usePaymentValidation({
         // The sat-space totalCost underestimates what the AMM actually debits in USDB
         // tokens (estimatedAmmFee is taken from tokens, not from sats). Compare the
         // quote's authoritative token debit directly against dollarBalanceToken.
-        const USDB_DECIMALS = 6;
         const tokenAmountRequired =
           paymentInfo?.swapPaymentQuote?.tokenAmountRequired; // lightning payments only
         const amountIn = paymentInfo?.swapPaymentQuote?.amountIn; // all manual swap calls
-        const userDollarBalance =
-          dollarBalanceToken * Math.pow(10, USDB_DECIMALS);
+        const userDollarBalance = dollarsToMicros(dollarBalanceToken);
 
         const priceAInB = poolInfoRef?.currentPriceAInB;
         const requiredDollarTokens = tokenAmountRequired
@@ -265,7 +273,7 @@ export default function usePaymentValidation({
           : amountIn
           ? Number(amountIn)
           : priceAInB
-          ? satsToDollars(convertedSendAmount, priceAInB) * Math.pow(10, 6)
+          ? dollarsToMicros(satsToDollars(convertedSendAmount, priceAInB))
           : null;
 
         if (
