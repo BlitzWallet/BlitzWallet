@@ -342,11 +342,12 @@ function findBucketIndex(buckets, time) {
 }
 
 /** Oldest spending row. Sizes the all-time axis. */
-export function getEarliestRelevantTime(txs) {
+export function getEarliestRelevantTime(txs, bitcoinOnly) {
   let earliest = null;
   for (const tx of txs || []) {
     const parsed = parseTx(tx);
-    if (!parsed || !spendingAsset(parsed.details)) continue;
+    const asset = parsed && spendingAsset(parsed.details);
+    if (!asset || (bitcoinOnly && asset === 'usd')) continue;
     if (earliest === null || parsed.time < earliest) earliest = parsed.time;
   }
   return earliest;
@@ -367,6 +368,7 @@ export function aggregatePeriod({
   startTime = null,
   previousStartTime = null,
   previousEndTime = null,
+  bitcoinOnly = false,
 }) {
   const usdValues = new Array(buckets.length).fill(0);
   const btcValues = new Array(buckets.length).fill(0);
@@ -379,7 +381,7 @@ export function aggregatePeriod({
     const parsed = parseTx(tx);
     if (!parsed) continue;
     const asset = spendingAsset(parsed.details);
-    if (!asset) continue;
+    if (!asset || (bitcoinOnly && asset === 'usd')) continue;
 
     const isUsd = asset === 'usd';
     const value = isUsd

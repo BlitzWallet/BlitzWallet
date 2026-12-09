@@ -2018,7 +2018,11 @@
       "title": "Info Wallet",
       "sparkAddress": "Indirizzo Spark",
       "pubKey": "Chiave pubblica",
-      "copyA11y": "Copia {{label}}"
+      "copyA11y": "Copia {{label}}",
+      "walletMode": "Modalità wallet",
+      "walletModeTitle": "Solo Bitcoin",
+      "walletModeSub": "Mostra solo le funzionalità Bitcoin. Nasconde token e dollari in tutta l’app.",
+      "bitcoinOnlyWarning": "Attivando la modalità Solo Bitcoin verranno nascosti tutti i saldi in dollari o token che possiedi. I tuoi fondi restano al sicuro, ma non li vedrai finché non disattiverai questa modalità."
     },
     "sparkLrc20": {
       "balanceError": "Il tuo saldo wallet corrente è {{balance}}. Blitz aggiunge una commissione di {{fee}} a tutti i pagamenti BTKN. Assicurati di avere un po' di Bitcoin nel tuo wallet per inviare token.",
@@ -3421,7 +3425,9 @@
           "stayInApp": "Resta nell'app.",
           "claimedTitle": "Regalo riscattato",
           "reclaimedTitle": "Regalo recuperato",
-          "claimedSub": "Apparirà presto nel tuo saldo."
+          "claimedSub": "Apparirà presto nel tuo saldo.",
+          "dollarsOffTitle": "Questo è un regalo in dollari",
+          "dollarsOffSub": "Disattiva la modalità Solo Bitcoin nelle Impostazioni per attivare i dollari, poi apri di nuovo questo regalo."
         }
       },
       "swapsPage": {

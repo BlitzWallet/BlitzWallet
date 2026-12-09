@@ -147,6 +147,14 @@ export const sparkPaymenWrapper = async ({
         feeQuote: tempFeeQuote,
       };
     }
+    // Bitcoin only: the UI already forces BTC; this stops any path that slips
+    // through from spending dollars or tokens.
+    if (
+      masterInfoObject?.bitcoinOnlyMode &&
+      (usablePaymentMethod === 'USD' || paymentType === 'lrc20')
+    ) {
+      throw new Error('Bitcoin only mode: only bitcoin can be sent.');
+    }
     let response;
     let amountOutSats = amountSats;
     let amountOutMicrodollars;

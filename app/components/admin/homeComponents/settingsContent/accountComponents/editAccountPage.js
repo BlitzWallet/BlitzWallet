@@ -267,7 +267,10 @@ export default function EditAccountPage(props) {
     ? sparkInformation?.tokens
     : accountBalance.tokensObj;
 
-  const dollarBalance = getUsdTokenDollars(tokensObj);
+  const btcOnly = !!masterInfoObject.bitcoinOnlyMode;
+  const dollarBalance = btcOnly
+    ? 0
+    : getUsdTokenDollars(tokensObj);
 
   // Withdrawals move BTC *or* USDB, so either balance unlocks the button.
   const hasWithdrawableBalance = !!btcBalance || !!dollarBalance;
@@ -489,6 +492,13 @@ export default function EditAccountPage(props) {
           { masterInfoObject, fiatStats },
           { floor: true },
         );
+  const totalLabel = !btcOnly && (
+    <ThemeText
+      content={t('constants.total_balance')}
+      variant={'hint'}
+      styles={styles.balanceLabel}
+    />
+  );
 
   // While connecting, each card keeps its surface with icon, label and amount
   // as bars, like the skeleton list rows.
@@ -549,18 +559,16 @@ export default function EditAccountPage(props) {
               />
             </View>
           </View>
-          <ThemeText
-            content={t('constants.total_balance')}
-            variant={'hint'}
-            styles={styles.balanceLabel}
-          />
-          <View style={styles.hero}>
+          {totalLabel}
+          <View style={[styles.hero, btcOnly && styles.heroBtcOnly]}>
             <SkeletonBar width={176} height={46} borderRadius={14} />
           </View>
           {(isChild || custodyAccountsList?.length >= 2) && (
             <SkeletonButtons style={styles.buttonRow} />
           )}
-          {balanceCards}
+          {/* Bitcoin only: the hero is the bitcoin balance; no asset cards,
+            just the cards' spacing. */}
+          {btcOnly ? <View style={styles.btcOnlySpacer} /> : balanceCards}
           {[detailRows, manageRows].map(
             (rows, index) =>
               !!rows.length && (
@@ -681,12 +689,8 @@ export default function EditAccountPage(props) {
             </TouchableOpacity>
           </View>
 
-          <ThemeText
-            content={t('constants.total_balance')}
-            variant={'hint'}
-            styles={styles.balanceLabel}
-          />
-          <View style={styles.hero}>
+          {totalLabel}
+          <View style={[styles.hero, btcOnly && styles.heroBtcOnly]}>
             {isConnecting ? (
               <SkeletonBar width={176} height={46} borderRadius={14} />
             ) : (
@@ -727,7 +731,9 @@ export default function EditAccountPage(props) {
             </AdaptiveButtonRow>
           )}
 
-          {balanceCards}
+          {/* Bitcoin only: the hero is the bitcoin balance; no asset cards,
+            just the cards' spacing. */}
+          {btcOnly ? <View style={styles.btcOnlySpacer} /> : balanceCards}
 
           {/* Details (identity) then Manage (actions) — same grouping for every
             account type, rows filtered per type via detailRows / manageRows. */}
@@ -795,6 +801,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  // No "Total balance" label above, so the hero keeps that label's space.
+  heroBtcOnly: { marginTop: 20 },
+  btcOnlySpacer: { height: 20 },
   metricsRow: {
     flexDirection: 'row',
     gap: 12,

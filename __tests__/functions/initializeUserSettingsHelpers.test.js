@@ -41,6 +41,7 @@ const expectedDefaults = () => ({
   bitrefillEmail: '',
   spendAndReplace: { isEnabled: false },
   hideSmallPaymentsHomepage: false,
+  bitcoinOnlyMode: false,
 });
 
 describe('fetchLocalStorageItems', () => {

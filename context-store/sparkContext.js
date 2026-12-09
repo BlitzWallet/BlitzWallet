@@ -201,12 +201,15 @@ const SparkWalletProvider = ({ children }) => {
   const ingestQueueRef = useRef(Promise.resolve());
   const historyDiffTimerRef = useRef(null);
 
-  const showTokensInformation =
+  const tokensInformation =
     masterInfoObject.enabledBTKNTokens === null
       ? !!Object.keys(sparkInformation.tokens || {}).filter(
           token => token !== USDB_TOKEN_ID,
         ).length
       : masterInfoObject.enabledBTKNTokens;
+
+  const showTokensInformation =
+    !masterInfoObject.bitcoinOnlyMode && tokensInformation;
 
   const handledNavigatedTxs = useRef(new Set());
 
@@ -226,6 +229,11 @@ const SparkWalletProvider = ({ children }) => {
   useEffect(() => {
     authResetKeyRef.current = authResetkey;
   }, [authResetkey]);
+
+  const bitcoinOnlyModeRef = useRef(masterInfoObject.bitcoinOnlyMode);
+  useEffect(() => {
+    bitcoinOnlyModeRef.current = masterInfoObject.bitcoinOnlyMode;
+  }, [masterInfoObject.bitcoinOnlyMode]);
 
   useEffect(() => {
     sparkInfoRef.current = {
@@ -456,6 +464,12 @@ const SparkWalletProvider = ({ children }) => {
 
         if (isOnSendScreen()) {
           console.log('On a send screen — suppressing incoming payment toast');
+          return;
+        }
+
+        // Bitcoin only: dollar (USDB) and token receipts stay silent.
+        if (bitcoinOnlyModeRef.current && details.LRC20Token) {
+          console.log('Bitcoin only mode — suppressing token payment toast');
           return;
         }
 

@@ -70,16 +70,18 @@ export default function LNURLAccountMangement({
         }
         size={'regular'}
       />
-      <TextButton
-        align="center"
-        text={t('wallet.halfModal.changeReceiveCurrency')}
-        onPress={() =>
-          navigate.push('CustomHalfModal', {
-            wantedContent: 'lnurlReceiveCurrencySelect',
-            accountsLnurlId,
-          })
-        }
-      />
+      {!masterInfoObject.bitcoinOnlyMode && (
+        <TextButton
+          align="center"
+          text={t('wallet.halfModal.changeReceiveCurrency')}
+          onPress={() =>
+            navigate.push('CustomHalfModal', {
+              wantedContent: 'lnurlReceiveCurrencySelect',
+              accountsLnurlId,
+            })
+          }
+        />
+      )}
     </View>
   );
 }

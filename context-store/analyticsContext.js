@@ -11,6 +11,7 @@ import { useFlashnet } from './flashnetContext';
 import { getMonthlyTransactions } from '../app/functions/spark/transactions';
 import { computeSpentTotal } from '../app/functions/analytics/deriveAnalytics';
 import { useAppStatus } from './appStatus';
+import { useGlobalContextProvider } from './context';
 
 // --- Global numbers provider: always mounted. Computes ONLY the current
 // month's spend total and transaction count: the budget hooks need them outside
@@ -22,6 +23,8 @@ export function AnalyticsNumbersProvider({ children }) {
   const { sparkInformation, txsHashKey } = useSparkWallet();
   const { didGetToHomepage } = useAppStatus();
   const { poolInfoRef } = useFlashnet();
+  const { masterInfoObject } = useGlobalContextProvider();
+  const bitcoinOnly = masterInfoObject.bitcoinOnlyMode;
   const [spentTotal, setSpentTotal] = useState(0);
   const [spentTxCount, setSpentTxCount] = useState(0);
   const [isLoading, setIsLoading] = useState(true);
@@ -39,13 +42,16 @@ export function AnalyticsNumbersProvider({ children }) {
       }
       try {
         const startTime = Date.now();
+        // Bitcoin only: dollar spending is left out, like the spending chart.
         const [outgoingBTC, outgoingUSD] = await Promise.all([
           getMonthlyTransactions(sparkInformation.identityPubKey, 'OUTGOING'),
-          getMonthlyTransactions(
-            sparkInformation.identityPubKey,
-            'OUTGOING',
-            true,
-          ),
+          bitcoinOnly
+            ? []
+            : getMonthlyTransactions(
+                sparkInformation.identityPubKey,
+                'OUTGOING',
+                true,
+              ),
         ]);
 
         setSpentTotal(
@@ -71,7 +77,12 @@ export function AnalyticsNumbersProvider({ children }) {
       }
     }
     load();
-  }, [txsHashKey, sparkInformation.identityPubKey, didGetToHomepage]);
+  }, [
+    txsHashKey,
+    sparkInformation.identityPubKey,
+    didGetToHomepage,
+    bitcoinOnly,
+  ]);
 
   const value = useMemo(
     () => ({ spentTotal, spentTxCount, isLoading, isReloading }),

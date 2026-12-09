@@ -2018,7 +2018,11 @@
       "title": "Information om plånboken",
       "sparkAddress": "Spark-adress",
       "pubKey": "Publik nyckel",
-      "copyA11y": "Kopiera {{label}}"
+      "copyA11y": "Kopiera {{label}}",
+      "walletMode": "Plånboksläge",
+      "walletModeTitle": "Endast Bitcoin",
+      "walletModeSub": "Visa bara Bitcoin-funktioner. Dölj token och dollar i hela appen.",
+      "bitcoinOnlyWarning": "När du aktiverar läget Endast Bitcoin döljs alla dollarsaldon och token-saldon du har. Dina medel är säkra, men du ser dem inte förrän du stänger av det här läget."
     },
     "sparkLrc20": {
       "balanceError": "Ditt nuvarande plånboksaldo är {{balance}}. Blitz lägger till en avgift på {{fee}} för alla BTKN-betalningar. Se till att du har lite Bitcoin i din plånbok för att skicka tokens.",
@@ -3421,7 +3425,9 @@
           "stayInApp": "Stanna kvar i appen.",
           "claimedTitle": "Gåva hämtad",
           "reclaimedTitle": "Gåva återställd",
-          "claimedSub": "Det visas i ditt saldo inom kort."
+          "claimedSub": "Det visas i ditt saldo inom kort.",
+          "dollarsOffTitle": "Det här är en dollargåva",
+          "dollarsOffSub": "Stäng av läget Endast Bitcoin i Inställningar för att aktivera dollar och öppna sedan den här gåvan igen."
         }
       },
       "swapsPage": {

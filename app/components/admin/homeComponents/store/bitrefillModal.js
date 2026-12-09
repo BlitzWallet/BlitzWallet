@@ -416,6 +416,11 @@ export default function BitrefillShopModal() {
   );
 
   const openPaymentMethodSelection = useCallback(() => {
+    // Only one funding source in Bitcoin-only mode, so skip the picker.
+    if (masterInfoObject?.bitcoinOnlyMode) {
+      payWithMethod('BTC');
+      return;
+    }
     const amount = formatSats(
       pendingPaymentIntentRef.current?.amountSats || 0,
       { masterInfoObject, fiatStats },

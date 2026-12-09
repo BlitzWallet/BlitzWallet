@@ -103,7 +103,9 @@ export default function CreateSplitBill(props) {
 
   const isSend = paymentType === 'send';
   const [paymentCurrency, setPaymentCurrency] = useState(
-    routeCurrency === 'USD' ? 'USD' : 'BTC',
+    routeCurrency === 'USD' && !masterInfoObject.bitcoinOnlyMode
+      ? 'USD'
+      : 'BTC',
   );
   const isUSD = paymentCurrency === 'USD';
   const [memo, setMemo] = useState('');

@@ -47,6 +47,7 @@ const PRESET_LOCAL_DATA = {
   monthlyBudget: null,
   bitrefillEmail: '',
   hideSmallPaymentsHomepage: false,
+  bitcoinOnlyMode: false,
 };
 
 async function sendDataToDB(newObject, uuid) {
@@ -66,9 +67,12 @@ async function sendDataToDB(newObject, uuid) {
     // wholesale — silently taking every other field in the same merge down with
     // it. Keep them in masterInfoObject (set by the caller before this runs);
     // never ship them to the user doc.
-    ['isChildAccount', 'spendingLimit', 'parentPublicKey', 'parentAuthPub'].forEach(
-      k => delete dbStorageData[k],
-    );
+    [
+      'isChildAccount',
+      'spendingLimit',
+      'parentPublicKey',
+      'parentAuthPub',
+    ].forEach(k => delete dbStorageData[k]);
 
     if (Object.keys(localStorageData).length > 0) {
       const localStoragePromises = Object.entries(localStorageData).map(

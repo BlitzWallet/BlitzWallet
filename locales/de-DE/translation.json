@@ -2018,7 +2018,11 @@
       "title": "Wallet-Informationen",
       "sparkAddress": "Spark-Adresse",
       "pubKey": "Öffentlicher Schlüssel",
-      "copyA11y": "{{label}} kopieren"
+      "copyA11y": "{{label}} kopieren",
+      "walletMode": "Wallet-Modus",
+      "walletModeTitle": "Nur Bitcoin",
+      "walletModeSub": "Nur Bitcoin-Funktionen anzeigen. Token und Dollar in der gesamten App ausblenden.",
+      "bitcoinOnlyWarning": "Wenn Sie den Modus „Nur Bitcoin“ aktivieren, werden alle Dollar- und Token-Guthaben ausgeblendet, die Sie haben. Ihre Gelder bleiben sicher, Sie sehen sie jedoch erst wieder, wenn Sie diese Option deaktivieren."
     },
     "sparkLrc20": {
       "balanceError": "Ihr aktuelles Wallet-Guthaben beträgt {{balance}}. Blitz fügt allen BTKN-Zahlungen eine Gebühr von {{fee}} hinzu. Stellen Sie sicher, dass sich etwas Bitcoin in Ihrer Wallet befindet, um Token zu senden.",
@@ -3421,7 +3425,9 @@
           "stayInApp": "Bitte bleiben Sie in der App.",
           "claimedTitle": "Geschenk eingelöst",
           "reclaimedTitle": "Geschenk zurückgefordert",
-          "claimedSub": "Es wird in Kürze in Ihrem Guthaben angezeigt."
+          "claimedSub": "Es wird in Kürze in Ihrem Guthaben angezeigt.",
+          "dollarsOffTitle": "Das ist ein Dollar-Geschenk",
+          "dollarsOffSub": "Deaktivieren Sie in den Einstellungen den Modus „Nur Bitcoin“, um Dollar zu aktivieren, und öffnen Sie dieses Geschenk dann erneut."
         }
       },
       "swapsPage": {

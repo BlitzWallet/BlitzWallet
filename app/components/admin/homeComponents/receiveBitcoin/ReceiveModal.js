@@ -21,6 +21,7 @@ import {
 import { useTheme } from '../../../../../context-store/theme';
 import { useGlobalInsets } from '../../../../../context-store/insetsProvider';
 import { useSparkWallet } from '../../../../../context-store/sparkContext';
+import { useGlobalContextProvider } from '../../../../../context-store/context';
 import SectionHeader from '../../../../functions/CustomElements/redesign/SectionHeader';
 import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
 import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
@@ -48,6 +49,7 @@ export default function ReceiveModal({ contentWidth }) {
   const { tokens, mode } = useTheme();
   const { bottomPadding } = useGlobalInsets();
   const { showTokensInformation } = useSparkWallet();
+  const { masterInfoObject } = useGlobalContextProvider();
 
   // Asset whose sheet is open; null while docked.
   const [asset, setAsset] = useState(null);
@@ -196,18 +198,53 @@ export default function ReceiveModal({ contentWidth }) {
             forceSheetColor
             dividerInset={assetDividerInset(ASSET_ICON_DENSE)}
           >
-            <ListRow
-              onPress={() => setAsset('bitcoin')}
-              lead={<QrBadge kind="bitcoin" size={ASSET_ICON_DENSE} />}
-              title={t('constants.bitcoin_upper')}
-              showChevron
-            />
-            <ListRow
-              onPress={() => setAsset('dollars')}
-              lead={<QrBadge kind="dollar" size={ASSET_ICON_DENSE} />}
-              title={t('constants.dollars_upper')}
-              showChevron
-            />
+            {/* Bitcoin only: the Receive Bitcoin sheet's options, docked.
+                ponytail: no "Other networks" row while BTC_ACCUMULATION_TOGGLE
+                is off; add it here when that turns on. */}
+            {masterInfoObject.bitcoinOnlyMode
+              ? [
+                  <ListRow
+                    key="invoice"
+                    onPress={() =>
+                      navigate.navigate('EditReceivePaymentInformation', {
+                        from: 'homepage',
+                        receiveType: 'Lightning',
+                        endReceiveType: 'BTC',
+                        userReceiveAmount: 0,
+                      })
+                    }
+                    lead={<QrBadge kind="lightning" size={ASSET_ICON_DENSE} />}
+                    title={t('receive.createInvoice')}
+                    showChevron
+                  />,
+                  <ListRow
+                    key="address"
+                    onPress={() =>
+                      navigate.navigate('ReceiveAddressPage', {
+                        selectedRecieveOption: 'Bitcoin',
+                      })
+                    }
+                    lead={<QrBadge kind="bitcoin" size={ASSET_ICON_DENSE} />}
+                    title={t('receive.bitcoinAddress')}
+                    showChevron
+                  />,
+                ]
+              : [
+                  <ListRow
+                    key="bitcoin"
+                    onPress={() => setAsset('bitcoin')}
+                    lead={<QrBadge kind="bitcoin" size={ASSET_ICON_DENSE} />}
+                    title={t('constants.bitcoin_upper')}
+                    showChevron
+                  />,
+                  <ListRow
+                    key="dollars"
+                    onPress={() => setAsset('dollars')}
+                    lead={<QrBadge kind="dollar" size={ASSET_ICON_DENSE} />}
+                    title={t('constants.dollars_upper')}
+                    showChevron
+                  />,
+                ]}
             {showTokensInformation && (
               <ListRow
                 onPress={() =>

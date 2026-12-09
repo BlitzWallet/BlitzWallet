@@ -4,7 +4,11 @@ import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import Animated, { LinearTransition } from 'react-native-reanimated';
 import { useReducedMotion } from '../../../../constants/motion';
-import { MAX_WEB_CONTENT_WIDTH, TYPE } from '../../../../constants';
+import {
+  MAX_WEB_CONTENT_WIDTH,
+  TYPE,
+  SPEND_AND_REPLACE_STORAGE_KEY,
+} from '../../../../constants';
 import {
   GlobalThemeView,
   ThemeText,
@@ -24,7 +28,7 @@ import { useGlobalInsets } from '../../../../../context-store/insetsProvider';
 export default function SparkInfo() {
   const reduced = useReducedMotion();
   const navigate = useNavigation();
-  const { toggleMasterInfoObject, masterInfoObject } =
+  const { toggleMasterInfoObject, masterInfoObject, updateAccountsLnurlEntry } =
     useGlobalContextProvider();
   const { sparkInformation, showTokensInformation } = useSparkWallet();
   const { tokens: themeTokens } = useTheme();
@@ -35,6 +39,7 @@ export default function SparkInfo() {
 
   const { sparkAddress = '', identityPubKey = '', tokens } = sparkInformation;
   const selectedToken = masterInfoObject.defaultSpendToken;
+  const bitcoinOnlyMode = masterInfoObject.bitcoinOnlyMode;
   const selectedTokenName =
     selectedToken?.toLowerCase() === 'bitcoin'
       ? 'Bitcoin'
@@ -49,6 +54,36 @@ export default function SparkInfo() {
       }),
     [showTokensInformation, toggleMasterInfoObject],
   );
+  const toggleBitcoinOnlyMode = useCallback(() => {
+    if (bitcoinOnlyMode) {
+      toggleMasterInfoObject({ bitcoinOnlyMode: false });
+      return;
+    }
+    navigate.navigate('ConfirmActionPage', {
+      confirmMessage: t('settings.sparkInfo.bitcoinOnlyWarning'),
+      confirmFunction: () => {
+        toggleMasterInfoObject({
+          bitcoinOnlyMode: true,
+          lnurlReceiveCurrency: 'btc',
+          [SPEND_AND_REPLACE_STORAGE_KEY]: { isEnabled: false },
+        });
+        Object.entries(masterInfoObject.accountsLnurl || {}).forEach(
+          ([id, entry]) => {
+            if (entry?.receiveCurrency && entry.receiveCurrency !== 'btc') {
+              updateAccountsLnurlEntry(id, { receiveCurrency: 'btc' });
+            }
+          },
+        );
+      },
+    });
+  }, [
+    bitcoinOnlyMode,
+    masterInfoObject.accountsLnurl,
+    navigate,
+    t,
+    toggleMasterInfoObject,
+    updateAccountsLnurlEntry,
+  ]);
 
   const tokenOptions = useMemo(() => {
     const heldTokens = Object.entries(tokens || {}).map(
@@ -83,7 +118,7 @@ export default function SparkInfo() {
           ]}
         >
           <SectionHeader first title={t('settings.sparkInfo.title')} />
-          <ListCard dividerInset={0} style={styles.infoCard}>
+          <ListCard dividerInset={0}>
             <KeyValueRow
               label={t('settings.sparkInfo.sparkAddress')}
               value={sparkAddress || '—'}
@@ -106,41 +141,62 @@ export default function SparkInfo() {
             />
           </ListCard>
 
-          <SectionHeader title={t('constants.tokens')} />
+          <SectionHeader title={t('settings.sparkInfo.walletMode')} />
           <ListCard dividerInset={0}>
             <ListRow
-              title={t('settings.sparkLrc20.switchLabel')}
-              sub={t('settings.sparkLrc20.switchSub')}
+              title={t('settings.sparkInfo.walletModeTitle')}
+              sub={t('settings.sparkInfo.walletModeSub')}
               minHeight={60}
               paddingVertical={8}
               titleStyle={styles.rowTitle}
               trailing="switch"
-              value={showTokensInformation}
-              onPress={bktnTokens}
+              value={bitcoinOnlyMode}
+              onPress={toggleBitcoinOnlyMode}
             />
-            {showTokensInformation && (
-              <Animated.View
-                key="default-token"
-                layout={reduced ? undefined : LinearTransition.duration(200)}
-              >
-                <ListRow
-                  title={t('settings.sparkLrc20.selectTokenHeader')}
-                  minHeight={56}
-                  titleStyle={styles.rowTitle}
-                  onPress={openTokenPicker}
-                  value={defaultTokenName}
-                  trailing="value"
-                  showChevron
-                  chevronSize={18}
-                />
-              </Animated.View>
-            )}
           </ListCard>
-          <ThemeText
-            variant="hint"
-            content={t('settings.sparkLrc20.disclaimer')}
-            styles={[styles.note, { color: themeTokens.muted }]}
-          />
+
+          {/* Bitcoin only: no token settings at all (not a dead switch). */}
+          {!bitcoinOnlyMode && (
+            <>
+              <SectionHeader title={t('constants.tokens')} />
+              <ListCard dividerInset={0}>
+                <ListRow
+                  title={t('settings.sparkLrc20.switchLabel')}
+                  sub={t('settings.sparkLrc20.switchSub')}
+                  minHeight={60}
+                  paddingVertical={8}
+                  titleStyle={styles.rowTitle}
+                  trailing="switch"
+                  value={showTokensInformation}
+                  onPress={bktnTokens}
+                />
+                {showTokensInformation && (
+                  <Animated.View
+                    key="default-token"
+                    layout={
+                      reduced ? undefined : LinearTransition.duration(200)
+                    }
+                  >
+                    <ListRow
+                      title={t('settings.sparkLrc20.selectTokenHeader')}
+                      minHeight={56}
+                      titleStyle={styles.rowTitle}
+                      onPress={openTokenPicker}
+                      value={defaultTokenName}
+                      trailing="value"
+                      showChevron
+                      chevronSize={18}
+                    />
+                  </Animated.View>
+                )}
+              </ListCard>
+              <ThemeText
+                variant="hint"
+                content={t('settings.sparkLrc20.disclaimer')}
+                styles={[styles.note, { color: themeTokens.muted }]}
+              />
+            </>
+          )}
         </CustomScrollView>
       </View>
     </GlobalThemeView>
@@ -151,7 +207,6 @@ const styles = StyleSheet.create({
   content: { alignSelf: 'center', flex: 1 },
   scroll: { flex: 1 },
   scrollContent: { paddingTop: FADE_TOP },
-  infoCard: { marginVertical: 6 },
   rowTitle: { ...TYPE.body },
   note: { marginTop: 8, marginHorizontal: 4 },
 });

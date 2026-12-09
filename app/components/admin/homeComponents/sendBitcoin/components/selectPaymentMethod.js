@@ -92,18 +92,20 @@ export default function SelectPaymentMethod({
             confirmText ? setPicked('BTC') : selectSendingBalance('BTC')
           }
         />
-        <PickRow
-          lead={<CurrencyIcon size={ASSET_ICON_ROW} />}
-          minHeight={ASSET_ROW_HEIGHT}
-          title={t('constants.dollars_upper')}
-          sub={t('constants.amountAvailable', { amount: dollarText })}
-          selected={
-            confirmText ? picked === 'USD' : selectedPaymentMethod === 'USD'
-          }
-          onPress={() =>
-            confirmText ? setPicked('USD') : selectSendingBalance('USD')
-          }
-        />
+        {!masterInfoObject.bitcoinOnlyMode && (
+          <PickRow
+            lead={<CurrencyIcon size={ASSET_ICON_ROW} />}
+            minHeight={ASSET_ROW_HEIGHT}
+            title={t('constants.dollars_upper')}
+            sub={t('constants.amountAvailable', { amount: dollarText })}
+            selected={
+              confirmText ? picked === 'USD' : selectedPaymentMethod === 'USD'
+            }
+            onPress={() =>
+              confirmText ? setPicked('USD') : selectSendingBalance('USD')
+            }
+          />
+        )}
       </ListCard>
       {confirmText && (
         <CustomButton

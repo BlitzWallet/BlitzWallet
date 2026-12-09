@@ -2180,7 +2180,11 @@
       "title": "Wallet info",
       "sparkAddress": "Spark address",
       "pubKey": "Public key",
-      "copyA11y": "Copy {{label}}"
+      "copyA11y": "Copy {{label}}",
+      "walletMode": "Wallet mode",
+      "walletModeTitle": "Bitcoin only",
+      "walletModeSub": "Show only Bitcoin features. Hide tokens and USD throughout the app.",
+      "bitcoinOnlyWarning": "Turning on Bitcoin only mode hides any dollar or token balances you hold. Your funds stay safe, but you won't see them until you turn this off."
     },
     "sparkLrc20": {
       "balanceError": "Your current wallet balance is {{balance}}. Blitz adds a {{fee}} fee to all BTKN payments. Make sure you have some Bitcoin in your wallet to send tokens.",
@@ -3421,7 +3425,9 @@
           "stayInApp": "Please stay in the app.",
           "claimedTitle": "Gift claimed",
           "reclaimedTitle": "Gift reclaimed",
-          "claimedSub": "It will show in your balance shortly."
+          "claimedSub": "It will show in your balance shortly.",
+          "dollarsOffTitle": "This is a dollar gift",
+          "dollarsOffSub": "Turn off Bitcoin only mode in Settings to enable dollars, then open this gift again."
         }
       },
       "swapsPage": {

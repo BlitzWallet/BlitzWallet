@@ -79,9 +79,13 @@ export default function useContactPayment({
 
   const explicitPaymentMethod =
     paymentType === 'send' ? selectedPaymentMethod : selectedRequestMethod;
-  const [paymentMethod, setPaymentMethod] = useState(
+  const [chosenPaymentMethod, setPaymentMethod] = useState(
     explicitPaymentMethod || 'BTC',
   );
+  // Bitcoin only: contacts are paid from, and requested in, bitcoin.
+  const paymentMethod = masterInfoObject.bitcoinOnlyMode
+    ? 'BTC'
+    : chosenPaymentMethod;
   const [amountValue, setAmountValue] = useState('');
   const [descriptionValue, setDescriptionValue] = useState(initialDescription);
   const [isLoading, setIsLoading] = useState(false);
