@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react';
 import { useGlobalContextProvider } from '../../context-store/context';
 import { useKeysContext } from '../../context-store/keys';
-import { decryptMessage } from '../functions/messaging/encodingAndDecodingMessages';
+import {
+  decryptMessage,
+  encriptMessage,
+} from '../functions/messaging/encodingAndDecodingMessages';
 import fetchBackend from '../../db/handleBackend';
+import { deleteUserDocFields } from '../../db';
 import {
   deriveSparkAddress,
   deriveSparkIdentityKey,
@@ -21,7 +25,8 @@ import { isStandingAddress } from '../constants/accumulationAddresses';
 const inFlight = new Map();
 
 export function useAccumulationAddresses() {
-  const { masterInfoObject } = useGlobalContextProvider();
+  const { masterInfoObject, toggleMasterInfoObject } =
+    useGlobalContextProvider();
   const { contactsPrivateKey, publicKey, accountMnemoinc } = useKeysContext();
   const store = useSyncExternalStore(subscribe, getSnapshot);
 
@@ -38,7 +43,7 @@ export function useAccumulationAddresses() {
   );
 
   // One-way import of the legacy encrypted Firestore blob into local storage.
-  // Never writes to or deletes the Firestore field.
+  // The blob is only written by deleteAddress (pruning deleted entries).
   const legacyRaw = masterInfoObject?.accumulationAddresses;
   useEffect(() => {
     if (
@@ -167,12 +172,38 @@ export function useAccumulationAddresses() {
               : a,
           ),
         );
+        // Drop it from the legacy Firestore blob too (field removed once
+        // empty). Best-effort: the local tombstone already blocks re-import.
+        try {
+          const legacy = JSON.parse(
+            decryptMessage(contactsPrivateKey, publicKey, legacyRaw),
+          );
+          const remaining = legacy.filter(
+            a => a?.accumulationAddressId !== accumulationAddressId,
+          );
+          if (!remaining.length) {
+            if (
+              await deleteUserDocFields(publicKey, ['accumulationAddresses'])
+            )
+              toggleMasterInfoObject({ accumulationAddresses: null }, false);
+          } else if (remaining.length !== legacy.length) {
+            const encrypted = encriptMessage(
+              contactsPrivateKey,
+              publicKey,
+              JSON.stringify(remaining),
+            );
+            if (encrypted)
+              await toggleMasterInfoObject({ accumulationAddresses: encrypted });
+          }
+        } catch (err) {
+          console.log('legacy accumulation prune error', err?.message);
+        }
         return true;
       } catch {
         return false;
       }
     },
-    [contactsPrivateKey, publicKey, addresses],
+    [contactsPrivateKey, publicKey, addresses, legacyRaw, toggleMasterInfoObject],
   );
 
   const callBackend = useCallback(
