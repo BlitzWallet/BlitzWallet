@@ -79,7 +79,10 @@ export default function buildSpendingChart({
   const spent = [usdTotal > 0 && dollars, btcTotal > 0 && bitcoin].filter(
     Boolean,
   );
-  const shown = spent.length ? spent : [dollars, bitcoin];
+  const stubs = masterInfoObject.bitcoinOnlyMode
+    ? [bitcoin]
+    : [dollars, bitcoin];
+  const shown = spent.length ? spent : stubs;
   return {
     series: shown,
     legend: spent.map(item => item.legend),

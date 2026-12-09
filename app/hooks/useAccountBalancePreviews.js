@@ -77,7 +77,9 @@ export default function useAccountBalancePreviews() {
         btcSats = Number(snapshot.balance || 0);
         tokensObj = snapshot.tokens;
       }
-      const usdDollars = getUsdTokenDollars(tokensObj);
+      const usdDollars = masterInfoObject.bitcoinOnlyMode
+        ? 0
+        : getUsdTokenDollars(tokensObj);
       const usdToSats =
         swapUSDPriceDollars > 0
           ? (usdDollars * SATSPERBITCOIN) / swapUSDPriceDollars
@@ -85,6 +87,7 @@ export default function useAccountBalancePreviews() {
       return btcSats + usdToSats;
     },
     [
+      masterInfoObject.bitcoinOnlyMode,
       activeAccount?.uuid,
       sparkInformation,
       accountPubkeys,

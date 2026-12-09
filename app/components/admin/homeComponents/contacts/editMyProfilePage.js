@@ -490,15 +490,21 @@ function InnerContent({
           />
           <MyProfileRows myContact={myContact} navigate={navigate} t={t} />
 
-          <SectionHeader
-            style={styles.sectionHeader}
-            title={t('contacts.editMyProfilePage.receiveCurrencyPreference')}
-          />
-          <ReceiveCurrencyRow
-            masterInfoObject={masterInfoObject}
-            navigate={navigate}
-            t={t}
-          />
+          {!masterInfoObject.bitcoinOnlyMode && (
+            <>
+              <SectionHeader
+                style={styles.sectionHeader}
+                title={t(
+                  'contacts.editMyProfilePage.receiveCurrencyPreference',
+                )}
+              />
+              <ReceiveCurrencyRow
+                masterInfoObject={masterInfoObject}
+                navigate={navigate}
+                t={t}
+              />
+            </>
+          )}
 
           <CustomButton
             buttonStyles={{

@@ -237,10 +237,11 @@ export default function SettingsIndex() {
     [renderRow],
   );
 
-  const preferencesRows =
-    Platform.OS === 'web'
-      ? PREFERENCES_ROWS.filter(row => row.name !== 'Notifications')
-      : PREFERENCES_ROWS;
+  const preferencesRows = PREFERENCES_ROWS.filter(
+    row =>
+      !(Platform.OS === 'web' && row.name === 'Notifications') &&
+      !(masterInfoObject?.bitcoinOnlyMode && row.name === 'Spend and Replace'),
+  );
   const securityRows = masterInfoObject?.isChildAccount
     ? SECURITY_ROWS.filter(row => row.name !== 'Backup wallet')
     : SECURITY_ROWS;

@@ -149,10 +149,10 @@ describe('buildBuckets', () => {
   });
 
   test('today totals only count today; earlier days are bars only', () => {
-    const window = getPeriodWindow(ANALYTICS_TIMEFRAMES.TODAY, NOW);
+    const todayWindow = getPeriodWindow(ANALYTICS_TIMEFRAMES.TODAY, NOW);
     const buckets = buildBuckets({
       timeframe: ANALYTICS_TIMEFRAMES.TODAY,
-      window,
+      window: todayWindow,
       nowTime: ms(NOW),
     });
     const result = aggregatePeriod({
@@ -162,7 +162,7 @@ describe('buildBuckets', () => {
       ],
       priceAInB: PRICE,
       buckets,
-      startTime: window.startTime,
+      startTime: todayWindow.startTime,
     });
     expect(result.btcValues[2]).toBeGreaterThan(0);
     expect(result.btcTotal).toBe(result.btcValues[6]);
@@ -413,4 +413,25 @@ describe('aggregatePeriod', () => {
       { key: 'other', value: 0 },
     ]);
   });
+});
+
+test('bitcoin-only mode leaves dollar spending out', () => {
+  const time = at(2026, 10, 18);
+  const result = aggregatePeriod({
+    txs: [
+      tx(time, { direction: 'OUTGOING', amount: 100 }),
+      tx(time, {
+        direction: 'OUTGOING',
+        amount: 5000000,
+        isLRC20Payment: true,
+        LRC20Token: USDB,
+      }),
+    ],
+    priceAInB: PRICE,
+    buckets: [{ startTime: ms(time), endTime: ms(time) + 1 }],
+    bitcoinOnly: true,
+  });
+  expect(result.usdTotal).toBe(0);
+  expect(result.count).toBe(1);
+  expect(result.total).toBe(result.btcTotal);
 });

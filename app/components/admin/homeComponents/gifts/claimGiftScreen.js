@@ -50,6 +50,7 @@ import {
 import { dollarsToSats } from '../../../../functions/spark/flashnet';
 import { useFlashnet } from '../../../../../context-store/flashnetContext';
 import Spinner from '../../../../functions/CustomElements/redesign/Spinner';
+import EmptyState from '../../../../functions/CustomElements/redesign/EmptyState';
 import { formatSats, formatUsd } from '../../../../functions/displayAmount';
 
 export default function ClaimGiftScreen({
@@ -563,9 +564,14 @@ export default function ClaimGiftScreen({
     sparkInformation.identityPubKey && sparkInformation.didConnect;
   const hasDetails = !!Object.keys(giftDetails).length;
   const isReclaim = claimType === 'reclaim';
+  // Bitcoin only: a dollar gift would land in the hidden dollar balance.
+  const dollarsOff =
+    !expertMode && masterInfoObject.bitcoinOnlyMode && denomination === 'USD';
   const page =
     !isConnected || !hasDetails
       ? 'loading'
+      : dollarsOff
+      ? 'dollarsOff'
       : didClaim
       ? 'claimed'
       : isClaiming
@@ -663,6 +669,16 @@ export default function ClaimGiftScreen({
           actionFunction={handleClaim}
           size={'regular'}
         />
+      </AnimatedStep>
+
+      <AnimatedStep active={page === 'dollarsOff'} direction={1} fadeOnly>
+        <View style={styles.claiming}>
+          <EmptyState
+            icon={'Gift'}
+            title={t('screens.inAccount.giftPages.claimPage.dollarsOffTitle')}
+            sub={t('screens.inAccount.giftPages.claimPage.dollarsOffSub')}
+          />
+        </View>
       </AnimatedStep>
 
       <AnimatedStep active={page === 'claiming'} direction={1} fadeOnly>

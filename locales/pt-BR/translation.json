@@ -2018,7 +2018,11 @@
       "title": "Informações da carteira",
       "sparkAddress": "Endereço Spark",
       "pubKey": "Chave pública",
-      "copyA11y": "Copiar {{label}}"
+      "copyA11y": "Copiar {{label}}",
+      "walletMode": "Modo da carteira",
+      "walletModeTitle": "Somente Bitcoin",
+      "walletModeSub": "Mostra apenas os recursos do Bitcoin. Oculta tokens e dólares em todo o app.",
+      "bitcoinOnlyWarning": "Ativar o modo Somente Bitcoin oculta todos os saldos em dólares ou em tokens que você tiver. Seus fundos continuam seguros, mas você não os verá até desativar esse modo."
     },
     "sparkLrc20": {
       "balanceError": "O saldo atual da sua carteira é {{balance}}. A Blitz Wallet adiciona uma taxa de {{fee}} em todos os pagamentos BTKN. Certifique-se de ter Bitcoin na sua carteira antes de enviar tokens.",
@@ -3421,7 +3425,9 @@
           "stayInApp": "Permaneça no app.",
           "claimedTitle": "Vale-Blitz resgatado",
           "reclaimedTitle": "Vale-Blitz recuperado",
-          "claimedSub": "Aparecerá no seu saldo em breve."
+          "claimedSub": "Aparecerá no seu saldo em breve.",
+          "dollarsOffTitle": "Este é um presente em dólares",
+          "dollarsOffSub": "Desative o modo Somente Bitcoin em Configurações para ativar os dólares e depois abra este presente novamente."
         }
       },
       "swapsPage": {

@@ -60,10 +60,12 @@ export default function CreateGift(props) {
   const contentWidth = Math.min(width, MAX_WEB_CONTENT_WIDTH) - 40;
   const preSelectedPaymentMethod =
     props.route?.params?.preSelectedPaymentMethod;
-  const determinePaymentMethod =
-    props.route?.params?.selectedPaymentMethod ||
-    preSelectedPaymentMethod ||
-    'BTC';
+  // Bitcoin only: gifts are funded by and hold bitcoin, whatever the caller passed.
+  const determinePaymentMethod = masterInfoObject.bitcoinOnlyMode
+    ? 'BTC'
+    : props.route?.params?.selectedPaymentMethod ||
+      preSelectedPaymentMethod ||
+      'BTC';
   // What the gift holds; the payment method above is only what pays for it.
   const [giftDenomination, setGiftDenomination] = useState(
     determinePaymentMethod,
@@ -183,27 +185,32 @@ export default function CreateGift(props) {
             amountSize={AMOUNT_HERO_SIZE.primary}
             mutedValue={!amountValue}
           />
-          <TouchableOpacity
-            onPress={openGiftCurrencyPicker}
-            accessibilityRole="button"
-            accessibilityLabel={giftCurrencyLabel}
-            accessibilityHint={t(
-              'screens.inAccount.giftPages.createGift.currencyHeader',
-            )}
-            style={[styles.giftCurrencyPill, { backgroundColor: tokens.disc }]}
-          >
-            <CurrencyIcon size={20} isBitcoin={giftDenomination !== 'USD'} />
-            <ThemeText
-              content={giftCurrencyLabel}
-              styles={styles.giftCurrencyLabel}
-            />
-            <ThemeIcon
-              redesign
-              iconName="ChevronDown"
-              size={16}
-              colorOverride={tokens.ink}
-            />
-          </TouchableOpacity>
+          {!masterInfoObject.bitcoinOnlyMode && (
+            <TouchableOpacity
+              onPress={openGiftCurrencyPicker}
+              accessibilityRole="button"
+              accessibilityLabel={giftCurrencyLabel}
+              accessibilityHint={t(
+                'screens.inAccount.giftPages.createGift.currencyHeader',
+              )}
+              style={[
+                styles.giftCurrencyPill,
+                { backgroundColor: tokens.disc },
+              ]}
+            >
+              <CurrencyIcon size={20} isBitcoin={giftDenomination !== 'USD'} />
+              <ThemeText
+                content={giftCurrencyLabel}
+                styles={styles.giftCurrencyLabel}
+              />
+              <ThemeIcon
+                redesign
+                iconName="ChevronDown"
+                size={16}
+                colorOverride={tokens.ink}
+              />
+            </TouchableOpacity>
+          )}
         </View>
 
         <PaymentMethod

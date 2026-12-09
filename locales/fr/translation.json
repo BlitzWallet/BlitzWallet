@@ -2018,7 +2018,11 @@
       "title": "Informations sur le portefeuille",
       "sparkAddress": "Adresse Spark",
       "pubKey": "Clé publique",
-      "copyA11y": "Copier {{label}}"
+      "copyA11y": "Copier {{label}}",
+      "walletMode": "Mode du portefeuille",
+      "walletModeTitle": "Bitcoin uniquement",
+      "walletModeSub": "Affiche uniquement les fonctionnalités Bitcoin. Masque les jetons et les dollars dans toute l’application.",
+      "bitcoinOnlyWarning": "Activer le mode Bitcoin uniquement masque tous les soldes en dollars ou en jetons que vous détenez. Vos fonds restent en sécurité, mais vous ne les verrez pas tant que vous n’aurez pas désactivé ce mode."
     },
     "sparkLrc20": {
       "balanceError": "Le solde actuel de votre portefeuille est de {{balance}}. Blitz ajoute des frais de {{fee}} à tous les paiements BTKN. Assurez-vous d'avoir des bitcoins dans votre portefeuille pour envoyer des jetons.",
@@ -3421,7 +3425,9 @@
           "stayInApp": "Veuillez rester dans l'application.",
           "claimedTitle": "Cadeau réclamé",
           "reclaimedTitle": "Cadeau récupéré",
-          "claimedSub": "Il apparaîtra bientôt dans votre solde."
+          "claimedSub": "Il apparaîtra bientôt dans votre solde.",
+          "dollarsOffTitle": "Ceci est un cadeau en dollars",
+          "dollarsOffSub": "Désactivez le mode Bitcoin uniquement dans les Paramètres pour activer les dollars, puis ouvrez à nouveau ce cadeau."
         }
       },
       "swapsPage": {

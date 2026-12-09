@@ -26,6 +26,8 @@ export default function PaymentMethod({
   title,
 }) {
   const { tokens } = GetThemeColors();
+  const fixedMethod =
+    showBitcoinCardOnly || locked || masterInfoObject.bitcoinOnlyMode;
   const isBitcoin =
     determinePaymentMethod === 'BTC' ||
     determinePaymentMethod === 'user-choice';
@@ -52,11 +54,7 @@ export default function PaymentMethod({
       ]}
     >
       <ListRow
-        onPress={
-          !showBitcoinCardOnly && !locked
-            ? handleSelectPaymentMethod
-            : undefined
-        }
+        onPress={fixedMethod ? undefined : handleSelectPaymentMethod}
         lead={<CurrencyIcon size={40} isBitcoin={isBitcoin} />}
         title={
           title ?? (isSend ? t('constants.payWith') : t('constants.receiveAs'))
@@ -65,7 +63,7 @@ export default function PaymentMethod({
         subPrefix={isSend ? `${assetLabel} · ` : ''}
         sub={isSend ? noWrapDigits(balance) : assetLabel}
         subStyle={{ ...styles.subStyles, color: tokens.ink }}
-        showChevron={!showBitcoinCardOnly && !locked}
+        showChevron={!fixedMethod}
       />
     </ListCard>
   );

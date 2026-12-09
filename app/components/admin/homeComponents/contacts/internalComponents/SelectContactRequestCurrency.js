@@ -9,6 +9,7 @@ import CurrencyIcon, {
 import SheetHeader from '../../../../../functions/CustomElements/redesign/SheetHeader';
 import ListCard from '../../../../../functions/CustomElements/redesign/ListCard';
 import PickRow from '../../../../../functions/CustomElements/redesign/PickRow';
+import { useGlobalContextProvider } from '../../../../../../context-store/context';
 
 export default function SelectContactRequestCurrency({
   selectedRecieveOption,
@@ -19,6 +20,7 @@ export default function SelectContactRequestCurrency({
 }) {
   const navigate = useNavigation();
   const { t } = useTranslation();
+  const { masterInfoObject } = useGlobalContextProvider();
 
   const selectSendingBalance = term => {
     const selected = term || selectedRecieveOption;
@@ -49,13 +51,15 @@ export default function SelectContactRequestCurrency({
           selected={selectedRecieveOption === 'BTC'}
           minHeight={ASSET_ROW_HEIGHT}
         />
-        <PickRow
-          lead={<CurrencyIcon size={ASSET_ICON_ROW} />}
-          onPress={() => selectSendingBalance('USD')}
-          title={t('constants.dollars_upper')}
-          selected={selectedRecieveOption === 'USD'}
-          minHeight={ASSET_ROW_HEIGHT}
-        />
+        {!masterInfoObject.bitcoinOnlyMode && (
+          <PickRow
+            lead={<CurrencyIcon size={ASSET_ICON_ROW} />}
+            onPress={() => selectSendingBalance('USD')}
+            title={t('constants.dollars_upper')}
+            selected={selectedRecieveOption === 'USD'}
+            minHeight={ASSET_ROW_HEIGHT}
+          />
+        )}
       </ListCard>
     </View>
   );

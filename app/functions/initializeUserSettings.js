@@ -105,6 +105,7 @@ export default async function initializeUserSettingsFromHistory({
       bitrefillEmail,
       spendAndReplace,
       hideSmallPaymentsHomepage,
+      bitcoinOnlyMode,
     } = localStoredData;
 
     if (blitzStoredData === null) throw Error('Failed to retrive');
@@ -412,6 +413,7 @@ export default async function initializeUserSettingsFromHistory({
     tempObject['bitrefillEmail'] = bitrefillEmail;
     tempObject[SPEND_AND_REPLACE_STORAGE_KEY] = spendAndReplace;
     tempObject['hideSmallPaymentsHomepage'] = hideSmallPaymentsHomepage;
+    tempObject['bitcoinOnlyMode'] = bitcoinOnlyMode;
 
     // store in contacts context
     tempObject['contacts'] = contacts;

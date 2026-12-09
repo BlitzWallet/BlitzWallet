@@ -2180,7 +2180,11 @@
       "title": "Xibaari kalpe bi",
       "sparkAddress": "Adreesu Spark",
       "pubKey": "Caabi bu ubbeeku",
-      "copyA11y": "Kopi {{label}}"
+      "copyA11y": "Kopi {{label}}",
+      "walletMode": "Mode bu kalpe bi",
+      "walletModeTitle": "Bitcoin rekk",
+      "walletModeSub": "Wone rekk fonksiyon yi Bitcoin. Nëbb token yi ak Dolaar yi ci appli bi gépp.",
+      "bitcoinOnlyWarning": "Su nga yéglee mode bi Bitcoin rekk, dinga nëbb xaalis yu Dolaar walla token yi nga am. Sa xaalis dina nekk ci kaw, waaye du ngay ko gis ba nga tëj mode bi."
     },
     "sparkLrc20": {
       "balanceError": "Li nga am léegi ci sa kalpe mooy {{balance}}. Blitz dafay yokk njëg gu tollu ci {{fee}} ci fey BTKN yépp. Wóoral ne am nga tuuti Bitcoin ci sa kalpe ngir yónnee token.",
@@ -3421,7 +3425,9 @@
           "stayInApp": "Bàyyil app bi ubbi.",
           "claimedTitle": "Jël nañu kado bi",
           "reclaimedTitle": "Jotaat nañu kado bi",
-          "claimedSub": "Dina feeñ ci sa xaalis ci lu gaaw."
+          "claimedSub": "Dina feeñ ci sa xaalis ci lu gaaw.",
+          "dollarsOffTitle": "Kado bu dolaar la",
+          "dollarsOffSub": "Tëj mode Bitcoin rekk ci Tànneef yi ngir dolaar yi di liggéey, ba then dellu ubbi kado bi."
         }
       },
       "swapsPage": {

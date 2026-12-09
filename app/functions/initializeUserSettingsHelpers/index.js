@@ -28,6 +28,7 @@ const keys = [
   'bitrefillEmail',
   SPEND_AND_REPLACE_STORAGE_KEY,
   'hideSmallPaymentsHomepage',
+  'bitcoinOnlyMode',
 ];
 
 const defaultValues = {
@@ -59,6 +60,7 @@ const defaultValues = {
   bitrefillEmail: '',
   [SPEND_AND_REPLACE_STORAGE_KEY]: { isEnabled: false },
   hideSmallPaymentsHomepage: false,
+  bitcoinOnlyMode: false,
 };
 
 export const fetchLocalStorageItems = async () => {
@@ -101,6 +103,7 @@ export const fetchLocalStorageItems = async () => {
     spendAndReplace: parsedResults[19] ?? defaultValues.spendAndReplace,
     hideSmallPaymentsHomepage:
       parsedResults[20] ?? defaultValues.hideSmallPaymentsHomepage,
+    bitcoinOnlyMode: parsedResults[21] ?? defaultValues.bitcoinOnlyMode,
   };
 };
 

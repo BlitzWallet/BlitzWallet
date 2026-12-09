@@ -2,6 +2,7 @@ import React, { createContext, useEffect, useMemo } from 'react';
 
 import { useSparkWallet } from './sparkContext';
 import { useFlashnet } from './flashnetContext';
+import { useGlobalContextProvider } from './context';
 import { USDB_TOKEN_ID } from '../app/constants';
 import formatTokensNumber from '../app/functions/lrc20/formatTokensBalance';
 import { dollarsToSats } from '../app/functions/spark/flashnet';
@@ -15,11 +16,14 @@ const UserBalanceContext = createContext(null);
 export const UserBalanceProvider = ({ children }) => {
   const { sparkInformation } = useSparkWallet();
   const { poolInfo } = useFlashnet();
+  const { masterInfoObject } = useGlobalContextProvider();
+  const bitcoinOnlyMode = masterInfoObject.bitcoinOnlyMode;
 
   const usdbTokenInfo = sparkInformation?.tokens?.[USDB_TOKEN_ID];
 
   const dollarBalanceToken = useMemo(() => {
     if (
+      bitcoinOnlyMode ||
       !usdbTokenInfo?.balance ||
       usdbTokenInfo?.tokenMetadata?.decimals == null
     ) {
@@ -40,7 +44,11 @@ export const UserBalanceProvider = ({ children }) => {
       });
       return 0;
     }
-  }, [usdbTokenInfo?.balance, usdbTokenInfo?.tokenMetadata?.decimals]);
+  }, [
+    bitcoinOnlyMode,
+    usdbTokenInfo?.balance,
+    usdbTokenInfo?.tokenMetadata?.decimals,
+  ]);
 
   const bitcoinBalance = useMemo(() => {
     try {

@@ -59,7 +59,7 @@ const DONE_GIFT_STATES = ['Claimed', 'Reclaimed', 'Expired'];
 
 // This month's spending per week, split into dollars and bitcoin (same sums as
 // computeSpentTotal). priceAInB is kept so the bars share one unit.
-async function loadWeeklySpent(identityPubKey, priceAInB) {
+async function loadWeeklySpent(identityPubKey, priceAInB, bitcoinOnly) {
   const [outgoingBTC, outgoingUSD] = await Promise.all([
     getMonthlyTransactions(identityPubKey, 'OUTGOING'),
     getMonthlyTransactions(identityPubKey, 'OUTGOING', true),
@@ -68,6 +68,7 @@ async function loadWeeklySpent(identityPubKey, priceAInB) {
     txs: [...outgoingBTC, ...outgoingUSD],
     priceAInB,
     buckets: buildMonthWeekBuckets(new Date()),
+    bitcoinOnly,
   });
   return { aggregated, priceAInB };
 }
@@ -226,6 +227,7 @@ export default function MoneyTab() {
     loadWeeklySpent(
       sparkInformation.identityPubKey,
       poolInfoRef.currentPriceAInB,
+      masterInfoObject.bitcoinOnlyMode,
     )
       .then(spent => !cancelled && setWeeklySpent(spent))
       .catch(err => console.log('money tab spent error', err));
@@ -238,6 +240,7 @@ export default function MoneyTab() {
     txsHashKey,
     sparkInformation.identityPubKey,
     poolInfoRef.currentPriceAInB,
+    masterInfoObject.bitcoinOnlyMode,
   ]);
 
   const formatMicros = micros =>
@@ -290,7 +293,16 @@ export default function MoneyTab() {
       value: '',
       route: 'AccumulationAddressesHome',
     },
-  ].filter(Boolean);
+  ].filter(
+    // Bitcoin only: savings and accumulation addresses both land in dollars.
+    // ponytail: un-hide accumulation (forced to BTC) once BTC_ACCUMULATION_TOGGLE ships.
+    row =>
+      row &&
+      !(
+        masterInfoObject.bitcoinOnlyMode &&
+        (row.key === 'savings' || row.key === 'accumulation')
+      ),
+  );
 
   return (
     <GlobalThemeView edgeToEdge useStandardWidth={true}>

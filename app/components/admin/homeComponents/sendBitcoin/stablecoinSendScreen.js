@@ -147,8 +147,9 @@ export default function StablecoinSendScreen() {
   balanceRef.current.bitcoin = bitcoinBalance;
   balanceRef.current.dollarToken = dollarBalanceToken;
 
-  const sourceMethod =
-    selectedPaymentMethod || preSelectedPaymentMethod || 'BTC';
+  const sourceMethod = masterInfoObject.bitcoinOnlyMode
+    ? 'BTC'
+    : selectedPaymentMethod || preSelectedPaymentMethod || 'BTC';
   const initialDisplayCurrency = useMemo(
     () =>
       // A URI amount is in stablecoin (dollar) units, so it is entered as USD.

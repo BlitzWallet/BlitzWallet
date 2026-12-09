@@ -167,33 +167,34 @@ export default function useSendPaymentDetails({
     isBitcoinPayment ||
     (isLightningPayment && paymentInfo?.usingZeroAmountInvoice);
 
-  const resolvedPaymentMethod = useMemo(
-    () =>
-      resolvePaymentMethod({
-        paymentInfo,
-        // read frozen balance, decoupled from live deps
-        balances: balanceRef.current,
-        isUsingLRC20,
-        useFullTokensDisplay,
-        flashnetReady,
-        swapLimits,
-        minUsdSwapAmount: min_usd_swap_amount,
-        preSelectedPaymentMethod,
-        userPaymentMethod,
-        inputCurrency: enteredPaymentInfo?.inputCurrency,
-      }),
-    [
-      preSelectedPaymentMethod,
-      enteredPaymentInfo?.inputCurrency,
-      userPaymentMethod,
+  const bitcoinOnlyMode = masterInfoObject.bitcoinOnlyMode;
+  const resolvedPaymentMethod = useMemo(() => {
+    const method = resolvePaymentMethod({
       paymentInfo,
+      // read frozen balance, decoupled from live deps
+      balances: balanceRef.current,
       isUsingLRC20,
       useFullTokensDisplay,
       flashnetReady,
       swapLimits,
-      min_usd_swap_amount,
-    ],
-  );
+      minUsdSwapAmount: min_usd_swap_amount,
+      preSelectedPaymentMethod,
+      userPaymentMethod,
+      inputCurrency: enteredPaymentInfo?.inputCurrency,
+    });
+    return method && bitcoinOnlyMode ? 'BTC' : method;
+  }, [
+    bitcoinOnlyMode,
+    preSelectedPaymentMethod,
+    enteredPaymentInfo?.inputCurrency,
+    userPaymentMethod,
+    paymentInfo,
+    isUsingLRC20,
+    useFullTokensDisplay,
+    flashnetReady,
+    swapLimits,
+    min_usd_swap_amount,
+  ]);
 
   const paymentFee =
     resolvedPaymentMethod === 'USD' && paymentInfo?.usdPaymentFee != null

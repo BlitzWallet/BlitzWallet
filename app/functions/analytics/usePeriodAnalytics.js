@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSparkWallet } from '../../../context-store/sparkContext';
 import { useFlashnet } from '../../../context-store/flashnetContext';
+import { useGlobalContextProvider } from '../../../context-store/context';
 import { getTransactionsInRange } from '../spark/transactions';
 import {
   ANALYTICS_TIMEFRAMES,
@@ -17,6 +18,8 @@ export default function usePeriodAnalytics(timeframe) {
   const { sparkInformation, txsHashKey } = useSparkWallet();
   const { poolInfoRef } = useFlashnet();
   const { i18n } = useTranslation();
+  const { masterInfoObject } = useGlobalContextProvider();
+  const bitcoinOnly = masterInfoObject.bitcoinOnlyMode;
   const accountId = sparkInformation?.identityPubKey;
   const [loaded, setLoaded] = useState({
     timeframe: null,
@@ -77,7 +80,7 @@ export default function usePeriodAnalytics(timeframe) {
     // Only all time needs the oldest row (to pick its interval).
     const earliestTime =
       timeframe === ANALYTICS_TIMEFRAMES.ALL
-        ? getEarliestRelevantTime(rows)
+        ? getEarliestRelevantTime(rows, bitcoinOnly)
         : null;
     const buckets = buildBuckets({
       timeframe,
@@ -92,6 +95,7 @@ export default function usePeriodAnalytics(timeframe) {
       startTime: window.startTime,
       previousStartTime: window.previousStartTime,
       previousEndTime: window.previousEndTime,
+      bitcoinOnly,
     });
 
     return {
@@ -102,5 +106,13 @@ export default function usePeriodAnalytics(timeframe) {
       hasSpending,
     };
     // i18n.language is here because the bucket labels come from formatDate.
-  }, [rows, timeframe, nowMs, priceAInB, i18n.language, hasSpending]);
+  }, [
+    rows,
+    timeframe,
+    nowMs,
+    priceAInB,
+    i18n.language,
+    hasSpending,
+    bitcoinOnly,
+  ]);
 }
