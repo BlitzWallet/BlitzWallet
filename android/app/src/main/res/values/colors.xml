@@ -2,4 +2,5 @@
     <color name="splash_background_color">#F0F0F2</color>
     <color name="splashscreen_background">#F0F0F2</color>
     <color name="colorAccent">#F0F0F2</color>
+    <color name="notification_icon_color">#0375F6</color>
 </resources>

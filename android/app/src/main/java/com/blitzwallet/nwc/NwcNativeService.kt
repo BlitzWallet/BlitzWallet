@@ -12,6 +12,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.blitzwallet.R
 import com.google.firebase.messaging.RemoteMessage
 import kotlinx.coroutines.CoroutineScope
@@ -117,6 +118,7 @@ class NwcNativeService : Service() {
     val notification = NotificationCompat.Builder(this, channel)
       .setSilent(silent)
       .setSmallIcon(R.mipmap.ic_stat_transparenticon)
+      .setColor(ContextCompat.getColor(this, R.color.notification_icon_color))
       .setContentTitle(title ?: "Nostr Connect")
       .setContentText(body ?: "")
       .setAutoCancel(true)
