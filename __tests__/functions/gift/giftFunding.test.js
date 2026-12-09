@@ -110,4 +110,16 @@ describe('getGiftFundingError', () => {
       }),
     ).toBe('balance');
   });
+
+  it('compares dollars exactly: 3 gifts of $0.10 fit a $0.30 balance', () => {
+    expect(
+      getGiftFundingError({
+        ...base,
+        totalDollars: 0.1 * 3,
+        dollarBalance: 0.3,
+        paymentMethod: 'USD',
+        giftDenomination: 'USD',
+      }),
+    ).toBeNull();
+  });
 });

@@ -7,7 +7,7 @@ import { sparkPaymenWrapper } from '../../../../../functions/spark/payments';
 import { InputTypes } from 'bitcoin-address-parser';
 import hasAlredyPaidInvoice from './hasPaid';
 import {
-  dollarsToSats,
+  microsToSats,
   getLightningPaymentQuote,
   USD_ASSET_ADDRESS,
 } from '../../../../../functions/spark/flashnet';
@@ -155,8 +155,8 @@ export default async function processBolt11Invoice(input, context) {
             dollarBalanceSat,
           };
           const estimatedAmmFeeSat = Math.round(
-            dollarsToSats(
-              paymentQuote.quote.estimatedAmmFee / Math.pow(10, 6),
+            microsToSats(
+              paymentQuote.quote.estimatedAmmFee,
               poolInfoRef.currentPriceAInB,
             ),
           );

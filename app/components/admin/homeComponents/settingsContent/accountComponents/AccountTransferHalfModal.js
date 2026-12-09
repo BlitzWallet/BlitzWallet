@@ -24,6 +24,10 @@ import useCurrencyDisplay from '../../../../../hooks/useCurrencyDisplay';
 import useAmountInputConversion from '../../../../../hooks/useAmountInputConversion';
 import useDebounce from '../../../../../hooks/useDebounce';
 import { satsToFiat } from '../../../../../functions/money';
+import {
+  dollarsToMicros,
+  microsToDollars,
+} from '../../../../../functions/spark/swapAmountUtils';
 import useHandleBackPressNew from '../../../../../hooks/useHandleBackPressNew';
 import useAccountBalancePreviews from '../../../../../hooks/useAccountBalancePreviews';
 
@@ -298,7 +302,7 @@ export default function AccountTransferHalfModal({
     ? activeDollarBalance
     : sourceBalance.usdDollars;
   const sourceStatus = isSourceActive ? 'ready' : sourceBalance.status;
-  const sourceUsdMicros = Math.round(sourceUsdDollars * 1e6);
+  const sourceUsdMicros = dollarsToMicros(sourceUsdDollars);
 
   const { computeTotalSats } = useAccountBalancePreviews();
 
@@ -415,10 +419,10 @@ export default function AccountTransferHalfModal({
     primaryDisplay.denomination === 'fiat' &&
     normalizedDisplayCurrency === 'USD';
   const amountOut = isUsdAsset
-    ? Math.round(
-        (isTypingUsd
-          ? Number(amountValue)
-          : satsToFiat(btcAmountSats, usdFiatStats) || 0) * 1e6,
+    ? dollarsToMicros(
+        isTypingUsd
+          ? amountValue
+          : satsToFiat(btcAmountSats, usdFiatStats) || 0,
       )
     : btcAmountSats;
 
@@ -573,7 +577,7 @@ export default function AccountTransferHalfModal({
           parentContactsPubKey: globalContactsInformation?.myProfile?.uuid,
           amountMsat: isUsdAsset
             ? Math.round(
-                (amountOut / 1e6) *
+                microsToDollars(amountOut) *
                   (swapUSDPriceDollars > 0
                     ? SATSPERBITCOIN / swapUSDPriceDollars
                     : 0) *
@@ -653,7 +657,7 @@ export default function AccountTransferHalfModal({
   const toName = getAccountName(destinationAccount, t);
   // The amount moved, in the asset's own unit (finished text).
   const amountText = isUsdAsset
-    ? formatUsd(amountOut / 1e6, { masterInfoObject })
+    ? formatUsd(microsToDollars(amountOut), { masterInfoObject })
     : formatSats(amountOut, { masterInfoObject, fiatStats }, { as: 'sats' });
   const amountDisplayProps = { amount: amountText, formatAmount: false };
 

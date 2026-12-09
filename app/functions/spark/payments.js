@@ -19,9 +19,10 @@ import {
 import { SPEND_AND_REPLACE_STORAGE_KEY, USDB_TOKEN_ID } from '../../constants';
 import {
   calculateFlashnetAmountIn,
-  dollarsToSats,
+  dollarsToMicros,
   executeSwap,
   getUserSwapHistory,
+  microsToSats,
   payLightningWithToken,
   satsToDollars,
   USD_ASSET_ADDRESS,
@@ -196,14 +197,14 @@ export const sparkPaymenWrapper = async ({
           details: {
             sendingUUID,
             fee: Math.round(
-              dollarsToSats(
-                swapPaymentResponse.result.ammFeePaid / 1000000,
+              microsToSats(
+                swapPaymentResponse.result.ammFeePaid,
                 poolInfoRef.currentPriceAInB,
               ),
             ),
             totalFee: Math.round(
-              dollarsToSats(
-                swapPaymentResponse.result.ammFeePaid / 1000000,
+              microsToSats(
+                swapPaymentResponse.result.ammFeePaid,
                 poolInfoRef.currentPriceAInB,
               ),
             ),
@@ -458,9 +459,9 @@ export const sparkPaymenWrapper = async ({
       // the intent store + foreground reconcile own the retry decision.
       {
         if (expectedReceiveType === 'tokens' && seletctedToken === 'Bitcoin') {
-          const originalSendAmount =
-            satsToDollars(amountSats, poolInfoRef.currentPriceAInB).toFixed(3) *
-            Math.pow(10, 6);
+          const originalSendAmount = dollarsToMicros(
+            satsToDollars(amountSats, poolInfoRef.currentPriceAInB).toFixed(3),
+          );
           const usdbAmount = isSwap
             ? executionResponse.swap.amountOut >= originalSendAmount
               ? originalSendAmount
@@ -562,8 +563,8 @@ export const sparkPaymenWrapper = async ({
           tx.details.LRC20Token = USDB_TOKEN_ID;
           tx.details.fee =
             tx.details.fee +
-            dollarsToSats(
-              executionResponse.swap.feeAmount / Math.pow(10, 6),
+            microsToSats(
+              executionResponse.swap.feeAmount,
               poolInfoRef.currentPriceAInB,
             );
           tx.details.totalFee = tx.details.fee;
@@ -574,8 +575,8 @@ export const sparkPaymenWrapper = async ({
           tx.details.LRC20Token = '';
           tx.details.fee =
             tx.details.fee +
-            dollarsToSats(
-              executionResponse.swap.feeAmount / Math.pow(10, 6),
+            microsToSats(
+              executionResponse.swap.feeAmount,
               poolInfoRef.currentPriceAInB,
             );
           tx.details.totalFee = tx.details.fee;

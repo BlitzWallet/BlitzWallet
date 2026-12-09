@@ -20,6 +20,7 @@ import { formatSats, formatUsd } from '../../../../../functions/displayAmount';
 import {
   dollarsToMicros,
   dollarsToSats,
+  microsToSats,
   getLightningPaymentQuote,
   satsToDollars,
   USD_ASSET_ADDRESS,
@@ -506,8 +507,8 @@ export default function useContactPayment({
 
           if (quoteId.current !== id) return;
           const estimatedAmmFeeSat = Math.round(
-            dollarsToSats(
-              quote.quote.estimatedAmmFee / Math.pow(10, 6),
+            microsToSats(
+              quote.quote.estimatedAmmFee,
               poolInfoRef.currentPriceAInB,
             ),
           );
@@ -611,13 +612,13 @@ export default function useContactPayment({
             amountIn:
               paymentMethod === 'BTC'
                 ? convertedSendAmount
-                : Math.round(
+                : dollarsToMicros(
                     normalizeDisplayCurrency(displayCurrency) === 'USD'
-                      ? amountValue * Math.pow(10, 6)
+                      ? amountValue
                       : satsToDollars(
                           convertedSendAmount,
                           poolInfoRef.currentPriceAInB,
-                        )?.toFixed(2) * Math.pow(10, 6),
+                        ).toFixed(2),
                   ),
           },
     },

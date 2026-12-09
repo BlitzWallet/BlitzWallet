@@ -41,6 +41,7 @@ import {
   dollarsToMicros,
   BTC_ASSET_ADDRESS,
   dollarsToSats,
+  microsToSats,
   satsToDollars,
   USD_ASSET_ADDRESS,
 } from '../../../../functions/spark/swapAmountUtils';
@@ -183,10 +184,12 @@ export default function ContributeToPoolHalfModal({
       let swapPaymentQuote = {};
 
       if (paymentMethod === 'USD') {
-        const amountToSendDollars = paymentAmountUSD * Math.pow(10, 6);
-        const usdBalanceDollars = dollarsToMicros(dollarBalanceToken);
+        // Not dollarsToMicros: the sats target is sub-cent, so round the
+        // micros up (after toFixed drops float noise) to never fund short.
+        const amountToSendMicros = paymentAmountUSD * 1e6;
+        const usdBalanceMicros = dollarsToMicros(dollarBalanceToken);
 
-        const maxAmount = Math.min(amountToSendDollars, usdBalanceDollars);
+        const maxAmount = Math.min(amountToSendMicros, usdBalanceMicros);
         const usdAmount = Math.ceil(parseFloat(maxAmount.toFixed(2)));
 
         const simResult = await simulateSwap(currentWalletMnemoinc, {
@@ -202,8 +205,8 @@ export default function ContributeToPoolHalfModal({
           );
         }
 
-        const satFee = dollarsToSats(
-          simResult.simulation.feePaidAssetIn / 1000000,
+        const satFee = microsToSats(
+          simResult.simulation.feePaidAssetIn,
           poolInfoRef.currentPriceAInB,
         );
 

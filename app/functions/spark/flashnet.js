@@ -57,6 +57,8 @@ import {
   calculateFlashnetAmountIn,
   convertToDecimals,
   dollarsToMicros,
+  microsToDollars,
+  microsToSats,
 } from './swapAmountUtils';
 
 export {
@@ -73,6 +75,8 @@ export {
   calculateFlashnetAmountIn,
   convertToDecimals,
   dollarsToMicros,
+  microsToDollars,
+  microsToSats,
 };
 
 // ============================================
@@ -981,10 +985,7 @@ export const completeSwapConfirmation = async (
     );
 
     const realFeeAmount = Math.round(
-      dollarsToSats(
-        result.swap.feeAmount / Math.pow(10, 6),
-        result.swap.executionPrice,
-      ),
+      microsToSats(result.swap.feeAmount, result.swap.executionPrice),
     );
 
     const userSwaps = await getUserSwapHistory(mnemoinc, 5);

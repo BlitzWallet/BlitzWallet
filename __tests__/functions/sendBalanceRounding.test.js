@@ -7,6 +7,8 @@ import { DUST_PREFIX } from '../../app/constants';
 import {
   dollarsToMicros,
   dollarsToSats,
+  microsToDollars,
+  microsToSats,
   usdbSendMicros,
 } from '../../app/functions/spark/swapAmountUtils';
 
@@ -207,6 +209,14 @@ describe('issue #1068: dollar-funded checks compare exact dollars', () => {
     for (let c = 0; c < 200000; c++) {
       expect(dollarsToMicros(parseFloat((c / 100).toFixed(2)))).toBe(c * 1e4);
     }
+  });
+
+  it('converts micro-dollars back to dollars and sats', () => {
+    expect(microsToDollars(2010000)).toBe(2.01);
+    expect(microsToDollars(undefined)).toBe(0);
+    // A 5,000 micro-dollar ($0.005) fee is 5 sats at $0.001 per sat.
+    expect(microsToSats(5000, PRICE)).toBe(5);
+    expect(microsToSats(5000, 0)).toBe(0);
   });
 
   it('prices a USDB send exactly as the review screen sends it', () => {

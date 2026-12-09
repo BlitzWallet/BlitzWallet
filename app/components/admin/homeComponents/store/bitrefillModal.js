@@ -48,7 +48,7 @@ import { sparkPaymenWrapper } from '../../../../functions/spark/payments';
 import {
   dollarsToMicros,
   getLightningPaymentQuote,
-  dollarsToSats,
+  microsToSats,
   USD_ASSET_ADDRESS,
 } from '../../../../functions/spark/flashnet';
 import useHandleBackPressNew from '../../../../hooks/useHandleBackPressNew';
@@ -349,8 +349,8 @@ export default function BitrefillShopModal() {
           }
 
           const estimatedAmmFeeSat = Math.round(
-            dollarsToSats(
-              usdQuote.quote.estimatedAmmFee / Math.pow(10, 6),
+            microsToSats(
+              usdQuote.quote.estimatedAmmFee,
               poolInfoRef.currentPriceAInB,
             ),
           );

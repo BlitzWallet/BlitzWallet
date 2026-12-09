@@ -273,7 +273,7 @@ export default function usePaymentValidation({
           : amountIn
           ? Number(amountIn)
           : priceAInB
-          ? satsToDollars(convertedSendAmount, priceAInB) * Math.pow(10, 6)
+          ? dollarsToMicros(satsToDollars(convertedSendAmount, priceAInB))
           : null;
 
         if (

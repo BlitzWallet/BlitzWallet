@@ -1,5 +1,9 @@
 import { USDB_TOKEN_ID } from '../../constants';
-import { convertToDecimals, satsToDollars } from '../spark/swapAmountUtils';
+import {
+  convertToDecimals,
+  microsToDollars,
+  satsToDollars,
+} from '../spark/swapAmountUtils';
 
 export function getDollarsFromTx(tx, currentPrice = 0, direction) {
   try {
@@ -7,7 +11,7 @@ export function getDollarsFromTx(tx, currentPrice = 0, direction) {
     let amount = 0;
 
     if (details.LRC20Token === USDB_TOKEN_ID) {
-      amount = convertToDecimals(details.amount / Math.pow(10, 6));
+      amount = convertToDecimals(microsToDollars(details.amount));
     }
 
     if (direction === 'OUTGOING') {

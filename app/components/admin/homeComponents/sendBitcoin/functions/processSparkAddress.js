@@ -4,7 +4,7 @@ import {
   BTC_ASSET_ADDRESS,
   convertToDecimals,
   dollarsToMicros,
-  dollarsToSats,
+  microsToSats,
   INTEGRATOR_FEE,
   satsToDollars,
   simulateSwap,
@@ -244,10 +244,7 @@ export default async function processSparkAddress(input, context) {
 
             if (result.didWork) {
               const fees = result.simulation.feePaidAssetIn;
-              const satFee = dollarsToSats(
-                fees / 1000000,
-                poolInfoRef.currentPriceAInB,
-              );
+              const satFee = microsToSats(fees, poolInfoRef.currentPriceAInB);
 
               usdFeeResult = { fee: satFee, supportFee: 0 };
               swapPaymentQuote = {
@@ -309,10 +306,7 @@ export default async function processSparkAddress(input, context) {
 
             if (result.didWork) {
               const fees = Number(result.simulation.feePaidAssetIn);
-              let satFee = dollarsToSats(
-                fees / Math.pow(10, 6),
-                poolInfoRef.currentPriceAInB,
-              );
+              let satFee = microsToSats(fees, poolInfoRef.currentPriceAInB);
               satFee += satAmount * INTEGRATOR_FEE; //add blitz fee
 
               addressInfo.paymentFee = Math.round(satFee);

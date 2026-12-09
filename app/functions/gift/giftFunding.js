@@ -1,3 +1,5 @@
+import { dollarsToMicros } from '../spark/swapAmountUtils';
+
 // Can the chosen balance fund the gift(s)? null = yes, else why not.
 // Only the chosen balance counts; paying in the other currency means a swap,
 // which has a minimum. Pure and sync: callers re-run it on live balances.
@@ -13,7 +15,7 @@ export function getGiftFundingError({
   const paysWithBTC = paymentMethod === 'BTC';
   const hasBalance = paysWithBTC
     ? bitcoinBalance >= totalSats
-    : dollarBalance >= totalDollars;
+    : dollarsToMicros(dollarBalance) >= dollarsToMicros(totalDollars);
   if (!hasBalance) return 'balance';
   if (paymentMethod === giftDenomination) return null;
 

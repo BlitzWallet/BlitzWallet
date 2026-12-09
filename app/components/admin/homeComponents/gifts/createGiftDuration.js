@@ -63,6 +63,7 @@ import { useGifts } from '../../../../../context-store/giftContext';
 import { useTranslation } from 'react-i18next';
 import {
   dollarsToMicros,
+  microsToSats,
   BTC_ASSET_ADDRESS,
   calculateFlashnetAmountIn,
   convertToDecimals,
@@ -129,7 +130,7 @@ export default function CreateGiftDuration(props) {
     description = '',
   } = props.route.params || {};
 
-  const trueFiatAmount = dollarAmount * Math.pow(10, 6);
+  const trueFiatAmount = dollarsToMicros(dollarAmount);
   const totalSatAmount = convertedSatAmount * giftQuantity;
   const totalFiatAmount = trueFiatAmount * giftQuantity;
   const needsSwap = selectedPaymentMethod !== giftDenomination;
@@ -291,16 +292,13 @@ export default function CreateGiftDuration(props) {
     const satFee =
       selectedPaymentMethod === 'BTC'
         ? Math.round(
-            dollarsToSats(
-              Number(simulation.feePaidAssetIn) / Math.pow(10, 6),
+            microsToSats(
+              simulation.feePaidAssetIn,
               poolInfoRef.currentPriceAInB,
             ) +
               convertedSatAmount * INTEGRATOR_FEE,
           )
-        : dollarsToSats(
-            Number(simulation.feePaidAssetIn) / Math.pow(10, 6),
-            poolInfoRef.currentPriceAInB,
-          );
+        : microsToSats(simulation.feePaidAssetIn, poolInfoRef.currentPriceAInB);
 
     return {
       warn: parseFloat(simulation.priceImpact) > 3,
@@ -509,8 +507,8 @@ export default function CreateGiftDuration(props) {
                 baseAmountIn:
                   totalSatAmount +
                   Math.round(
-                    dollarsToSats(
-                      Number(simulation.feePaidAssetIn) / Math.pow(10, 6),
+                    microsToSats(
+                      simulation.feePaidAssetIn,
                       poolInfoRef.currentPriceAInB,
                     ),
                   ),
@@ -594,8 +592,8 @@ export default function CreateGiftDuration(props) {
         if (amountOut < totalNeeded)
           throw new Error('Swap output insufficient for all gifts');
 
-        swapFee = dollarsToSats(
-          executionResponse.swap.feeAmount / Math.pow(10, 6),
+        swapFee = microsToSats(
+          executionResponse.swap.feeAmount,
           poolInfoRef.currentPriceAInB,
         );
       }

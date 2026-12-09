@@ -72,6 +72,18 @@ export function dollarsToMicros(dollars) {
   return Math.round(Number(dollars || 0) * 1e6);
 }
 
+// USDB base units (micro-dollars) as dollars. Not rounded: callers that show
+// it format it, callers that price it need the sub-cent part.
+export function microsToDollars(micros) {
+  const numeric = Number(micros || 0);
+  return Number.isFinite(numeric) ? numeric / 1e6 : 0;
+}
+
+// Micro-dollars as sats at the pool price (e.g. a swap fee paid in USDB).
+export function microsToSats(micros, currentPriceAInB) {
+  return dollarsToSats(microsToDollars(micros), currentPriceAInB);
+}
+
 // The micro-dollars a USDB-to-USDB send moves (sendReviewScreen): the typed
 // dollars, else the sats at the pool price, to the cent.
 export function usdbSendMicros({ typedUsdAmount, sats, priceAInB }) {
@@ -111,7 +123,7 @@ export function calculateFlashnetAmountIn({
       exactDollarBalance > 0
         ? exactDollarBalance
         : dollarBalanceSat != null && currentPriceAInB != null
-        ? satsToDollars(dollarBalanceSat, currentPriceAInB) * Math.pow(10, 6)
+        ? dollarsToMicros(satsToDollars(dollarBalanceSat, currentPriceAInB))
         : maxBalance;
 
     const cappedDollars = Math.min(bufferedDollars, balanceDollars);
