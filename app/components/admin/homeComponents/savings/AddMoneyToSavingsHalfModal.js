@@ -33,6 +33,7 @@ import {
 } from '../../../../functions/displayCurrency';
 import BudgetCurrencyButton from '../../../../functions/CustomElements/redesign/CurrencyButton';
 import {
+  dollarsToMicros,
   BTC_ASSET_ADDRESS,
   dollarsToSats,
   INTEGRATOR_FEE,
@@ -363,7 +364,7 @@ export default function AddMoneyToSavingsHalfModal({
         },
         fiatValueConvertedSendAmount: Math.min(
           fiatMicros,
-          dollarBalanceToken * 1_000_000,
+          dollarsToMicros(dollarBalanceToken),
         ),
         poolInfoRef,
       });
@@ -543,7 +544,7 @@ export default function AddMoneyToSavingsHalfModal({
     const deactivateButton =
       ((paymentMode === 'BTC' && localSatAmount > bitcoinBalance) ||
         (paymentMode === 'USD' &&
-          fiatMicros > dollarBalanceToken * Math.pow(10, 6)) ||
+          fiatMicros > dollarsToMicros(dollarBalanceToken)) ||
         (paymentMode === 'BTC' && localSatAmount < swapLimits.bitcoin) ||
         (paymentMode === 'USD' && fiatMicros === 0)) &&
       localSatAmount !== 0;
@@ -611,7 +612,7 @@ export default function AddMoneyToSavingsHalfModal({
               if (
                 (paymentMode === 'BTC' && localSatAmount > bitcoinBalance) ||
                 (paymentMode === 'USD' &&
-                  fiatMicros > dollarBalanceToken * Math.pow(10, 6))
+                  fiatMicros > dollarsToMicros(dollarBalanceToken))
               ) {
                 navigate.navigate('ErrorScreen', {
                   errorMessage: t(

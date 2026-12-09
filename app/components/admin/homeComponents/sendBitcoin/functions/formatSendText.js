@@ -64,3 +64,8 @@ export function formatSecondaryText(sats, details) {
 export function formatFeeText(sats, details) {
   return satsInDisplay(sats, details.primaryDisplay, details);
 }
+
+// A sat amount shown in sats, whatever the display.
+export function formatSatsText(sats, details) {
+  return satsInDisplay(sats, { denomination: 'sats' }, details);
+}

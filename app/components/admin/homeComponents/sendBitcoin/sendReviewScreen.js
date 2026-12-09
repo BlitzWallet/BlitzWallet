@@ -36,6 +36,7 @@ import ThemeIcon from '../../../../functions/CustomElements/themeIcon';
 import SkeletonBar from '../../../../functions/CustomElements/redesign/SkeletonBar';
 import { bulkUpdateSparkTransactions } from '../../../../functions/spark/transactions';
 import { satsToDollars } from '../../../../functions/spark/flashnet';
+import { usdbSendMicros } from '../../../../functions/spark/swapAmountUtils';
 import { useAuthContext } from '../../../../../context-store/authContext';
 import { useGlobalInsets } from '../../../../../context-store/insetsProvider';
 import GetThemeColors from '../../../../hooks/themeColors';
@@ -58,6 +59,7 @@ import { buildNextParams, requiresMethodChoice } from './functions/sendFlow';
 import {
   formatAmountText,
   formatFeeText,
+  formatSatsText,
   formatSecondaryText,
 } from './functions/formatSendText';
 import { buildEnteredFiatValue } from '../../../../functions/txFiatValue';
@@ -181,15 +183,14 @@ export default function SendReviewScreen(props) {
   // info ref so the fiat amount doesnt change in between inputs leading to a false amount being sent.
   const literalUsdAmount =
     resolvedPaymentMethod === 'USD' ? typedUsdAmount : null;
-  const fiatValueConvertedSendAmount = Math.round(
-    (literalUsdAmount != null
-      ? literalUsdAmount.toFixed(2)
-      : satsToDollars(
-          convertedSendAmount,
-          enteredPaymentInfo?.stablePoolInfoRef?.currentPriceAInB ||
-            poolInfoRef.currentPriceAInB,
-        ).toFixed(2)) * Math.pow(10, 6),
-  );
+  // paymentValidation checks this same amount against the balance.
+  const fiatValueConvertedSendAmount = usdbSendMicros({
+    typedUsdAmount: literalUsdAmount,
+    sats: convertedSendAmount,
+    priceAInB:
+      enteredPaymentInfo?.stablePoolInfoRef?.currentPriceAInB ||
+      poolInfoRef.currentPriceAInB,
+  });
 
   const { shouldWarn } = useBudgetWarning(convertedSendAmount);
   const { isOverLimit: isOverChildLimit } =
@@ -353,10 +354,13 @@ export default function SendReviewScreen(props) {
   }, [isUsingFastPay]);
 
   const publishMessageFuncForContact = useCallback(
-    txid => {
+    (txid, sentAmountSat) => {
       const UUID = customUUID();
       const sendObject = {
-        amountMsat: convertedSendAmount * 1000,
+        amountMsat:
+          (paymentInfo?.data?.expectedReceive !== 'tokens' && sentAmountSat
+            ? sentAmountSat
+            : convertedSendAmount) * 1000,
         uuid: UUID,
         wasSeen: null,
         didSend: null,
@@ -550,7 +554,10 @@ export default function SendReviewScreen(props) {
             Promise.resolve(
               effectivePublishMessageFunc(
                 paymentResponse.response.id,
-                convertedSendAmount,
+                // Sats the receiver got: fewer than asked when a dollars swap
+                // was cut to the balance (#1068).
+                (!isUsingLRC20 && paymentResponse.amountOutSats) ||
+                  convertedSendAmount,
               ),
             ).catch(() => false),
             new Promise(res => {
@@ -748,7 +755,18 @@ export default function SendReviewScreen(props) {
     details,
     convertedSendAmount,
   );
-  const secondaryText = formatSecondaryText(convertedSendAmount, details);
+  // A dollars → sats swap the dollar balance can't fully cover is cut to the
+  // balance, so the receiver gets fewer sats than asked. Show that amount
+  // instead of the requested one (#1068).
+  const cappedSatsOut = paymentInfo?.swapPaymentQuote?.expectedSatsOut;
+  const isSwapCappedToBalance =
+    resolvedPaymentMethod === 'USD' &&
+    receiverExpectsCurrency === 'sats' &&
+    Number.isFinite(cappedSatsOut) &&
+    cappedSatsOut < convertedSendAmount;
+  const secondaryText = isSwapCappedToBalance
+    ? formatSatsText(cappedSatsOut, details)
+    : formatSecondaryText(convertedSendAmount, details);
   const showOtherRow = !isUsingLRC20 && !!secondaryText;
   const feeAmountText = formatFeeText(effectivePaymentFee, details);
   const feeSpeedText =
@@ -929,7 +947,9 @@ export default function SendReviewScreen(props) {
                       variant="body"
                       styles={{ color: tokens.muted }}
                       content={
-                        primaryDisplay.denomination === 'fiat'
+                        isSwapCappedToBalance
+                          ? t('wallet.stablecoinSend.recipientGets')
+                          : primaryDisplay.denomination === 'fiat'
                           ? t('wallet.stablecoinSend.bitcoinAmount')
                           : t('wallet.sendPages.reviewParts.fiatAmount', {
                               currency:

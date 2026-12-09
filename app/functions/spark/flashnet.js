@@ -56,6 +56,7 @@ import {
   dollarsToSats,
   calculateFlashnetAmountIn,
   convertToDecimals,
+  dollarsToMicros,
 } from './swapAmountUtils';
 
 export {
@@ -71,6 +72,7 @@ export {
   dollarsToSats,
   calculateFlashnetAmountIn,
   convertToDecimals,
+  dollarsToMicros,
 };
 
 // ============================================

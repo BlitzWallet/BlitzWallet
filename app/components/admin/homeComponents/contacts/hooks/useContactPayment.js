@@ -18,6 +18,7 @@ import { publishMessage } from '../../../../../functions/messaging/publishMessag
 import customUUID from '../../../../../functions/customUUID';
 import { formatSats, formatUsd } from '../../../../../functions/displayAmount';
 import {
+  dollarsToMicros,
   dollarsToSats,
   getLightningPaymentQuote,
   satsToDollars,
@@ -511,7 +512,7 @@ export default function useContactPayment({
             ),
           );
           const dollarAmountRequired = quote.quote.tokenAmountRequired;
-          const userDollarBalance = dollarBalanceToken * Math.pow(10, 6);
+          const userDollarBalance = dollarsToMicros(dollarBalanceToken);
           const fee = quote.quote.estimatedLightningFee + estimatedAmmFeeSat;
           if (dollarAmountRequired > userDollarBalance) {
             showToast({
@@ -862,16 +863,19 @@ export default function useContactPayment({
           preSelectedPaymentMethod: paymentMethod,
           selectedPaymentMethod: paymentMethod,
           fromPage: 'contacts',
-          // sentAmountSat: what the invoice actually charged. For a phone
-          // contact it can differ by a sat from this page's amount once the
-          // provider rate is re-quoted at mint time.
+          // sentAmountSat: the sats actually sent. For a phone contact it can
+          // differ by a sat from this page's amount once the provider rate is
+          // re-quoted at mint time; for a dollars → sats swap cut to the
+          // dollar balance it is lower (#1068). Dollar sends keep amountDollars.
           publishMessageFunc: (txid, sentAmountSat) =>
             publishMessage({
               toPubKey: selectedContact.uuid,
               fromPubKey: globalContactsInformation.myProfile.uuid,
               data: {
                 ...sendObject,
-                ...(selectedContact?.isLNURL && sentAmountSat
+                ...((selectedContact?.isLNURL ||
+                  resolvedEndReceiveType !== 'USD') &&
+                sentAmountSat
                   ? { amountMsat: sentAmountSat * 1000 }
                   : {}),
                 txid,

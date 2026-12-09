@@ -2,7 +2,13 @@ import { DUST_PREFIX, HIDDEN_BALANCE_CLOSE } from '../constants';
 import displayCorrectDenomination from './displayCorrectDenomination';
 import formatBalanceAmount from './formatNumber';
 import isFiatDustAmount from './isFiatDustAmount';
-import { fiatDecimals, fiatMinorUnitText, floorFiatTotal } from './money';
+import {
+  fiatDecimals,
+  fiatMinorUnitText,
+  floorFiatTotal,
+  isUsableRate,
+  satsToFiat,
+} from './money';
 
 // The one place an amount becomes text. Screens call these four and nothing
 // else: no masterInfoObject overrides, no toFixed, no "<" of their own.
@@ -16,7 +22,9 @@ const dustOption = roundUpDust => (roundUpDust ? true : undefined);
 // the mask unless `reveal`), 'sats' or 'fiat'. A display passed through as
 // `as` that is 'hidden' reads as sats: only 'user' ever masks. `currency` + `rate` show it in
 // a fiat other than the user's (a tx's stored rate, the device currency).
-// `compact`: 12.3M / 1.2B.
+// `compact`: 12.3M / 1.2B. `floor` for a balance the user holds: its fiat
+// never reads above what it converts back to (a rounded $2.61 for $2.606
+// can't be sent, #1068). Not combined with `compact`.
 export function formatSats(
   sats,
   { masterInfoObject, fiatStats },
@@ -27,6 +35,7 @@ export function formatSats(
     compact = false,
     roundUpDust = false,
     reveal = false,
+    floor = false,
   } = {},
 ) {
   // Unset (settings not loaded) masks, as FormattedSatText did.
@@ -40,6 +49,17 @@ export function formatSats(
       ? 'sats'
       : user;
   if (denomination === 'hidden') return HIDDEN_BALANCE_CLOSE;
+  const stats = rate || fiatStats;
+  const code = currency || masterInfoObject.fiatCurrency || 'USD';
+  // No usable rate: the engine below falls back to sats.
+  if (floor && denomination === 'fiat' && isUsableRate(stats, code)) {
+    return formatFiat(
+      satsToFiat(sats, stats),
+      code,
+      { masterInfoObject },
+      { floor: true },
+    );
+  }
   return displayCorrectDenomination({
     amount: sats,
     masterInfoObject: {

@@ -10,6 +10,10 @@ export const FLASHNET_POOL_IDENTITY_KEY =
 
 export const DEFAULT_SLIPPAGE_BPS = 100; // 1%
 export const SEND_AMOUNT_INCREASE_BUFFER = 1.01; // 1%
+// Price-drift margin for swaps whose fee is added to the base amount
+// explicitly. The 1% above also absorbed the ~0.55% USDB-in fee (5 bps pool +
+// 50 bps integrator, measured on api.flashnet.xyz); 1.0055 * 1.0045 ~= 1.01.
+export const EXPLICIT_FEE_SEND_BUFFER = 1.0045;
 export const DEFAULT_MAX_SLIPPAGE_BPS = 300; // 3% for lightning payments
 export const INTEGRATOR_FEE = 0.005; // .5%
 export const INTEGRATOR_FEE_BPS = 50;
@@ -62,6 +66,20 @@ export function dollarsToSats(dollars, currentPriceAinB) {
   }
 }
 
+// Dollars as USDB base units (micro-dollars). Rounded: 2.01 * 1e6 is
+// 2009999.9999999998, which would read a whole balance as short of itself.
+export function dollarsToMicros(dollars) {
+  return Math.round(Number(dollars || 0) * 1e6);
+}
+
+// The micro-dollars a USDB-to-USDB send moves (sendReviewScreen): the typed
+// dollars, else the sats at the pool price, to the cent.
+export function usdbSendMicros({ typedUsdAmount, sats, priceAInB }) {
+  const dollars =
+    typedUsdAmount != null ? typedUsdAmount : satsToDollars(sats, priceAInB);
+  return dollarsToMicros(dollars.toFixed(2));
+}
+
 /**
  * Calculate the final amountIn for a flashnet swap execution.
  * Applies a buffer and caps to available balance.
@@ -103,6 +121,33 @@ export function calculateFlashnetAmountIn({
   const exactBitcoinBalance = getBitcoinBalance();
   const balance = exactBitcoinBalance > 0 ? exactBitcoinBalance : maxBalance;
   return Math.round(Math.min(baseAmountIn * bufferMultiplier, balance));
+}
+
+/**
+ * The USDB a dollars → sats swap spends, from its quote. The send executes
+ * this and the review screen estimates from it, so the two can't drift.
+ * `capped` is true when the dollar balance, not the quote, sets the amount:
+ * the swap then returns fewer sats than asked and the send delivers those.
+ * The quote's fee (`satFee`, in sats) is converted to micro-dollars so it adds
+ * to `amountIn` in the same unit, then EXPLICIT_FEE_SEND_BUFFER covers drift.
+ * @returns {{ amountIn: number, capped: boolean }}
+ */
+export function usdToBtcSwapAmountIn({ swapPaymentQuote, currentPriceAInB }) {
+  const microFee = dollarsToMicros(
+    satsToDollars(swapPaymentQuote.satFee, currentPriceAInB),
+  );
+  const baseAmountIn = swapPaymentQuote.amountIn + microFee;
+  const amountIn = calculateFlashnetAmountIn({
+    baseAmountIn,
+    isUsdAssetIn: true,
+    dollarBalanceSat: swapPaymentQuote.dollarBalanceSat,
+    currentPriceAInB,
+    bufferMultiplier: EXPLICIT_FEE_SEND_BUFFER,
+  });
+  return {
+    amountIn,
+    capped: amountIn < Math.round(baseAmountIn * EXPLICIT_FEE_SEND_BUFFER),
+  };
 }
 
 /**

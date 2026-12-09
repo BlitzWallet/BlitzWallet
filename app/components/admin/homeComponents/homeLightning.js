@@ -183,7 +183,7 @@ export default function HomeLightning() {
     : isFiatMode
     ? formatSats(totalSatValue, ctx, { as: 'sats' })
     : isUsableRate(fiatStats, masterInfoObject.fiatCurrency)
-    ? formatSats(totalSatValue, ctx, { as: 'fiat' })
+    ? formatSats(totalSatValue, ctx, { as: 'fiat', floor: true })
     : null;
   const lastVisibleDenomination = useRef('sats');
   if (!isHidden) {

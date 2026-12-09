@@ -62,6 +62,7 @@ import { HIDDEN_OPACITY } from '../../../../constants/theme';
 import { useGifts } from '../../../../../context-store/giftContext';
 import { useTranslation } from 'react-i18next';
 import {
+  dollarsToMicros,
   BTC_ASSET_ADDRESS,
   calculateFlashnetAmountIn,
   convertToDecimals,
@@ -290,7 +291,10 @@ export default function CreateGiftDuration(props) {
     const satFee =
       selectedPaymentMethod === 'BTC'
         ? Math.round(
-            dollarsToSats(Number(simulation.feePaidAssetIn) / Math.pow(10, 6)) +
+            dollarsToSats(
+              Number(simulation.feePaidAssetIn) / Math.pow(10, 6),
+              poolInfoRef.currentPriceAInB,
+            ) +
               convertedSatAmount * INTEGRATOR_FEE,
           )
         : dollarsToSats(
@@ -426,7 +430,7 @@ export default function CreateGiftDuration(props) {
       },
       fiatValueConvertedSendAmount: Math.min(
         trueFiatAmount,
-        dollarBalanceToken * Math.pow(10, 6),
+        dollarsToMicros(dollarBalanceToken),
       ),
       poolInfoRef,
       extraDetails: {
@@ -507,6 +511,7 @@ export default function CreateGiftDuration(props) {
                   Math.round(
                     dollarsToSats(
                       Number(simulation.feePaidAssetIn) / Math.pow(10, 6),
+                      poolInfoRef.currentPriceAInB,
                     ),
                   ),
                 isUsdAssetIn: false,
@@ -517,7 +522,7 @@ export default function CreateGiftDuration(props) {
                 baseAmountIn:
                   totalFiatAmount + Number(simulation.feePaidAssetIn),
                 isUsdAssetIn: true,
-                maxBalance: dollarBalanceToken * Math.pow(10, 6),
+                maxBalance: dollarsToMicros(dollarBalanceToken),
               });
 
         const executionResponse = await executeSwap(currentWalletMnemoinc, {

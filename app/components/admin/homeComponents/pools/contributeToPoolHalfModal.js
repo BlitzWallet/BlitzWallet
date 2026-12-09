@@ -38,6 +38,7 @@ import useHandleBackPressNew from '../../../../hooks/useHandleBackPressNew';
 import { useUserBalanceContext } from '../../../../../context-store/userBalanceContext';
 import { validatePoolPayment } from './poolPaymentValidation';
 import {
+  dollarsToMicros,
   BTC_ASSET_ADDRESS,
   dollarsToSats,
   satsToDollars,
@@ -183,7 +184,7 @@ export default function ContributeToPoolHalfModal({
 
       if (paymentMethod === 'USD') {
         const amountToSendDollars = paymentAmountUSD * Math.pow(10, 6);
-        const usdBalanceDollars = dollarBalanceToken * Math.pow(10, 6);
+        const usdBalanceDollars = dollarsToMicros(dollarBalanceToken);
 
         const maxAmount = Math.min(amountToSendDollars, usdBalanceDollars);
         const usdAmount = Math.ceil(parseFloat(maxAmount.toFixed(2)));
