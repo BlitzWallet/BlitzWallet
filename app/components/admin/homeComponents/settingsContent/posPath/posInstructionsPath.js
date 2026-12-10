@@ -91,7 +91,7 @@ export default function POSInstructionsPath() {
       }
     } catch (error) {
       console.error('Error generating/sharing PDF:', error);
-      showToast('Failed to generate PDF');
+      showToast({ type: 'error', title: 'errormessages.genericError' });
     }
   };
 

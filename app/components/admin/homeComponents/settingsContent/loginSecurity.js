@@ -235,7 +235,7 @@ function WebChangePassword({ canUsePasskey, onChanged }) {
       setPendingCredentialId(null);
       if (result === 'ok') {
         showToast({
-          type: 'clipboard',
+          type: 'success',
           title: t('settings.loginSecurity.passkeyCreated', 'Passkey created'),
         });
       } else if (result === 'unsupported') {

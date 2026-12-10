@@ -9,69 +9,83 @@ import React, {
 const ToastStateContext = createContext();
 const ToastActionsContext = createContext();
 
-const initialState = {
-  toasts: [],
+const KIND_BY_TYPE = {
+  confirmTx: 'payment',
+  clipboard: 'clipboard',
+  error: 'error',
 };
 
-const toastReducer = (state, action) => {
+const HOLD_MS = { payment: 4000, clipboard: 2000, success: 3000, error: 4000 };
+const ERROR_MAX_HOLD_MS = 6000;
+
+// Legacy `duration` / `position` from callers are dropped on purpose.
+export const normalizeToast = (spec, id) => {
+  const input =
+    typeof spec === 'string' ? { type: 'success', title: spec } : spec || {};
+  const { duration, position, type, ...rest } = input;
+  return { ...rest, id, kind: KIND_BY_TYPE[type] || 'success' };
+};
+
+export const holdFor = (toast, lineCount = 1) => {
+  if (toast.kind !== 'error') return HOLD_MS[toast.kind] ?? HOLD_MS.success;
+  return Math.min(
+    HOLD_MS.error + 1000 * Math.max(0, lineCount - 1),
+    ERROR_MAX_HOLD_MS,
+  );
+};
+
+const isDuplicate = (a, b) => a.kind === b.kind && a.title === b.title;
+
+export const toastReducer = (state, action) => {
   switch (action.type) {
-    case 'ADD_TOAST':
-      return {
-        ...state,
-        toasts: [...state.toasts, action.payload],
-      };
-    case 'REMOVE_TOAST':
-      return {
-        ...state,
-        toasts: state.toasts.filter(toast => toast.id !== action.payload),
-      };
-    case 'CLEAR_TOASTS':
-      return {
-        ...state,
-        toasts: [],
-      };
+    case 'SHOW': {
+      const { toast } = action;
+      const { current, pending } = state;
+      if (!current) return { current: toast, pending };
+      // Non-payment never replaces a visible payment card; it waits.
+      if (current.kind === 'payment' && toast.kind !== 'payment') {
+        if (pending.some(p => isDuplicate(p, toast))) return state;
+        return { current, pending: [...pending, toast] };
+      }
+      return { current: toast, pending };
+    }
+    case 'HIDE':
+      if (!state.current || state.current.id !== action.id) return state;
+      if (state.current.exiting) return state;
+      return { ...state, current: { ...state.current, exiting: true } };
+    case 'REMOVE': {
+      if (!state.current || state.current.id !== action.id) return state;
+      const [next = null, ...rest] = state.pending;
+      return { current: next, pending: rest };
+    }
     default:
       return state;
   }
 };
 
+const initialState = { current: null, pending: [] };
+
 export const ToastProvider = ({ children }) => {
   const [state, dispatch] = useReducer(toastReducer, initialState);
 
-  const showToast = useCallback(toast => {
+  const showToast = useCallback(spec => {
     const id = Date.now() + Math.random();
-    const toastWithId = {
-      id,
-      type: 'success',
-      duration: 3000,
-      position: 'top',
-      ...toast,
-    };
-
-    dispatch({ type: 'ADD_TOAST', payload: toastWithId });
-
-    if (toastWithId.duration > 0) {
-      setTimeout(() => {
-        dispatch({ type: 'REMOVE_TOAST', payload: id });
-      }, toastWithId.duration);
-    }
-
+    dispatch({ type: 'SHOW', toast: normalizeToast(spec, id) });
     return id;
   }, []);
 
-  const hideToast = useCallback(id => {
-    dispatch({ type: 'REMOVE_TOAST', payload: id });
-  }, []);
-
-  const clearToasts = useCallback(() => {
-    dispatch({ type: 'CLEAR_TOASTS' });
-  }, []);
+  const hideToast = useCallback(id => dispatch({ type: 'HIDE', id }), []);
+  // Called only by the host after its exit animation.
+  const removeToast = useCallback(id => dispatch({ type: 'REMOVE', id }), []);
 
   const actionsValue = useMemo(
-    () => ({ showToast, hideToast, clearToasts }),
-    [showToast, hideToast, clearToasts],
+    () => ({ showToast, hideToast, removeToast }),
+    [showToast, hideToast, removeToast],
   );
-  const stateValue = useMemo(() => ({ toasts: state.toasts }), [state.toasts]);
+  const stateValue = useMemo(
+    () => ({ current: state.current }),
+    [state.current],
+  );
 
   return (
     <ToastActionsContext.Provider value={actionsValue}>
