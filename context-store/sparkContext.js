@@ -56,6 +56,10 @@ import { saveAccountBalanceSnapshot } from '../app/functions/spark/balanceSnapsh
 import { isFlashnetTransfer } from '../app/functions/spark/handleFlashnetTransferIds';
 import { getCachedTokenImages } from '../app/functions/spark/tokenImageCache';
 import { useToastActions } from './toastManager';
+import {
+  awaitContactTag,
+  shouldWaitForContactTag,
+} from '../app/functions/toast/awaitContactTag';
 import { clearSharedSecretCache } from '../app/functions/messaging/encodingAndDecodingMessages';
 
 export const isSendingPayingEventEmiiter = new EventEmitter();
@@ -139,8 +143,13 @@ const SparkWalletProvider = ({ children }) => {
   const { currentWalletMnemoinc } = useActiveCustodyAccount();
   const { showToast } = useToastActions();
   const { didGetToHomepage, appState } = useAppStatus();
-  const { toggleGlobalContactsInformation, globalContactsInformation } =
-    useGlobalContactsInfo();
+  const {
+    toggleGlobalContactsInformation,
+    globalContactsInformation,
+    decodedAddedContacts,
+  } = useGlobalContactsInfo();
+  const contactCountRef = useRef(decodedAddedContacts?.length || 0);
+  contactCountRef.current = decodedAddedContacts?.length || 0;
   const contactsPrivateKeyRef = useRef('');
   const contactsPublicKeyRef = useRef(null);
   const [sparkConnectionError, setSparkConnectionError] = useState(null);
@@ -519,14 +528,41 @@ const SparkWalletProvider = ({ children }) => {
         //   }
         // }
 
-        showToast({
-          amount: details.amount,
-          LRC20Token: details.LRC20Token,
-          isLRC20Payment: !!details.LRC20Token,
-          duration: 7000,
-          isSARPayment: !!details.isSARIncoming,
-          type: 'confirmTx',
-        });
+        const showPaymentToast = d =>
+          showToast({
+            amount: d.amount,
+            LRC20Token: d.LRC20Token,
+            isLRC20Payment: !!d.LRC20Token,
+            isSARPayment: !!d.isSARIncoming,
+            sendingUUID: d.sendingUUID,
+            remoteContactPayment: d.remoteContactPayment,
+            type: 'confirmTx',
+          });
+
+        if (
+          shouldWaitForContactTag({
+            paymentType: lastAddedTx.paymentType,
+            details,
+            contactCount: contactCountRef.current,
+          })
+        ) {
+          // A contact tag can land just after the transfer: hold the toast
+          // 1.5s, off the UI lane, then re-read the tx for the tag.
+          (async () => {
+            try {
+              const merged = await awaitContactTag(parsedTx.sparkID);
+              const d = { ...details, ...(merged || {}) };
+              if (isOnSendScreen()) return;
+              if (bitcoinOnlyModeRef.current && d.LRC20Token) return;
+              showPaymentToast(d);
+            } catch (err) {
+              console.log('[UiLane] contact tag wait error', err);
+              showPaymentToast(details);
+            }
+          })();
+          return;
+        }
+        showPaymentToast(details);
       } catch (err) {
         console.log('[UiLane] confirm navigation error', err);
       }
@@ -1059,7 +1095,6 @@ const SparkWalletProvider = ({ children }) => {
             if (!isOnSendScreen()) {
               showToast({
                 amount: outcome.updatedTx.details.amount,
-                duration: 7000,
                 type: 'confirmTx',
               });
             }

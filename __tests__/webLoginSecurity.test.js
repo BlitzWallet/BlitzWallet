@@ -264,7 +264,7 @@ describe('password wallet', () => {
     );
     expect(mockStoreWithPasskey).toHaveBeenCalledWith(MNEMONIC, 'CRED');
     expect(mockShowToast).toHaveBeenCalledWith({
-      type: 'clipboard',
+      type: 'success',
       title: 'settings.loginSecurity.passkeyCreated',
     });
     // Re-read: the screen now shows the passkey wallet state (passkey method
