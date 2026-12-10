@@ -22,6 +22,7 @@ import { useAppStatus } from './appStatus';
 import { checkGooglePlayServices } from '../app/functions/checkGoogleServices';
 import {
   AndroidImportance,
+  dismissAllNotificationsAsync,
   getExpoPushTokenAsync,
   getPermissionsAsync,
   requestPermissionsAsync,
@@ -142,22 +143,18 @@ export const PushNotificationProvider = ({ children }) => {
   //   return [receivedSubscription, responseSubscription];
   // }, []);
 
+  // Once the user is on the homepage they've seen everything: clear the badge
+  // and any delivered notifications from the status bar / notification center.
   useEffect(() => {
-    if (Platform.OS === 'ios') setBadgeCountAsync(0);
-    // if (!pushNotificationData?.isEnabled) return;
-    // const subscriptions = registerNotificationHandlers();
-    // notificationListenersRef.current = subscriptions;
-
-    // return () => {
-    //   notificationListenersRef.current.forEach(subscription =>
-    //     subscription?.remove(),
-    //   );
-    //   notificationListenersRef.current = [];
-    // };
-  }, [
-    pushNotificationData,
-    // registerNotificationHandlers
-  ]);
+    if (!didGetToHomepage || appState !== 'active' || Platform.OS === 'web')
+      return;
+    setBadgeCountAsync(0).catch(err =>
+      console.log('Error clearing badge count', err),
+    );
+    dismissAllNotificationsAsync().catch(err =>
+      console.log('Error dismissing notifications', err),
+    );
+  }, [didGetToHomepage, appState]);
 
   // Saves push settings and mirrors the copy the NWC backend gates on.
   const savePushNotificationSettings = useCallback(
