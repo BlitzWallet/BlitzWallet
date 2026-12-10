@@ -1839,12 +1839,25 @@ export const bulkUpdateSparkTransactions = async (transactions, ...data) => {
             ...tempDetails,
             ...processedTx.details,
           });
-          const paymentStatus = resolvePaymentStatusForUpdate(
+          let paymentStatus = resolvePaymentStatusForUpdate(
             processedTx.paymentStatus,
             existingTx.paymentStatus,
             processedTx.paymentType,
             processedTx.details,
           );
+          // A Flashnet stablecoin order (spend-and-replace funding, USD->LN) is
+          // done when the orchestrator says so, not when its token transfer
+          // settles. Only checkFlashnetStablecoinStatusLogic (which always
+          // writes runcount) may complete it; it and SAR incoming labeling only
+          // run on pending rows. Breez ingest can race the row's first write.
+          if (
+            paymentStatus === 'completed' &&
+            existingTx.paymentStatus === 'pending' &&
+            processedTx.details?.runcount == null &&
+            JSON.parse(mergedDetails).isFlashnetStablecoin === true
+          ) {
+            paymentStatus = 'pending';
+          }
           const paymentType = resolvePaymentTypeForUpdate(
             processedTx.paymentType,
             existingTx.paymentType,

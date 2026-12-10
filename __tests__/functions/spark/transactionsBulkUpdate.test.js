@@ -186,6 +186,60 @@ describe('Spark transaction bulk update guards', () => {
     });
   });
 
+  describe('pending Flashnet stablecoin order', () => {
+    const run = async incoming => {
+      const mockDb = createMockDb();
+      mockDb.getAllAsync.mockResolvedValue([
+        {
+          sparkID: 'deposit-hash',
+          paymentStatus: 'pending',
+          paymentType: 'spark',
+          accountId: 'identity-pubkey',
+          details: JSON.stringify({
+            direction: 'OUTGOING',
+            isFlashnetStablecoin: true,
+            sarFundingTx: true,
+            quoteId: 'q1',
+          }),
+        },
+      ]);
+      const { bulkUpdateSparkTransactions } = loadTransactionsModule(mockDb);
+      await bulkUpdateSparkTransactions([
+        {
+          id: 'deposit-hash',
+          paymentType: 'spark',
+          accountId: 'identity-pubkey',
+          ...incoming,
+        },
+      ]);
+      return findUpdateCall(mockDb)[1][0];
+    };
+
+    it('stays pending when the token transfer settles', async () => {
+      expect(
+        await run({
+          paymentStatus: 'completed',
+          details: { direction: 'OUTGOING', breezMethod: 'token' },
+        }),
+      ).toBe('pending');
+    });
+
+    it('completes from the status checker', async () => {
+      expect(
+        await run({
+          paymentStatus: 'completed',
+          details: { runcount: 1, orchestraCompleted: true },
+        }),
+      ).toBe('completed');
+    });
+
+    it('still records a failed transfer', async () => {
+      expect(
+        await run({ paymentStatus: 'failed', details: { direction: 'OUTGOING' } }),
+      ).toBe('failed');
+    });
+  });
+
   it('merges the temp row details when the final id row already exists', async () => {
     const mockDb = createMockDb();
     mockDb.getAllAsync.mockResolvedValue([
