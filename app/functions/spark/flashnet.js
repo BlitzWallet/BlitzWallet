@@ -21,13 +21,11 @@ import { getPublicKey } from 'nostr-tools';
 import i18next from 'i18next';
 import {
   FLASHNET_ERROR_CODE_REGEX,
-  FLASHNET_REFUND_REGEX,
   USDB_TOKEN_ID,
 } from '../../constants';
 import {
   isFlashnetTransfer,
   linkTxs,
-  setFlashnetTransfer,
 } from './handleFlashnetTransferIds';
 import { getLocalStorageItem, setLocalStorageItem } from '../localStorage';
 import {
@@ -446,11 +444,6 @@ export const executeSwap = async (
   } catch (error) {
     const errorDetails = formatError(error, 'executeSwap');
     console.warn('Execute swap error:', errorDetails);
-
-    const id = getRefundTxidFromErrormessage(error.message);
-    if (id) {
-      setFlashnetTransfer(id);
-    }
 
     // Check for auto-clawback results
     if (isFlashnetError(error) && error.wasClawbackAttempted()) {
@@ -1169,9 +1162,8 @@ export const retryPendingSwapConfirmations = async (mnemoinc, sparkInfoRef) => {
             continue;
           }
         } else {
-          // Completed = the USDB lead row carries ln_funding_id. Don't use
-          // isFlashnetTransfer here: the Flashnet history re-link marks every
-          // executed swap's inbound leg, including unconfirmed ones.
+          // Completed = the USDB lead row carries ln_funding_id, the one durable
+          // marker that confirmation finished.
           const leadRow = await getSparkTransactionBySparkId(
             swap.outboundTransferId,
             sparkInfoRef.current?.identityPubKey,
@@ -1448,27 +1440,6 @@ export const handleFlashnetError = error => {
   // }
 
   return errorInfo;
-};
-
-/**
- * Get refund txid from error message
- * @param {string} error - The error to check
- * @returns {txid|undefined} transaction id
- */
-
-const getRefundTxidFromErrormessage = message => {
-  try {
-    const match = message.match(FLASHNET_REFUND_REGEX);
-
-    if (match) {
-      const transferID = match[1]; // first capture group
-      return transferID;
-    } else {
-      console.log('No transfer ID found');
-    }
-  } catch (err) {
-    console.log('error getting txid from error message', err);
-  }
 };
 
 // ============================================

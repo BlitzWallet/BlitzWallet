@@ -19,6 +19,10 @@
     "amount": "Amount",
     "sent": "Sent",
     "received": "Received",
+    "buy": "Buy",
+    "sell": "Sell",
+    "funding": "Funding",
+    "replacement": "Replacement",
     "store": "Store",
     "faucet": "Faucet",
     "today": "Today",
@@ -3019,8 +3023,7 @@
         "valueWhenSent": "Value when sent",
         "valueWhenReceived": "Value when received",
         "rateAtTime": "Rate at the time",
-        "valueToday": "Value today",
-        "steps": "Steps"
+        "valueToday": "Value today"
       },
       "explorePage": {
         "timeLeft": "({{time}} left)",

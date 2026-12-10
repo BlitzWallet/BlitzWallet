@@ -19,6 +19,10 @@
     "amount": "Betrag",
     "sent": "Gesendet",
     "received": "Empfangen",
+    "buy": "Kauf",
+    "sell": "Verkauf",
+    "funding": "Finanzierung",
+    "replacement": "Ersatz",
     "store": "Shop",
     "faucet": "Gratisbeträge",
     "today": "Heute",
@@ -3019,8 +3023,7 @@
         "valueWhenSent": "Wert beim Senden",
         "valueWhenReceived": "Wert beim Empfang",
         "rateAtTime": "Kurs zum Zeitpunkt",
-        "valueToday": "Heutiger Wert",
-        "steps": "Schritte"
+        "valueToday": "Heutiger Wert"
       },
       "explorePage": {
         "timeLeft": "({{time}} verbleibend)",

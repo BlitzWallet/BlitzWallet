@@ -1,6 +1,6 @@
 import { getLocalStorageItem, setLocalStorageItem } from '../localStorage';
-import { getUserSwapHistory } from './flashnet';
 import {
+  deleteTxLinkGroup,
   getAllSparkTransactions,
   getLinkedLegIds,
   insertTxLinks,
@@ -9,8 +9,9 @@ import {
 
 // Link module for the activity list: which stored txs are "legs" of a user
 // action (a swap, a conversion, ...) and which row is the "lead" that renders.
-// The in-memory set answers the synchronous ingest question ("is this a known
-// leg? drop it"); the SQLite tx_links table answers the render question.
+// Legs are always stored; the SQLite tx_links table decides whether they render
+// (hidden unless the action failed). The in-memory set answers synchronous
+// "is this a swap leg?" checks: toasts, the new-payment dot, swap monitors.
 let flashnetInternalTransferIds = new Set();
 
 // Breez token payment ids are "{txHash}:{vout}"; ids are stored as the bare hash.
@@ -18,7 +19,6 @@ export const baseId = id => (typeof id === 'string' ? id.split(':')[0] : id);
 
 const LEGACY_HIDDEN_KEY = 'savedFlashnetTransferIds';
 const MIGRATED_KEY = 'txLinksMigrated_v1';
-const RELINK_PAGE_SIZE = 50;
 
 export function getFlashnetTransfers() {
   return flashnetInternalTransferIds;
@@ -54,8 +54,22 @@ export function linkTxs({ groupId, kind, lead = null, legs = [] }) {
   );
 }
 
-// Kept for the flows with no visible lead (bulk sends, refunds): the id only
-// has to disappear from the lists.
+// The action failed before its lead row was written: drop the group's links so
+// its legs render and the user can see where the money went. The in-memory set
+// keeps the ids so they still don't toast or count as new outside payments.
+export function unlinkTxs(groupId) {
+  const group = baseId(groupId);
+  if (!group) return Promise.resolve();
+  return deleteTxLinkGroup(group).then(
+    () => undefined,
+    error => {
+      console.warn('unlinkTxs failed:', error);
+    },
+  );
+}
+
+// Legacy-only: a leg with no lead, hidden for good. New flows use linkTxs with
+// a lead so a failure can surface the legs.
 export function setFlashnetTransfer(txid) {
   return linkTxs({ groupId: baseId(txid), kind: 'hidden', legs: [txid] });
 }
@@ -130,8 +144,7 @@ export function buildLegacyLinks({ rows = [], hiddenIds = [] } = {}) {
     );
   };
   const closeInTime = (a, b) =>
-    Math.abs(Number(a.details.time) - Number(b.details.time)) <=
-    SWAP_WINDOW_MS;
+    Math.abs(Number(a.details.time) - Number(b.details.time)) <= SWAP_WINDOW_MS;
   const matches = (a, b) => samePrice(a, b) && closeInTime(a, b);
 
   for (const inRow of incomings) {
@@ -164,20 +177,6 @@ export function buildLegacyLinks({ rows = [], hiddenIds = [] } = {}) {
     links.push({ sparkID: id, groupId: id, kind: 'hidden', role: 'leg' });
   }
 
-  return links;
-}
-
-// Flashnet's own swap history is the durable record: rebuild links from it on
-// every restore/reinstall, and once for existing installs.
-export function linksFromSwapHistory(swaps = []) {
-  const links = [];
-  for (const swap of swaps || []) {
-    const lead = baseId(swap?.outboundTransferId);
-    const leg = baseId(swap?.inboundTransferId);
-    if (!lead || !leg) continue;
-    links.push({ sparkID: lead, groupId: lead, kind: 'swap', role: 'lead' });
-    links.push({ sparkID: leg, groupId: lead, kind: 'swap', role: 'leg' });
-  }
   return links;
 }
 
@@ -234,8 +233,8 @@ async function loadLinksFromDb() {
 
 let linksLoadedPromise = null;
 
-// Must be awaited before the first ingest pass: isFlashnetTransfer is
-// synchronous and would otherwise read an empty set on a cold start.
+// Loads stored leg ids (and migrates the legacy set) so the synchronous
+// isFlashnetTransfer checks are right after a cold start.
 export function ensureLinksLoaded() {
   if (!linksLoadedPromise) {
     linksLoadedPromise = loadLinksFromDb().catch(error => {
@@ -244,47 +243,4 @@ export function ensureLinksLoaded() {
     });
   }
   return linksLoadedPromise;
-}
-
-// Pages Flashnet's swap history and links each swap (lead = payout leg, leg =
-// funding leg). Runs once per account; INSERT OR IGNORE so existing installs
-// are unaffected and old race-loser legs get fixed too.
-export async function relinkFromFlashnetHistoryOnce(mnemonic, identityPubKey) {
-  if (!mnemonic || !identityPubKey) return;
-  const flagKey = `flashnetRelinked:${identityPubKey}`;
-
-  try {
-    if (await getLocalStorageItem(flagKey)) return;
-
-    // ponytail: hard cap of 100 pages (5k swaps) guards against an API that
-    // ignores offset; raise it if a real wallet ever exceeds that.
-    for (
-      let offset = 0;
-      offset < RELINK_PAGE_SIZE * 100;
-      offset += RELINK_PAGE_SIZE
-    ) {
-      const page = await getUserSwapHistory(
-        mnemonic,
-        RELINK_PAGE_SIZE,
-        offset || undefined,
-      );
-      if (!page?.didWork) return; // don't set the flag on failure
-
-      const swaps = page.swaps || [];
-      const links = linksFromSwapHistory(swaps);
-      if (links.length) {
-        await insertTxLinks(links);
-        for (const link of links) {
-          if (link.role === 'leg') {
-            flashnetInternalTransferIds.add(baseId(link.sparkID));
-          }
-        }
-      }
-      if (swaps.length < RELINK_PAGE_SIZE) break;
-    }
-
-    await setLocalStorageItem(flagKey, 'true');
-  } catch (error) {
-    console.warn('Flashnet swap re-link failed:', error);
-  }
 }

@@ -22,7 +22,7 @@ export default function getFormattedHomepageTxsForSpark({
     limit,
     actionIndex,
     getDetails: tx => getStableTx(tx).details,
-    toRow: (tx, details, showSwapConversion, actionKind) => {
+    toRow: (tx, details, showSwapConversion) => {
       const stableTx = getStableTx(tx, details);
       return {
         id: tx.sparkID,
@@ -32,7 +32,6 @@ export default function getFormattedHomepageTxsForSpark({
         // Plain failures are already filtered out; only orchestra swaps remain.
         isFailed: isOrchestraSwapFailed(stableTx),
         showSwapConversion,
-        actionKind,
       };
     },
   });

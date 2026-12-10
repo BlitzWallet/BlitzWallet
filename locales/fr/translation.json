@@ -19,6 +19,10 @@
     "amount": "Montant",
     "sent": "Envoyé",
     "received": "Reçu",
+    "buy": "Achat",
+    "sell": "Vente",
+    "funding": "Financement",
+    "replacement": "Remplacement",
     "store": "Magasin",
     "faucet": "Robinet",
     "today": "Aujourd'hui",
@@ -3019,8 +3023,7 @@
         "valueWhenSent": "Valeur à l’envoi",
         "valueWhenReceived": "Valeur à la réception",
         "rateAtTime": "Taux à ce moment-là",
-        "valueToday": "Valeur aujourd’hui",
-        "steps": "Étapes"
+        "valueToday": "Valeur aujourd’hui"
       },
       "explorePage": {
         "timeLeft": "({{time}} restantes)",

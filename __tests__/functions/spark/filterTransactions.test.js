@@ -6,6 +6,7 @@ import { USDB_TOKEN_ID } from '../../../app/constants';
 import {
   filterDisplayableTransactions,
   isDisplayableRow,
+  twoSidedTitleKey,
 } from '../../../app/functions/spark/filterTransactions';
 
 const ACC = 'test-account-id';
@@ -31,10 +32,7 @@ const base = { enabledLRC20: false, tokens, includeFailed: true };
 describe('isDisplayableRow', () => {
   it('suppresses a token row when its base id is suppressed', () => {
     const tx = row('abc:1');
-    const actionIndex = {
-      suppressedIds: new Set(['abc']),
-      leadKinds: new Map(),
-    };
+    const actionIndex = { suppressedIds: new Set(['abc']) };
 
     expect(
       isDisplayableRow({
@@ -48,7 +46,7 @@ describe('isDisplayableRow', () => {
 
   it('shows a leg whose lead is missing (orphan) instead of dropping it', () => {
     const tx = row('leg1', { direction: 'OUTGOING' });
-    const actionIndex = { suppressedIds: new Set(), leadKinds: new Map() };
+    const actionIndex = { suppressedIds: new Set() };
 
     expect(
       isDisplayableRow({
@@ -76,7 +74,7 @@ describe('isDisplayableRow', () => {
   it('honours includeFailed: the full list shows failed rows, the homepage does not', () => {
     const tx = { ...row('failed1'), paymentStatus: 'failed' };
     const details = JSON.parse(tx.details);
-    const actionIndex = { suppressedIds: new Set(), leadKinds: new Map() };
+    const actionIndex = { suppressedIds: new Set() };
 
     expect(
       isDisplayableRow({
@@ -102,10 +100,6 @@ describe('isDisplayableRow', () => {
 describe('filterDisplayableTransactions parity with isDisplayableRow', () => {
   const actionIndex = {
     suppressedIds: new Set(['swapOut', 'ln1', 'pool1']),
-    leadKinds: new Map([
-      ['swapIn', 'swap'],
-      ['usd1', 'autoConvert'],
-    ]),
   };
 
   const rows = [
@@ -143,23 +137,30 @@ describe('filterDisplayableTransactions parity with isDisplayableRow', () => {
     expect(homepage).toEqual(['swapIn', 'usd1', 'plain1']);
     expect(viaRule).toEqual(homepage);
   });
+});
 
-  it('passes actionKind to toRow as its 4th argument', () => {
-    const result = filterDisplayableTransactions({
-      transactions: rows,
-      enabledLRC20: false,
-      tokens,
-      actionIndex,
-      toRow: (tx, details, showSwapConversion, actionKind) => ({
-        id: tx.sparkID,
-        actionKind,
+describe('twoSidedTitleKey', () => {
+  it('titles manual swap and spend-and-replace sides; payments get none', () => {
+    expect(
+      twoSidedTitleKey({ showSwapLabel: true, direction: 'INCOMING' }),
+    ).toBe('constants.buy');
+    expect(
+      twoSidedTitleKey({ showSwapLabel: true, direction: 'OUTGOING' }),
+    ).toBe('constants.sell');
+    expect(
+      twoSidedTitleKey({
+        showSwapLabel: true,
+        sarFundingTx: true,
+        direction: 'OUTGOING',
       }),
-    });
-
-    expect(result).toEqual([
-      { id: 'swapIn', actionKind: 'swap' },
-      { id: 'usd1', actionKind: 'autoConvert' },
-      { id: 'plain1', actionKind: null },
-    ]);
+    ).toBe('constants.funding');
+    expect(twoSidedTitleKey({ isSARIncoming: true })).toBe(
+      'constants.replacement',
+    );
+    // auto-convert USDB row is a one-row receive
+    expect(
+      twoSidedTitleKey({ showSwapLabel: true, ln_funding_id: 'ln1' }),
+    ).toBe(null);
+    expect(twoSidedTitleKey({ direction: 'INCOMING' })).toBe(null);
   });
 });

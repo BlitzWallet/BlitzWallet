@@ -57,7 +57,7 @@ export default function ViewAllTxPage() {
   const isFocused = useIsFocused();
   const [currentFilter, setCurrentFilter] = useState(EMPTY_FILTER);
   const [rawTxs, setRawTxs] = useState(null);
-  // Suppressed ids + lead kinds, read with the rows so both lists agree.
+  // Suppressed swap legs, read with the rows so both lists agree.
   const [actionIndex, setActionIndex] = useState(null);
   const { sparkInformation, showTokensInformation, txsVersion } =
     useSparkWallet();

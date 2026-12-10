@@ -17,8 +17,10 @@ import { crashlyticsLogReport } from '../../../../functions/crashlyticsLogs';
 import formatDate from '../../../../functions/formatDate';
 import { txStoredRateStats } from '../../../../functions/txFiatValue';
 import { SkeletonRow } from '../../../../functions/CustomElements/redesign/Skeleton';
-import { isDisplayableRow } from '../../../../functions/spark/filterTransactions';
-import { baseId } from '../../../../functions/spark/handleFlashnetTransferIds';
+import {
+  isDisplayableRow,
+  twoSidedTitleKey,
+} from '../../../../functions/spark/filterTransactions';
 
 export const dayStart = time => {
   const date = new Date(time);
@@ -80,7 +82,6 @@ export function buildActivitySections({
         showSwapConversion:
           details.performSwaptoUSD &&
           (!details.completedSwaptoUSD || !lnFundingIds.has(tx.sparkID)),
-        actionKind: actionIndex?.leadKinds?.get(baseId(tx.sparkID)) ?? null,
       });
     } catch (err) {
       if (__DEV__) console.log(err, 'error parsing activity tx');
@@ -97,8 +98,7 @@ const sameItem = (a, b) =>
     a.time === b.time &&
     a.isFailed === b.isFailed &&
     a.isLRC20Payment === b.isLRC20Payment &&
-    a.showSwapConversion === b.showSwapConversion &&
-    a.actionKind === b.actionKind);
+    a.showSwapConversion === b.showSwapConversion);
 
 const rowPropsEqual = (prev, next) => {
   for (const key in next) {
@@ -122,14 +122,7 @@ export default memo(function ActivityRow({
   neverHideBalance = true,
 }) {
   const { t } = useTranslation();
-  const {
-    tx,
-    time,
-    isLRC20Payment,
-    isFailed,
-    showSwapConversion,
-    actionKind,
-  } = item;
+  const { tx, time, isLRC20Payment, isFailed, showSwapConversion } = item;
   const details = tx.details;
   const isReceive = details.direction === 'INCOMING';
   const token = isLRC20Payment
@@ -137,12 +130,14 @@ export default memo(function ActivityRow({
     : null;
 
   const description = details.description?.trim();
-  const title =
-    !description || description === BLITZ_DEFAULT_PAYMENT_DESCRIPTION
-      ? actionKind === 'swap'
-        ? t('constants.swap')
-        : t(isReceive ? 'constants.received' : 'constants.sent')
-      : description;
+  // Manual swaps and spend-and-replace show both sides: Buy/Sell,
+  // Funding/Replacement. Everything else is what was sent or received.
+  const sideTitleKey = twoSidedTitleKey(details);
+  const title = sideTitleKey
+    ? t(sideTitleKey)
+    : !description || description === BLITZ_DEFAULT_PAYMENT_DESCRIPTION
+    ? t(isReceive ? 'constants.received' : 'constants.sent')
+    : description;
 
   const timeText = useMemo(() => formatDate(time, 'time'), [time]);
 
@@ -150,8 +145,6 @@ export default memo(function ActivityRow({
     ? 'CircleX'
     : tx.paymentStatus === 'pending' || showSwapConversion
     ? 'Clock'
-    : actionKind === 'swap'
-    ? 'ArrowLeftRight'
     : isReceive
     ? 'ArrowDown'
     : 'ArrowUp';

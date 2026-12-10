@@ -19,6 +19,10 @@
     "amount": "Сумма",
     "sent": "Отправлено",
     "received": "Получено",
+    "buy": "Покупка",
+    "sell": "Продажа",
+    "funding": "Пополнение",
+    "replacement": "Возмещение",
     "store": "Магазин",
     "faucet": "Кран",
     "today": "Сегодня",
@@ -3049,8 +3053,7 @@
         "valueWhenSent": "Стоимость на момент отправки",
         "valueWhenReceived": "Стоимость на момент получения",
         "rateAtTime": "Курс на тот момент",
-        "valueToday": "Стоимость сегодня",
-        "steps": "Этапы"
+        "valueToday": "Стоимость сегодня"
       },
       "explorePage": {
         "timeLeft": "(осталось {{time}})",

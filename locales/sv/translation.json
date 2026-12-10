@@ -19,6 +19,10 @@
     "amount": "Belopp",
     "sent": "Skickad",
     "received": "Mottagna",
+    "buy": "Köp",
+    "sell": "Sälj",
+    "funding": "Finansiering",
+    "replacement": "Ersättning",
     "store": "Butik",
     "faucet": "Kran",
     "today": "I dag",
@@ -3019,8 +3023,7 @@
         "valueWhenSent": "Värde vid sändning",
         "valueWhenReceived": "Värde vid mottagande",
         "rateAtTime": "Kurs vid tillfället",
-        "valueToday": "Värde idag",
-        "steps": "Steg"
+        "valueToday": "Värde idag"
       },
       "explorePage": {
         "timeLeft": "({{time}} kvar)",

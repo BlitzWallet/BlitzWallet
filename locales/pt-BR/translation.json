@@ -19,6 +19,10 @@
     "amount": "Quantia",
     "sent": "Você enviou",
     "received": "Você recebeu",
+    "buy": "Compra",
+    "sell": "Venda",
+    "funding": "Financiamento",
+    "replacement": "Reposição",
     "store": "Loja",
     "faucet": "Torneira",
     "today": "Hoje",
@@ -3019,8 +3023,7 @@
         "valueWhenSent": "Valor no envio",
         "valueWhenReceived": "Valor no recebimento",
         "rateAtTime": "Cotação",
-        "valueToday": "Valor hoje",
-        "steps": "Etapas"
+        "valueToday": "Valor hoje"
       },
       "explorePage": {
         "timeLeft": "({{time}} restantes)",

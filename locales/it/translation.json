@@ -19,6 +19,10 @@
     "amount": "Importo",
     "sent": "Inviato",
     "received": "Ricevuto",
+    "buy": "Acquisto",
+    "sell": "Vendita",
+    "funding": "Finanziamento",
+    "replacement": "Reintegro",
     "store": "Negozio",
     "faucet": "Faucet",
     "today": "Oggi",
@@ -3019,8 +3023,7 @@
         "valueWhenSent": "Valore al momento dell’invio",
         "valueWhenReceived": "Valore al momento della ricezione",
         "rateAtTime": "Tasso al momento",
-        "valueToday": "Valore oggi",
-        "steps": "Passaggi"
+        "valueToday": "Valore oggi"
       },
       "explorePage": {
         "timeLeft": "({{time}} rimanenti)",

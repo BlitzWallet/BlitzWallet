@@ -26,6 +26,22 @@ const shouldHideSmallPayment = ({
   return amount < SMALL_BTC_PAYMENT_LIMIT;
 };
 
+// One side of a two-sided action: a manual BTC<->USD swap (Buy/Sell) or
+// spend-and-replace (Funding/Replacement). Both sides always show. Mirrors
+// twoSidedRowSql in transactions.js.
+export const isTwoSidedRow = details =>
+  !!details &&
+  ((details.showSwapLabel && !details.ln_funding_id) ||
+    !!details.isSARIncoming);
+
+// Title key for a two-sided row, null for everything else.
+export const twoSidedTitleKey = details => {
+  if (!isTwoSidedRow(details)) return null;
+  if (details.sarFundingTx) return 'constants.funding';
+  if (details.isSARIncoming) return 'constants.replacement';
+  return details.direction === 'INCOMING' ? 'constants.buy' : 'constants.sell';
+};
+
 // The static "can this row render at all" rules, shared by the homepage card and
 // the full activity list. `includeFailed` is the one intentional difference: the
 // full list shows failed rows, the homepage hides them. Duplicate dedup stays in
@@ -60,8 +76,8 @@ export function isDisplayableRow({
     tx.status === 'LIGHTNING_PAYMENT_INITIATED'
   )
     return false;
-  // Linked legs (swap/convert/explicitly hidden) whose lead is present never
-  // render as their own row. A leg with no suppressed id (orphan) still does.
+  // Payment-action swap legs never render as their own row unless the action
+  // failed (see SUPPRESSED_IDS_SQL). Two-sided rows are never suppressed.
   if (actionIndex?.suppressedIds?.has?.(baseId(tx.sparkID))) return false;
 
   return true;
@@ -133,12 +149,6 @@ export function filterDisplayableTransactions({
 
     // Scroll position filters
     if (
-      scrollPosition === 'total' &&
-      paymentDetails.showSwapLabel &&
-      paymentDetails.direction === 'OUTGOING'
-    )
-      continue;
-    if (
       (scrollPosition === 'sats' && isLRC20Payment) ||
       (scrollPosition === 'sats' && showSwapConversion)
     )
@@ -154,14 +164,7 @@ export function filterDisplayableTransactions({
     shownTxs.add(tx.sparkID);
 
     result.push(
-      toRow
-        ? toRow(
-            tx,
-            paymentDetails,
-            showSwapConversion,
-            actionIndex?.leadKinds?.get(baseId(tx.sparkID)) ?? null,
-          )
-        : tx,
+      toRow ? toRow(tx, paymentDetails, showSwapConversion) : tx,
     );
   }
 

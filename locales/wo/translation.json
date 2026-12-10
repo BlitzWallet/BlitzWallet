@@ -3019,8 +3019,7 @@
         "valueWhenSent": "Njëg li ko yónnee",
         "valueWhenReceived": "Njëg li ko jot",
         "rateAtTime": "Taux bi ci saa soosu",
-        "valueToday": "Njëg li tey",
-        "steps": "Etaap yi"
+        "valueToday": "Njëg li tey"
       },
       "explorePage": {
         "timeLeft": "({{time}} a des)",

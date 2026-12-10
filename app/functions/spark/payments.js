@@ -31,7 +31,7 @@ import {
   EXPLICIT_FEE_SEND_BUFFER,
   usdToBtcSwapAmountIn,
 } from './swapAmountUtils';
-import { linkTxs } from './handleFlashnetTransferIds';
+import { linkTxs, unlinkTxs } from './handleFlashnetTransferIds';
 import {
   addSingleUnpaidSparkLightningTransaction,
   bulkUpdateSparkTransactions,
@@ -83,6 +83,10 @@ export const sparkPaymenWrapper = async ({
   intentId,
 }) => {
   let fundsMoved = false;
+  // Set when this send is funded by a BTC<->USD swap: the payment row becomes
+  // the swap group's lead once its id is known.
+  let swapOutboundTransferId = null;
+  let swapLeadLinked = false;
   try {
     console.log('Begining spark payment');
     let sendIntentId = intentId;
@@ -163,9 +167,6 @@ export const sparkPaymenWrapper = async ({
     let response;
     let amountOutSats = amountSats;
     let amountOutMicrodollars;
-    // Set when this send is funded by a BTC<->USD swap: the payment row becomes
-    // the swap group's lead once its id is known.
-    let swapOutboundTransferId = null;
     // if (
     //   seletctedToken === 'Bitcoin' &&
     //   userBalance < amountSats + (paymentType === 'bitcoin' ? supportFee : fee)
@@ -642,6 +643,7 @@ export const sparkPaymenWrapper = async ({
           kind: 'paySwap',
           lead: response.id,
         });
+        swapLeadLinked = true;
       }
     }
 
@@ -654,6 +656,11 @@ export const sparkPaymenWrapper = async ({
     };
   } catch (err) {
     console.log('Send lightning payment error', err);
+    // The swap ran but the payment row never became its lead: show the swap
+    // legs so the user can see where their money went.
+    if (swapOutboundTransferId && !swapLeadLinked) {
+      unlinkTxs(swapOutboundTransferId);
+    }
     return {
       didWork: false,
       error: err.message,

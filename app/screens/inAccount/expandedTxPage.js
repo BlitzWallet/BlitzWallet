@@ -6,15 +6,12 @@ import { useReducedMotion, enterAnim } from '../../constants/motion';
 import { Image as ExpoImage } from 'expo-image';
 import {
   APPROXIMATE_SYMBOL,
-  BLITZ_DEFAULT_PAYMENT_DESCRIPTION,
   FONT,
   TOKEN_TICKER_MAX_LENGTH,
   USDB_TOKEN_ID,
   TYPE,
 } from '../../constants';
 import { useNavigation } from '@react-navigation/native';
-import ListRow from '../../functions/CustomElements/redesign/ListRow';
-import Disc from '../../functions/CustomElements/redesign/Disc';
 import { ThemeText } from '../../functions/CustomElements';
 import FormattedSatText from '../../functions/CustomElements/satTextDisplay';
 import CustomButton from '../../functions/CustomElements/button';
@@ -29,7 +26,6 @@ import { useTranslation } from 'react-i18next';
 import { useToast } from '../../../context-store/toastManager';
 import {
   bulkUpdateSparkTransactions,
-  getActionSteps,
   getSingleSparkTransaction,
   getSwapResultTransaction,
   SPARK_TX_UPDATE_ENVENT_NAME,
@@ -204,8 +200,6 @@ export default function ExpandedTx({
   );
 
   const [transaction, setTransaction] = useState(initialTransaction);
-  // Swap/convert legs of this action, oldest first. Empty for a plain payment.
-  const [steps, setSteps] = useState([]);
 
   const isBulkPayment = !!transaction.details?.isBulkPayment;
   const bulkPaymentGroup = transaction.details?.bulkPaymentGroup ?? [];
@@ -271,29 +265,6 @@ export default function ExpandedTx({
     );
     return () => subscription.remove();
   }, [isEditingMemo]);
-
-  // Steps: the swap/convert legs stored in the same tx_links group. Refreshed
-  // when a leg is written after the sheet opened, same event as the row update.
-  useEffect(() => {
-    let isCurrent = true;
-    const loadSteps = () => {
-      getActionSteps(transaction.sparkID)
-        .then(rows => {
-          if (isCurrent) setSteps(rows || []);
-        })
-        .catch(() => {});
-    };
-
-    loadSteps();
-    sparkTransactionsEventEmitter.on(SPARK_TX_UPDATE_ENVENT_NAME, loadSteps);
-    return () => {
-      isCurrent = false;
-      sparkTransactionsEventEmitter.removeListener(
-        SPARK_TX_UPDATE_ENVENT_NAME,
-        loadSteps,
-      );
-    };
-  }, [transaction.sparkID]);
 
   const localContact = useMemo(() => {
     if (!decodedAddedContacts) return undefined;
@@ -599,74 +570,6 @@ export default function ExpandedTx({
     );
   };
 
-  // Swap/convert legs as a short timeline. Stored rows only: legs dropped at
-  // ingest simply don't appear. No section for a plain payment (< 2 rows).
-  const renderSteps = () => {
-    if (steps.length < 2) return null;
-
-    return (
-      <View>
-        <View style={[styles.solidDivider, { borderColor: tokens.divider }]} />
-        <ThemeText
-          content={t('screens.inAccount.expandedTxPage.steps')}
-          styles={[styles.sectionLabel, { color: tokens.muted }]}
-        />
-        {steps.map(step => {
-          const stepDetails = step.details || {};
-          const isStepReceive = stepDetails.direction === 'INCOMING';
-          const stepToken = stepDetails.isLRC20Payment
-            ? sparkInformation.tokens?.[stepDetails.LRC20Token]?.tokenMetadata
-            : null;
-          const stepDescription = stepDetails.description?.trim();
-          const stepTitle =
-            !stepDescription ||
-            stepDescription === BLITZ_DEFAULT_PAYMENT_DESCRIPTION
-              ? t(isStepReceive ? 'constants.received' : 'constants.sent')
-              : stepDescription;
-
-          return (
-            <ListRow
-              key={step.sparkID}
-              minHeight={56}
-              lead={
-                <Disc
-                  icon={isStepReceive ? 'ArrowDown' : 'ArrowUp'}
-                  size={32}
-                />
-              }
-              title={stepTitle}
-              titleLines={2}
-              sub={
-                stepDetails.time
-                  ? formatDate(Number(stepDetails.time), 'time')
-                  : ''
-              }
-              trailing={
-                <FormattedSatText
-                  neverHideBalance={true}
-                  styles={styles.stepAmount}
-                  frontText={isStepReceive ? '+' : '-'}
-                  balance={
-                    stepDetails.isLRC20Payment
-                      ? formatTokensNumber(
-                          stepDetails.amount,
-                          stepToken?.decimals,
-                        )
-                      : stepDetails.amount
-                  }
-                  useCustomLabel={!!stepDetails.isLRC20Payment}
-                  customLabel={stepToken?.tokenTicker}
-                  useMillionDenomination={true}
-                  forceFiatStats={txStoredRateStats(stepDetails)}
-                />
-              }
-            />
-          );
-        })}
-      </View>
-    );
-  };
-
   const renderTechnicalRows = () => {
     const rows = getTechnicalRows(transaction, t).map(([label, value]) => {
       const missing = !isPending && !value;
@@ -922,8 +825,6 @@ export default function ExpandedTx({
 
         {renderSuccessAction()}
 
-        {renderSteps()}
-
         {/* Always mounted (collapsed when hidden) so its height is known
             before the toggle. */}
         {!isEditingMemo && (
@@ -1105,6 +1006,5 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
   },
   memoInput: { marginTop: 6 },
-  stepAmount: { fontSize: 15, includeFontPadding: false },
   buttons: { width: '100%', marginTop: 20 },
 });

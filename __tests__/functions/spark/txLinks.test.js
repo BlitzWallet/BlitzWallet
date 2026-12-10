@@ -151,21 +151,6 @@ describe('buildLegacyLinks', () => {
   });
 });
 
-describe('linksFromSwapHistory', () => {
-  it('maps Flashnet swaps to a lead payout and a funding leg', () => {
-    const { links: mod } = loadModules();
-
-    expect(
-      mod.linksFromSwapHistory([
-        { inboundTransferId: 'a', outboundTransferId: 'b' },
-      ]),
-    ).toEqual([
-      { sparkID: 'b', groupId: 'b', kind: 'swap', role: 'lead' },
-      { sparkID: 'a', groupId: 'b', kind: 'swap', role: 'leg' },
-    ]);
-  });
-});
-
 describe('linkTxs / ensureLinksLoaded', () => {
   it('adds the leg to the hidden set synchronously, before the write', async () => {
     const { links: mod, tx } = loadModules();
@@ -238,20 +223,5 @@ describe('linkTxs / ensureLinksLoaded', () => {
 
     await mod.ensureLinksLoaded();
     expect(mod.isFlashnetTransfer('legacy1')).toBe(true);
-  });
-
-  it('relinks Flashnet history once per account and hides both legs', async () => {
-    const { links: mod, tx, storage } = loadModules();
-    const flashnet = require('../../../app/functions/spark/flashnet');
-    jest
-      .spyOn(flashnet, 'getUserSwapHistory')
-      .mockResolvedValue({ didWork: true, swaps: [] });
-
-    await mod.relinkFromFlashnetHistoryOnce('mnemonic', 'pubkey');
-
-    expect(tx.insertTxLinks).not.toHaveBeenCalled();
-    expect(
-      await storage.getLocalStorageItem('flashnetRelinked:pubkey'),
-    ).toBe('true');
   });
 });

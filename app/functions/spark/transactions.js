@@ -711,26 +711,39 @@ const DATE_OFFSETS = {
   '1y': 365 * 24 * 60 * 60 * 1000,
 };
 
-// sparkIDs that must never render as their own activity row: explicit hidden
-// legs, plus legs whose lead row is stored. Orphan legs (lead row missing, e.g.
-// the auto-convert's USDB row was never written) are NOT suppressed, so they
-// still render as their own row.
+// SQL twin of isTwoSidedRow (filterTransactions.js): a side of a manual
+// BTC<->USD swap (Buy/Sell) or of spend-and-replace (Funding/Replacement).
+// Both sides always show in the list. Auto-convert's USDB row carries
+// ln_funding_id and is a one-row payment action instead.
+export const twoSidedRowSql = col => `(
+  (json_extract(${col}, '$.showSwapLabel') = 1
+    AND json_extract(${col}, '$.ln_funding_id') IS NULL)
+  OR json_extract(${col}, '$.isSARIncoming') = 1
+)`;
+
+// Payment actions (pay-with-swap, gifts, auto-convert, ...) show one row: their
+// swap legs never render on their own. The one exception is a failed action,
+// so the user can see where the money went: a leg shows when its group's lead
+// row is failed or missing (e.g. the auto-convert's USDB row was never
+// written). A group with no lead yet (in flight, or legacy 'hidden') stays
+// hidden; flows that fail before writing a lead call unlinkTxs so the legs
+// show. Two-sided rows (manual swaps, spend-and-replace) are never hidden,
+// whatever their links say. A restored wallet has no links or flags: it just
+// shows every transfer.
 // ponytail: joins compare the bare sparkID, so a token lead stored as
 // "hash:vout" is not found here (JS checks use baseId()). Leave as is unless a
 // token lead ever becomes a linked lead.
 export const SUPPRESSED_IDS_SQL = `SELECT l.sparkID FROM ${TX_LINKS_TABLE_NAME} l
-  WHERE l.kind = 'hidden'
-     OR (
-       l.role = 'leg'
-       AND EXISTS (
-         SELECT 1 FROM ${TX_LINKS_TABLE_NAME} lead
-         WHERE lead.groupId = l.groupId
-           AND lead.role = 'lead'
-           AND lead.sparkID IN (
-             SELECT sparkID FROM ${SPARK_TRANSACTIONS_TABLE_NAME}
-           )
-       )
-     )`;
+  LEFT JOIN ${SPARK_TRANSACTIONS_TABLE_NAME} self ON self.sparkID = l.sparkID
+  WHERE l.role = 'leg'
+    AND NOT COALESCE(${twoSidedRowSql('self.details')}, 0)
+    AND NOT EXISTS (
+      SELECT 1 FROM ${TX_LINKS_TABLE_NAME} lead
+      LEFT JOIN ${SPARK_TRANSACTIONS_TABLE_NAME} t ON t.sparkID = lead.sparkID
+      WHERE lead.groupId = l.groupId
+        AND lead.role = 'lead'
+        AND (t.sparkID IS NULL OR t.paymentStatus = 'failed')
+    )`;
 
 const TYPE_SQL = {
   Lightning: { clause: `paymentType = ?`, params: ['lightning'] },
@@ -993,8 +1006,10 @@ export const getTransactionsInRange = async ({
     conditions.push(EXCLUDE_SAVINGS_TRANSFER_SQL);
 
     // Activity-linked legs are plumbing, not spending: analytics must not count
-    // a manual swap's outgoing leg or a stored auto-convert funding leg.
+    // a stored auto-convert funding leg. Manual swaps and spend-and-replace are
+    // conversions between the user's own balances, not spending or income.
     conditions.push(`sparkID NOT IN (${SUPPRESSED_IDS_SQL})`);
+    conditions.push(`NOT COALESCE(${twoSidedRowSql('details')}, 0)`);
 
     const query = `SELECT * FROM ${SPARK_TRANSACTIONS_TABLE_NAME}
       WHERE ${conditions.join(' AND ')}
@@ -2036,8 +2051,8 @@ export const deleteSparkTransactionTable = async () => {
 
 // --- tx_links: one activity row per user action ------------------------------
 // A link row ties a stored Spark tx (a "leg", e.g. a swap's outgoing leg) to the
-// row the user actually performed (the "lead"). Lists hide legs whose lead is
-// present and show the rest; the detail sheet lists the group as Steps.
+// row the user actually performed (the "lead"). Lists hide legs unless the
+// action failed (SUPPRESSED_IDS_SQL).
 
 export const insertTxLinks = async rows => {
   const list = (rows || []).filter(
@@ -2079,7 +2094,7 @@ export const insertTxLinks = async rows => {
   });
 };
 
-// A live flow knows better than the migration/re-link (e.g. it learns the real
+// A live flow knows better than the migration (e.g. it learns the real
 // lead row after the leg was already written), so this overwrites the row.
 export const promoteTxLink = async row => {
   if (!row?.sparkID || !row?.groupId || !row?.kind || !row?.role) return false;
@@ -2117,71 +2132,41 @@ export const getLinkedLegIds = async () => {
   }
 };
 
-// Everything the activity list needs next to the tx rows: which ids to hide and
-// which lead rows are swaps. Read-time decision, so the order rows and links
-// arrive in does not matter.
+// The ids the activity lists must hide. Read-time decision, so the order rows
+// and links arrive in does not matter.
 export const getActionIndex = async () => {
-  const empty = { suppressedIds: new Set(), leadKinds: new Map() };
   try {
     await ensureSparkDatabaseReady();
-    const [links, suppressed] = await Promise.all([
-      sqlLiteDB.getAllAsync(
-        `SELECT sparkID, kind, role FROM ${TX_LINKS_TABLE_NAME}`,
-      ),
-      sqlLiteDB.getAllAsync(SUPPRESSED_IDS_SQL),
-    ]);
-
-    const leadKinds = new Map();
-    for (const row of links || []) {
-      if (row.role === 'lead') leadKinds.set(row.sparkID, row.kind);
-    }
-
+    const suppressed = await sqlLiteDB.getAllAsync(SUPPRESSED_IDS_SQL);
     return {
       suppressedIds: new Set((suppressed || []).map(row => row.sparkID)),
-      leadKinds,
     };
   } catch (error) {
     console.error('Error building action index:', error);
     // Never blank the list because the index failed; show today's behaviour.
-    return empty;
+    return { suppressedIds: new Set() };
   }
 };
 
-// Every stored tx in the same link group, oldest first. [] when the id is not
-// linked at all.
-export const getActionSteps = async sparkID => {
-  if (!sparkID) return [];
+// Drops a whole link group so its legs render as plain rows. Used when an
+// action fails before its lead row is written (the swap ran, the payment
+// didn't). Serialized after any pending linkTxs write for the same group.
+export const deleteTxLinkGroup = async groupId => {
+  if (!groupId) return false;
 
-  try {
-    await ensureSparkDatabaseReady();
-    const link = await sqlLiteDB.getAllAsync(
-      `SELECT groupId FROM ${TX_LINKS_TABLE_NAME} WHERE sparkID = ? LIMIT 1`,
-      [String(sparkID)],
-    );
-    if (!link?.length) return [];
-
-    // ponytail: bare sparkID join; a token lead stored as "hash:vout" is not
-    // matched, same ceiling as SUPPRESSED_IDS_SQL.
-    const rows = await sqlLiteDB.getAllAsync(
-      `SELECT t.* FROM ${SPARK_TRANSACTIONS_TABLE_NAME} t
-       INNER JOIN ${TX_LINKS_TABLE_NAME} l ON l.sparkID = t.sparkID
-       WHERE l.groupId = ?
-       ORDER BY json_extract(t.details, '$.time') ASC`,
-      [link[0].groupId],
-    );
-
-    return (rows || []).map(row => {
-      if (typeof row.details !== 'string') return row;
-      try {
-        return { ...row, details: JSON.parse(row.details) };
-      } catch {
-        return row;
-      }
-    });
-  } catch (error) {
-    console.error('Error fetching action steps:', error);
-    return [];
-  }
+  return runSerializedSparkDbWrite(async () => {
+    try {
+      await ensureSparkDatabaseReady();
+      await sqlLiteDB.runAsync(
+        `DELETE FROM ${TX_LINKS_TABLE_NAME} WHERE groupId = ?`,
+        [String(groupId)],
+      );
+      return true;
+    } catch (error) {
+      console.error('Error deleting tx link group:', error);
+      return false;
+    }
+  });
 };
 
 export const deleteTxLinksTable = async () => {

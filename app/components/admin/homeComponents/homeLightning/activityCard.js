@@ -39,7 +39,7 @@ export default function ActivityCard({ scrollPosition, emptyText, style }) {
   const onlyTokens = scrollPosition === 'tokens';
   // null = first read still running (skeleton); reloads keep the old rows.
   const [transactions, setTransactions] = useState(null);
-  // Suppressed ids + lead kinds, read with the rows so both lists agree.
+  // Suppressed swap legs, read with the rows so both lists agree.
   const [actionIndex, setActionIndex] = useState(null);
   const { identityPubKey, tokens } = sparkInformation;
   // The row keeps the page's unit: never a sats-to-fiat conversion.
