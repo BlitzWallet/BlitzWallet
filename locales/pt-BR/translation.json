@@ -3019,7 +3019,8 @@
         "valueWhenSent": "Valor no envio",
         "valueWhenReceived": "Valor no recebimento",
         "rateAtTime": "Cotação",
-        "valueToday": "Valor hoje"
+        "valueToday": "Valor hoje",
+        "steps": "Etapas"
       },
       "explorePage": {
         "timeLeft": "({{time}} restantes)",

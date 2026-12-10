@@ -3019,7 +3019,8 @@
         "valueWhenSent": "Värde vid sändning",
         "valueWhenReceived": "Värde vid mottagande",
         "rateAtTime": "Kurs vid tillfället",
-        "valueToday": "Värde idag"
+        "valueToday": "Värde idag",
+        "steps": "Steg"
       },
       "explorePage": {
         "timeLeft": "({{time}} kvar)",

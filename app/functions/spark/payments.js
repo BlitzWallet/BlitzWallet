@@ -31,7 +31,7 @@ import {
   EXPLICIT_FEE_SEND_BUFFER,
   usdToBtcSwapAmountIn,
 } from './swapAmountUtils';
-import { setFlashnetTransfer } from './handleFlashnetTransferIds';
+import { linkTxs } from './handleFlashnetTransferIds';
 import {
   addSingleUnpaidSparkLightningTransaction,
   bulkUpdateSparkTransactions,
@@ -163,6 +163,9 @@ export const sparkPaymenWrapper = async ({
     let response;
     let amountOutSats = amountSats;
     let amountOutMicrodollars;
+    // Set when this send is funded by a BTC<->USD swap: the payment row becomes
+    // the swap group's lead once its id is known.
+    let swapOutboundTransferId = null;
     // if (
     //   seletctedToken === 'Bitcoin' &&
     //   userBalance < amountSats + (paymentType === 'bitcoin' ? supportFee : fee)
@@ -432,7 +435,12 @@ export const sparkPaymenWrapper = async ({
         fundsMoved = true;
 
         const outboundTransferId = executionResponse.swap.outboundTransferId;
-        setFlashnetTransfer(outboundTransferId);
+        swapOutboundTransferId = outboundTransferId;
+        linkTxs({
+          groupId: outboundTransferId,
+          kind: 'paySwap',
+          legs: [outboundTransferId],
+        });
 
         const userSwaps = await getUserSwapHistory(mnemonic, 5);
 
@@ -442,7 +450,11 @@ export const sparkPaymenWrapper = async ({
           );
 
           if (swap) {
-            setFlashnetTransfer(swap.inboundTransferId);
+            linkTxs({
+              groupId: outboundTransferId,
+              kind: 'paySwap',
+              legs: [swap.inboundTransferId],
+            });
           }
         }
 
@@ -624,6 +636,13 @@ export const sparkPaymenWrapper = async ({
     }
     if (sparkInformation.identityPubKey) {
       await bulkUpdateSparkTransactions([response], 'paymentWrapperTx', 0);
+      if (swapOutboundTransferId && response?.id) {
+        linkTxs({
+          groupId: swapOutboundTransferId,
+          kind: 'paySwap',
+          lead: response.id,
+        });
+      }
     }
 
     return {

@@ -3019,7 +3019,8 @@
         "valueWhenSent": "Valore al momento dell’invio",
         "valueWhenReceived": "Valore al momento della ricezione",
         "rateAtTime": "Tasso al momento",
-        "valueToday": "Valore oggi"
+        "valueToday": "Valore oggi",
+        "steps": "Passaggi"
       },
       "explorePage": {
         "timeLeft": "({{time}} rimanenti)",

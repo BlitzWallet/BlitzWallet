@@ -9,6 +9,8 @@ jest.mock('../../../app/functions/handleEventEmitters', () => ({
 import {
   buildFilterQuery,
   SPARK_TRANSACTIONS_TABLE_NAME,
+  SUPPRESSED_IDS_SQL,
+  TX_LINKS_TABLE_NAME,
 } from '../../../app/functions/spark/transactions';
 
 describe('buildFilterQuery', () => {
@@ -170,5 +172,26 @@ describe('buildFilterQuery', () => {
       expect(query).not.toContain('LIKE ?');
       expect(params).toEqual([ACC]);
     }
+  });
+});
+
+describe('tx_links', () => {
+  const ACC = 'test-account-id';
+
+  it('suppressed-ids SQL hides hidden kind and legs whose lead row exists', () => {
+    expect(SUPPRESSED_IDS_SQL).toContain(TX_LINKS_TABLE_NAME);
+    expect(SUPPRESSED_IDS_SQL).toContain("kind = 'hidden'");
+    expect(SUPPRESSED_IDS_SQL).toContain("role = 'leg'");
+    expect(SUPPRESSED_IDS_SQL).toMatch(/EXISTS[\s\S]*SPARK_TRANSACTIONS/);
+  });
+
+  it('Swaps filter also matches link leads', () => {
+    const { query } = buildFilterQuery(
+      { directions: [], dateRange: null, types: ['Swaps'] },
+      ACC,
+    );
+    expect(query).toContain("json_extract(details, '$.showSwapLabel') = 1");
+    expect(query).toContain(`FROM ${TX_LINKS_TABLE_NAME}`);
+    expect(query).toContain("role = 'lead'");
   });
 });

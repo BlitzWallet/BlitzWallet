@@ -3019,7 +3019,8 @@
         "valueWhenSent": "Value when sent",
         "valueWhenReceived": "Value when received",
         "rateAtTime": "Rate at the time",
-        "valueToday": "Value today"
+        "valueToday": "Value today",
+        "steps": "Steps"
       },
       "explorePage": {
         "timeLeft": "({{time}} left)",

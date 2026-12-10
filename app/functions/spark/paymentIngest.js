@@ -1,5 +1,8 @@
 import { mapBreezPayment } from './paymentMapper';
-import { isFlashnetTransfer } from './handleFlashnetTransferIds';
+import {
+  ensureLinksLoaded,
+  isFlashnetTransfer,
+} from './handleFlashnetTransferIds';
 import { getLocalStorageItem, setLocalStorageItem } from '../localStorage';
 import {
   bulkUpdateSparkTransactions,
@@ -267,6 +270,10 @@ export async function projectBreezPayments(
 ) {
   const list = (payments || []).filter(Boolean);
   if (!accountId || !list.length) return { written: 0, records: [] };
+
+  // isFlashnetTransfer is synchronous; make sure the linked/hidden leg set is
+  // loaded before the first ingest pass, or early legs leak into the table.
+  await ensureLinksLoaded();
 
   const [marker, bulkIds, unpaid, contacts] = await Promise.all([
     getMigrationMarker(accountId),

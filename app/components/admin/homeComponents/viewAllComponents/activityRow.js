@@ -4,7 +4,6 @@ import { useTranslation } from 'react-i18next';
 import {
   APPROXIMATE_SYMBOL,
   BLITZ_DEFAULT_PAYMENT_DESCRIPTION,
-  USDB_TOKEN_ID,
   TYPE,
 } from '../../../../constants';
 import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
@@ -18,6 +17,8 @@ import { crashlyticsLogReport } from '../../../../functions/crashlyticsLogs';
 import formatDate from '../../../../functions/formatDate';
 import { txStoredRateStats } from '../../../../functions/txFiatValue';
 import { SkeletonRow } from '../../../../functions/CustomElements/redesign/Skeleton';
+import { isDisplayableRow } from '../../../../functions/spark/filterTransactions';
+import { baseId } from '../../../../functions/spark/handleFlashnetTransferIds';
 
 export const dayStart = time => {
   const date = new Date(time);
@@ -35,6 +36,7 @@ export function buildActivitySections({
   tokens,
   enabledLRC20,
   t,
+  actionIndex,
 }) {
   const sections = [];
   const seen = new Set();
@@ -47,21 +49,16 @@ export function buildActivitySections({
       const details = JSON.parse(tx.details);
       if (details?.ln_funding_id) lnFundingIds.add(details.ln_funding_id);
 
-      const isLRC20Payment = details.isLRC20Payment;
-      if (
-        !enabledLRC20 &&
-        isLRC20Payment &&
-        details.LRC20Token !== USDB_TOKEN_ID
-      )
-        continue;
-      if (tx.paymentType === 'unknown') continue;
-      if (details.senderIdentityPublicKey === process.env.SPARK_IDENTITY_PUBKEY)
-        continue;
       if (seen.has(tx.sparkID)) continue;
-      if (isLRC20Payment && !tokens?.[details.LRC20Token]) continue;
       if (
-        tx.paymentType === 'lightning' &&
-        tx.status === 'LIGHTNING_PAYMENT_INITIATED'
+        !isDisplayableRow({
+          tx,
+          details,
+          enabledLRC20,
+          tokens,
+          actionIndex,
+          includeFailed: true,
+        })
       )
         continue;
       seen.add(tx.sparkID);
@@ -78,11 +75,12 @@ export function buildActivitySections({
         id: tx.sparkID,
         tx: getStableTx(tx, details),
         time,
-        isLRC20Payment,
+        isLRC20Payment: details.isLRC20Payment,
         isFailed: tx.paymentStatus === 'failed' || isOrchestraSwapFailed(tx),
         showSwapConversion:
           details.performSwaptoUSD &&
           (!details.completedSwaptoUSD || !lnFundingIds.has(tx.sparkID)),
+        actionKind: actionIndex?.leadKinds?.get(baseId(tx.sparkID)) ?? null,
       });
     } catch (err) {
       if (__DEV__) console.log(err, 'error parsing activity tx');
@@ -99,7 +97,8 @@ const sameItem = (a, b) =>
     a.time === b.time &&
     a.isFailed === b.isFailed &&
     a.isLRC20Payment === b.isLRC20Payment &&
-    a.showSwapConversion === b.showSwapConversion);
+    a.showSwapConversion === b.showSwapConversion &&
+    a.actionKind === b.actionKind);
 
 const rowPropsEqual = (prev, next) => {
   for (const key in next) {
@@ -123,7 +122,14 @@ export default memo(function ActivityRow({
   neverHideBalance = true,
 }) {
   const { t } = useTranslation();
-  const { tx, time, isLRC20Payment, isFailed, showSwapConversion } = item;
+  const {
+    tx,
+    time,
+    isLRC20Payment,
+    isFailed,
+    showSwapConversion,
+    actionKind,
+  } = item;
   const details = tx.details;
   const isReceive = details.direction === 'INCOMING';
   const token = isLRC20Payment
@@ -133,7 +139,9 @@ export default memo(function ActivityRow({
   const description = details.description?.trim();
   const title =
     !description || description === BLITZ_DEFAULT_PAYMENT_DESCRIPTION
-      ? t(isReceive ? 'constants.received' : 'constants.sent')
+      ? actionKind === 'swap'
+        ? t('constants.swap')
+        : t(isReceive ? 'constants.received' : 'constants.sent')
       : description;
 
   const timeText = useMemo(() => formatDate(time, 'time'), [time]);
@@ -142,7 +150,7 @@ export default memo(function ActivityRow({
     ? 'CircleX'
     : tx.paymentStatus === 'pending' || showSwapConversion
     ? 'Clock'
-    : details.showSwapLabel
+    : actionKind === 'swap'
     ? 'ArrowLeftRight'
     : isReceive
     ? 'ArrowDown'

@@ -3,7 +3,7 @@ import {
   SMALL_USD_PAYMENT_LIMIT,
   USDB_TOKEN_ID,
 } from '../../constants';
-import { isFlashnetTransfer } from './handleFlashnetTransferIds';
+import { baseId } from './handleFlashnetTransferIds';
 
 const shouldHideSmallPayment = ({
   hideSmallPaymentsHomepage,
@@ -26,6 +26,47 @@ const shouldHideSmallPayment = ({
   return amount < SMALL_BTC_PAYMENT_LIMIT;
 };
 
+// The static "can this row render at all" rules, shared by the homepage card and
+// the full activity list. `includeFailed` is the one intentional difference: the
+// full list shows failed rows, the homepage hides them. Duplicate dedup stays in
+// each caller.
+export function isDisplayableRow({
+  tx,
+  details,
+  enabledLRC20,
+  tokens,
+  actionIndex,
+  includeFailed = true,
+}) {
+  if (!tx || !details || typeof details !== 'object') return false;
+
+  const paymentType = tx.paymentType;
+  const isLRC20Payment = details.isLRC20Payment;
+  const hasSavedTokenData = tokens?.[details.LRC20Token];
+
+  if (
+    !enabledLRC20 &&
+    isLRC20Payment &&
+    details.LRC20Token !== USDB_TOKEN_ID
+  )
+    return false;
+  if (paymentType === 'unknown') return false;
+  if (details.senderIdentityPublicKey === process.env.SPARK_IDENTITY_PUBKEY)
+    return false;
+  if (isLRC20Payment && !hasSavedTokenData) return false;
+  if (!includeFailed && tx.paymentStatus === 'failed') return false;
+  if (
+    paymentType === 'lightning' &&
+    tx.status === 'LIGHTNING_PAYMENT_INITIATED'
+  )
+    return false;
+  // Linked legs (swap/convert/explicitly hidden) whose lead is present never
+  // render as their own row. A leg with no suppressed id (orphan) still does.
+  if (actionIndex?.suppressedIds?.has?.(baseId(tx.sparkID))) return false;
+
+  return true;
+}
+
 export function filterDisplayableTransactions({
   transactions,
   scrollPosition,
@@ -33,6 +74,7 @@ export function filterDisplayableTransactions({
   tokens,
   limit = 25,
   hideSmallPaymentsHomepage,
+  actionIndex,
   getDetails = tx => JSON.parse(tx.details),
   toRow,
 }) {
@@ -54,8 +96,6 @@ export function filterDisplayableTransactions({
 
     if (!paymentDetails || typeof paymentDetails !== 'object') continue;
 
-    const paymentType = tx.paymentType;
-    const paymentStatus = tx.paymentStatus;
     const isLRC20Payment = paymentDetails.isLRC20Payment;
     const hasSavedTokenData = tokens?.[paymentDetails.LRC20Token];
 
@@ -78,27 +118,18 @@ export function filterDisplayableTransactions({
       (!paymentDetails.completedSwaptoUSD || !lnFundingTxIds.has(tx.sparkID));
 
     // Static filters
-    if (
-      !enabledLRC20 &&
-      isLRC20Payment &&
-      paymentDetails.LRC20Token !== USDB_TOKEN_ID
-    )
-      continue;
-    if (paymentType === 'unknown') continue;
-    if (
-      paymentDetails.senderIdentityPublicKey ===
-      process.env.SPARK_IDENTITY_PUBKEY
-    )
-      continue;
     if (shownTxs.has(tx.sparkID)) continue;
-    if (isLRC20Payment && !hasSavedTokenData) continue;
-    if (paymentStatus === 'failed') continue;
     if (
-      paymentType === 'lightning' &&
-      tx.status === 'LIGHTNING_PAYMENT_INITIATED'
+      !isDisplayableRow({
+        tx,
+        details: paymentDetails,
+        enabledLRC20,
+        tokens,
+        actionIndex,
+        includeFailed: false,
+      })
     )
       continue;
-    if (isFlashnetTransfer(tx.sparkID)) continue;
 
     // Scroll position filters
     if (
@@ -122,7 +153,16 @@ export function filterDisplayableTransactions({
 
     shownTxs.add(tx.sparkID);
 
-    result.push(toRow ? toRow(tx, paymentDetails, showSwapConversion) : tx);
+    result.push(
+      toRow
+        ? toRow(
+            tx,
+            paymentDetails,
+            showSwapConversion,
+            actionIndex?.leadKinds?.get(baseId(tx.sparkID)) ?? null,
+          )
+        : tx,
+    );
   }
 
   return result;

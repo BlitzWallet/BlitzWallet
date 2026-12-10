@@ -3019,7 +3019,8 @@
         "valueWhenSent": "Wert beim Senden",
         "valueWhenReceived": "Wert beim Empfang",
         "rateAtTime": "Kurs zum Zeitpunkt",
-        "valueToday": "Heutiger Wert"
+        "valueToday": "Heutiger Wert",
+        "steps": "Schritte"
       },
       "explorePage": {
         "timeLeft": "({{time}} verbleibend)",

@@ -3049,7 +3049,8 @@
         "valueWhenSent": "Стоимость на момент отправки",
         "valueWhenReceived": "Стоимость на момент получения",
         "rateAtTime": "Курс на тот момент",
-        "valueToday": "Стоимость сегодня"
+        "valueToday": "Стоимость сегодня",
+        "steps": "Этапы"
       },
       "explorePage": {
         "timeLeft": "(осталось {{time}})",

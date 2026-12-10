@@ -4,11 +4,13 @@
 // SAR state lives entirely in the DB (getPendingSpendAndReplaceFundingLegs).
 // This module only keeps an auth getter registered by React; it snapshots the
 // current centralized keys for each correlation pass and does not store key
-// material in module scope. This module intentionally does NOT import
-// transactions.js (the db handle is always passed in) to avoid an import cycle.
+// material in module scope. It intentionally does NOT import transactions.js
+// (the db handle is always passed in) to avoid an import cycle; the link module
+// is imported only for its runtime write (never called at module scope).
 import fetchBackend from '../../../db/handleBackend';
 import i18next from 'i18next';
 import { getPendingSpendAndReplaceFundingLegs } from './spendAndReplaceStorage';
+import { linkTxs } from './handleFlashnetTransferIds';
 
 let getAuthSnapshot = null;
 
@@ -157,21 +159,32 @@ export const labelSpendAndReplaceIncoming = async (transactions, db) => {
       return;
     }
 
-    const incomingHashes = new Set();
-    for (const r of settled) {
-      if (r.status === 'fulfilled' && r.value) incomingHashes.add(r.value);
+    // Keyed by incoming hash so a match can also name its funding leg (the SAR
+    // group lead) without re-indexing the settled results.
+    const legByIncomingHash = new Map();
+    for (let i = 0; i < settled.length; i++) {
+      const r = settled[i];
+      if (r.status === 'fulfilled' && r.value) {
+        legByIncomingHash.set(r.value, legs[i]?.funding_leg_spark_id);
+      }
     }
-    if (!incomingHashes.size) return;
+    if (!legByIncomingHash.size) return;
 
     // 5. Label each candidate whose id matches a returned incoming hash.
     for (const { tx, details } of candidates) {
-      if (!incomingHashes.has(tx.id)) continue;
+      if (!legByIncomingHash.has(tx.id)) continue;
       details.description = i18next.t(
         'screens.inAccount.sendAndReplace.acceptingDescription',
       );
       details.isSARIncoming = true;
       if (typeof tx.details === 'string') tx.details = details;
       tx.paymentStatus = 'completed';
+
+      const fundingLegId = legByIncomingHash.get(tx.id);
+      if (fundingLegId) {
+        // The incoming BTC is the funding leg's step, not its own action row.
+        linkTxs({ groupId: fundingLegId, kind: 'sar', legs: [tx.id] });
+      }
     }
   } catch (e) {
     // Never throw into the write path.

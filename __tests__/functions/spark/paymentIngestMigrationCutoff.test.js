@@ -14,6 +14,7 @@ jest.mock('../../../app/functions/localStorage', () => ({
 }));
 
 jest.mock('../../../app/functions/spark/handleFlashnetTransferIds', () => ({
+  ensureLinksLoaded: jest.fn(async () => {}),
   isFlashnetTransfer: () => false,
 }));
 

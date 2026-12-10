@@ -13,6 +13,7 @@ import { getCurrentMarketRate, SNAPSHOT_WINDOW_MS } from '../money';
 
 export const SPARK_TRANSACTIONS_DATABASE_NAME = 'SPARK_INFORMATION_DATABASE';
 export const SPARK_TRANSACTIONS_TABLE_NAME = 'SPARK_TRANSACTIONS';
+export const TX_LINKS_TABLE_NAME = 'tx_links';
 export const LIGHTNING_REQUEST_IDS_TABLE_NAME = 'LIGHTNING_REQUEST_IDS';
 export const SPARK_REQUEST_IDS_TABLE_NAME = 'SPARK_REQUEST_IDS';
 export const sparkTransactionsEventEmitter = new EventEmitter();
@@ -264,6 +265,16 @@ export const initializeSparkDatabase = async () => {
         accountId TEXT NOT NULL,
         details TEXT NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS ${TX_LINKS_TABLE_NAME} (
+        sparkID TEXT PRIMARY KEY,
+        groupId TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        role TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_tx_links_group
+      ON ${TX_LINKS_TABLE_NAME} (groupId);
 
       CREATE TABLE IF NOT EXISTS ${LIGHTNING_REQUEST_IDS_TABLE_NAME} (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -700,6 +711,27 @@ const DATE_OFFSETS = {
   '1y': 365 * 24 * 60 * 60 * 1000,
 };
 
+// sparkIDs that must never render as their own activity row: explicit hidden
+// legs, plus legs whose lead row is stored. Orphan legs (lead row missing, e.g.
+// the auto-convert's USDB row was never written) are NOT suppressed, so they
+// still render as their own row.
+// ponytail: joins compare the bare sparkID, so a token lead stored as
+// "hash:vout" is not found here (JS checks use baseId()). Leave as is unless a
+// token lead ever becomes a linked lead.
+export const SUPPRESSED_IDS_SQL = `SELECT l.sparkID FROM ${TX_LINKS_TABLE_NAME} l
+  WHERE l.kind = 'hidden'
+     OR (
+       l.role = 'leg'
+       AND EXISTS (
+         SELECT 1 FROM ${TX_LINKS_TABLE_NAME} lead
+         WHERE lead.groupId = l.groupId
+           AND lead.role = 'lead'
+           AND lead.sparkID IN (
+             SELECT sparkID FROM ${SPARK_TRANSACTIONS_TABLE_NAME}
+           )
+       )
+     )`;
+
 const TYPE_SQL = {
   Lightning: { clause: `paymentType = ?`, params: ['lightning'] },
   Bitcoin: { clause: `paymentType = ?`, params: ['bitcoin'] },
@@ -710,7 +742,7 @@ const TYPE_SQL = {
   },
   Gifts: { clause: `json_extract(details, '$.isGift') = 1`, params: [] },
   Swaps: {
-    clause: `(json_extract(details, '$.showSwapLabel') = 1 OR (json_extract(details, '$.isLRC20Payment') = 1 AND json_extract(details, '$.direction') = 'OUTGOING' AND paymentType IN ('lightning', 'bitcoin')))`,
+    clause: `(json_extract(details, '$.showSwapLabel') = 1 OR (json_extract(details, '$.isLRC20Payment') = 1 AND json_extract(details, '$.direction') = 'OUTGOING' AND paymentType IN ('lightning', 'bitcoin'))) OR sparkID IN (SELECT sparkID FROM ${TX_LINKS_TABLE_NAME} WHERE role = 'lead')`,
     params: [],
   },
   Savings: { clause: `json_extract(details, '$.isSavings') = 1`, params: [] },
@@ -959,6 +991,10 @@ export const getTransactionsInRange = async ({
     }
 
     conditions.push(EXCLUDE_SAVINGS_TRANSFER_SQL);
+
+    // Activity-linked legs are plumbing, not spending: analytics must not count
+    // a manual swap's outgoing leg or a stored auto-convert funding leg.
+    conditions.push(`sparkID NOT IN (${SUPPRESSED_IDS_SQL})`);
 
     const query = `SELECT * FROM ${SPARK_TRANSACTIONS_TABLE_NAME}
       WHERE ${conditions.join(' AND ')}
@@ -1994,6 +2030,167 @@ export const deleteSparkTransactionTable = async () => {
     return true;
   } catch (error) {
     console.error('Error deleting spark_transactions table:', error);
+    return false;
+  }
+};
+
+// --- tx_links: one activity row per user action ------------------------------
+// A link row ties a stored Spark tx (a "leg", e.g. a swap's outgoing leg) to the
+// row the user actually performed (the "lead"). Lists hide legs whose lead is
+// present and show the rest; the detail sheet lists the group as Steps.
+
+export const insertTxLinks = async rows => {
+  const list = (rows || []).filter(
+    row => row?.sparkID && row?.groupId && row?.kind && row?.role,
+  );
+  if (!list.length) return true;
+
+  return runSerializedSparkDbWrite(async () => {
+    try {
+      await ensureSparkDatabaseReady();
+      // The startup link migration can run before initializeSparkDatabase
+      // (fired un-awaited from splash) has created this table on an upgrade.
+      await sqlLiteDB.execAsync(
+        `CREATE TABLE IF NOT EXISTS ${TX_LINKS_TABLE_NAME} (sparkID TEXT PRIMARY KEY, groupId TEXT NOT NULL, kind TEXT NOT NULL, role TEXT NOT NULL);`,
+      );
+      await sqlLiteDB.execAsync('BEGIN');
+      for (const row of list) {
+        await sqlLiteDB.runAsync(
+          `INSERT OR IGNORE INTO ${TX_LINKS_TABLE_NAME} (sparkID, groupId, kind, role) VALUES (?, ?, ?, ?)`,
+          [
+            String(row.sparkID),
+            String(row.groupId),
+            String(row.kind),
+            String(row.role),
+          ],
+        );
+      }
+      await sqlLiteDB.execAsync('COMMIT');
+      return true;
+    } catch (error) {
+      console.error('Error inserting tx links:', error);
+      try {
+        await sqlLiteDB.execAsync('ROLLBACK');
+      } catch (rollbackError) {
+        console.error('Error rolling back tx links insert:', rollbackError);
+      }
+      return false;
+    }
+  });
+};
+
+// A live flow knows better than the migration/re-link (e.g. it learns the real
+// lead row after the leg was already written), so this overwrites the row.
+export const promoteTxLink = async row => {
+  if (!row?.sparkID || !row?.groupId || !row?.kind || !row?.role) return false;
+
+  return runSerializedSparkDbWrite(async () => {
+    try {
+      await ensureSparkDatabaseReady();
+      await sqlLiteDB.runAsync(
+        `INSERT OR REPLACE INTO ${TX_LINKS_TABLE_NAME} (sparkID, groupId, kind, role) VALUES (?, ?, ?, ?)`,
+        [
+          String(row.sparkID),
+          String(row.groupId),
+          String(row.kind),
+          String(row.role),
+        ],
+      );
+      return true;
+    } catch (error) {
+      console.error('Error promoting tx link:', error);
+      return false;
+    }
+  });
+};
+
+export const getLinkedLegIds = async () => {
+  try {
+    await ensureSparkDatabaseReady();
+    const rows = await sqlLiteDB.getAllAsync(
+      `SELECT sparkID FROM ${TX_LINKS_TABLE_NAME} WHERE role = 'leg'`,
+    );
+    return (rows || []).map(row => row.sparkID);
+  } catch (error) {
+    console.error('Error fetching linked leg ids:', error);
+    return [];
+  }
+};
+
+// Everything the activity list needs next to the tx rows: which ids to hide and
+// which lead rows are swaps. Read-time decision, so the order rows and links
+// arrive in does not matter.
+export const getActionIndex = async () => {
+  const empty = { suppressedIds: new Set(), leadKinds: new Map() };
+  try {
+    await ensureSparkDatabaseReady();
+    const [links, suppressed] = await Promise.all([
+      sqlLiteDB.getAllAsync(
+        `SELECT sparkID, kind, role FROM ${TX_LINKS_TABLE_NAME}`,
+      ),
+      sqlLiteDB.getAllAsync(SUPPRESSED_IDS_SQL),
+    ]);
+
+    const leadKinds = new Map();
+    for (const row of links || []) {
+      if (row.role === 'lead') leadKinds.set(row.sparkID, row.kind);
+    }
+
+    return {
+      suppressedIds: new Set((suppressed || []).map(row => row.sparkID)),
+      leadKinds,
+    };
+  } catch (error) {
+    console.error('Error building action index:', error);
+    // Never blank the list because the index failed; show today's behaviour.
+    return empty;
+  }
+};
+
+// Every stored tx in the same link group, oldest first. [] when the id is not
+// linked at all.
+export const getActionSteps = async sparkID => {
+  if (!sparkID) return [];
+
+  try {
+    await ensureSparkDatabaseReady();
+    const link = await sqlLiteDB.getAllAsync(
+      `SELECT groupId FROM ${TX_LINKS_TABLE_NAME} WHERE sparkID = ? LIMIT 1`,
+      [String(sparkID)],
+    );
+    if (!link?.length) return [];
+
+    // ponytail: bare sparkID join; a token lead stored as "hash:vout" is not
+    // matched, same ceiling as SUPPRESSED_IDS_SQL.
+    const rows = await sqlLiteDB.getAllAsync(
+      `SELECT t.* FROM ${SPARK_TRANSACTIONS_TABLE_NAME} t
+       INNER JOIN ${TX_LINKS_TABLE_NAME} l ON l.sparkID = t.sparkID
+       WHERE l.groupId = ?
+       ORDER BY json_extract(t.details, '$.time') ASC`,
+      [link[0].groupId],
+    );
+
+    return (rows || []).map(row => {
+      if (typeof row.details !== 'string') return row;
+      try {
+        return { ...row, details: JSON.parse(row.details) };
+      } catch {
+        return row;
+      }
+    });
+  } catch (error) {
+    console.error('Error fetching action steps:', error);
+    return [];
+  }
+};
+
+export const deleteTxLinksTable = async () => {
+  try {
+    await ensureSparkDatabaseReady();
+    await sqlLiteDB.execAsync(`DROP TABLE IF EXISTS ${TX_LINKS_TABLE_NAME}`);
+    return true;
+  } catch (error) {
+    console.error('Error deleting tx_links table:', error);
     return false;
   }
 };

@@ -41,8 +41,9 @@ import {
   updateSparkTransactionDetails,
 } from '../app/functions/spark/transactions';
 import {
+  ensureLinksLoaded,
   isFlashnetTransfer,
-  loadSavedTransferIds,
+  relinkFromFlashnetHistoryOnce,
 } from '../app/functions/spark/handleFlashnetTransferIds';
 import { useAuthContext } from './authContext';
 import { listClawbackableTransfers } from '../app/functions/spark/flashnet';
@@ -618,7 +619,8 @@ export function FlashnetProvider({ children }) {
       handleAutoSwap,
     );
 
-    loadSavedTransferIds();
+    // Load linked legs (and migrate the legacy set) before ingest can run.
+    ensureLinksLoaded().catch(console.warn);
 
     return () => {
       flashnetAutoSwapsEventListener.off(
@@ -627,6 +629,28 @@ export function FlashnetProvider({ children }) {
       );
     };
   }, []);
+
+  // Rebuild swap links from Flashnet history once per account (restore,
+  // reinstall, existing installs). Needs the wallet unlocked and connected, so
+  // it can't run from the mount effect above. Best-effort; flag is per pubkey.
+  useEffect(() => {
+    const identityPubKey = sparkInformation.identityPubKey;
+    if (
+      !sparkInformation.didConnectToFlashnet ||
+      !currentWalletMnemoinc ||
+      !identityPubKey
+    )
+      return;
+    ensureLinksLoaded()
+      .then(() =>
+        relinkFromFlashnetHistoryOnce(currentWalletMnemoinc, identityPubKey),
+      )
+      .catch(console.warn);
+  }, [
+    sparkInformation.didConnectToFlashnet,
+    sparkInformation.identityPubKey,
+    currentWalletMnemoinc,
+  ]);
 
   useEffect(() => {
     if (

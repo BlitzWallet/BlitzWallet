@@ -26,10 +26,14 @@ import {
 } from '../../constants';
 import {
   isFlashnetTransfer,
+  linkTxs,
   setFlashnetTransfer,
 } from './handleFlashnetTransferIds';
 import { getLocalStorageItem, setLocalStorageItem } from '../localStorage';
-import { bulkUpdateSparkTransactions } from './transactions';
+import {
+  bulkUpdateSparkTransactions,
+  getSparkTransactionBySparkId,
+} from './transactions';
 import { decode } from '../decodeBolt11';
 import fetchBackend from '../../../db/handleBackend';
 import { privateKeyFromSeedWords } from '../nostrCompatability';
@@ -1005,9 +1009,14 @@ export const completeSwapConfirmation = async (
         ''
       : lightningRequest?.description || '';
 
-    // Clear funding and ln payment from tx list
-    setFlashnetTransfer(swap.inboundTransferId);
-    if (txDetails?.id) setFlashnetTransfer(txDetails.id);
+    // Clear funding and ln payment from tx list: the USDB row is the lead, the
+    // LN funding receive and the pool leg are its steps.
+    linkTxs({
+      groupId: swap.outboundTransferId,
+      kind: 'autoConvert',
+      lead: swap.outboundTransferId,
+      legs: [swap.inboundTransferId, txDetails?.id].filter(Boolean),
+    });
 
     const tx = {
       id: swap.outboundTransferId,
@@ -1160,7 +1169,20 @@ export const retryPendingSwapConfirmations = async (mnemoinc, sparkInfoRef) => {
             continue;
           }
         } else {
-          if (isFlashnetTransfer(swap.inboundTransferId)) {
+          // Completed = the USDB lead row carries ln_funding_id. Don't use
+          // isFlashnetTransfer here: the Flashnet history re-link marks every
+          // executed swap's inbound leg, including unconfirmed ones.
+          const leadRow = await getSparkTransactionBySparkId(
+            swap.outboundTransferId,
+            sparkInfoRef.current?.identityPubKey,
+          );
+          let alreadyCompleted = false;
+          try {
+            alreadyCompleted = Boolean(
+              JSON.parse(leadRow?.details || '{}')?.ln_funding_id,
+            );
+          } catch {}
+          if (alreadyCompleted) {
             console.log('[Swap Retry] Already completed, removing');
             await removePendingSwapConfirmation(sparkRequestID);
             continue;
