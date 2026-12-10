@@ -3,8 +3,10 @@ import {
   shouldWaitForContactTag,
 } from '../../app/functions/toast/awaitContactTag';
 
+import { getSparkTransactionBySparkId } from '../../app/functions/spark/transactions';
+
 jest.mock('../../app/functions/spark/transactions', () => ({
-  getSingleSparkTransaction: jest.fn(),
+  getSparkTransactionBySparkId: jest.fn(),
 }));
 
 const base = {
@@ -43,6 +45,14 @@ describe('shouldWaitForContactTag', () => {
       }),
     ).toBe(false);
   });
+  it('no wait for a labeled spend-and-replace incoming', () => {
+    expect(
+      shouldWaitForContactTag({
+        ...base,
+        details: { direction: 'INCOMING', isSARIncoming: true },
+      }),
+    ).toBe(false);
+  });
   it('no wait when contactCount 0', () => {
     expect(shouldWaitForContactTag({ ...base, contactCount: 0 })).toBe(false);
   });
@@ -56,7 +66,19 @@ describe('awaitContactTag', () => {
       sendingUUID: 'abc',
     });
     expect(sleep).toHaveBeenCalledWith(1500);
-    expect(readTx).toHaveBeenCalledWith('id1');
+    expect(readTx).toHaveBeenCalledWith('id1', undefined);
+  });
+  it('default reader looks up by sparkID + account and parses details', async () => {
+    getSparkTransactionBySparkId.mockResolvedValue({
+      sparkID: 'hash',
+      details: JSON.stringify({ sendingUUID: 'abc' }),
+    });
+    const res = await awaitContactTag('hash', {
+      accountId: 'acct',
+      sleep: async () => {},
+    });
+    expect(getSparkTransactionBySparkId).toHaveBeenCalledWith('hash', 'acct');
+    expect(res).toEqual({ sendingUUID: 'abc' });
   });
   it('returns null when tx missing', async () => {
     const res = await awaitContactTag('id1', {

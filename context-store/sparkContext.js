@@ -550,7 +550,9 @@ const SparkWalletProvider = ({ children }) => {
           // 1.5s, off the UI lane, then re-read the tx for the tag.
           (async () => {
             try {
-              const merged = await awaitContactTag(parsedTx.sparkID);
+              const merged = await awaitContactTag(parsedTx.sparkID, {
+                accountId: parsedTx.accountId,
+              });
               const d = { ...details, ...(merged || {}) };
               if (isOnSendScreen()) return;
               if (bitcoinOnlyModeRef.current && d.LRC20Token) return;

@@ -1,4 +1,4 @@
-import { getSingleSparkTransaction } from '../spark/transactions';
+import { getSparkTransactionBySparkId } from '../spark/transactions';
 
 // A contact's payment is tagged (sendingUUID / remoteContactPayment) by a
 // message that can land just after the transfer. Only an untagged incoming
@@ -12,7 +12,20 @@ export const shouldWaitForContactTag = ({
   details?.direction === 'INCOMING' &&
   !details.sendingUUID &&
   !details.remoteContactPayment &&
+  // Spend-and-replace incomings are labeled by the app, never a contact payment.
+  !details.isSARIncoming &&
   contactCount > 0;
+
+// sparkID is the Spark transfer id column, not the integer row id.
+const readBySparkId = async (sparkID, accountId) => {
+  const row = await getSparkTransactionBySparkId(sparkID, accountId);
+  if (!row) return null;
+  try {
+    return { ...row, details: JSON.parse(row.details) };
+  } catch {
+    return { ...row, details: null };
+  }
+};
 
 const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -22,10 +35,11 @@ export const awaitContactTag = async (
   sparkID,
   {
     delayMs = 1500,
-    readTx = getSingleSparkTransaction,
+    accountId,
+    readTx = readBySparkId,
     sleep = defaultSleep,
   } = {},
 ) => {
   await sleep(delayMs);
-  return (await readTx(sparkID))?.details ?? null;
+  return (await readTx(sparkID, accountId))?.details ?? null;
 };
