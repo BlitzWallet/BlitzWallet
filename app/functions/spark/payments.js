@@ -31,7 +31,7 @@ import {
   EXPLICIT_FEE_SEND_BUFFER,
   usdToBtcSwapAmountIn,
 } from './swapAmountUtils';
-import { setFlashnetTransfer } from './handleFlashnetTransferIds';
+import { linkTxs, unlinkTxs } from './handleFlashnetTransferIds';
 import {
   addSingleUnpaidSparkLightningTransaction,
   bulkUpdateSparkTransactions,
@@ -83,6 +83,10 @@ export const sparkPaymenWrapper = async ({
   intentId,
 }) => {
   let fundsMoved = false;
+  // Set when this send is funded by a BTC<->USD swap: the payment row becomes
+  // the swap group's lead once its id is known.
+  let swapOutboundTransferId = null;
+  let swapLeadLinked = false;
   try {
     console.log('Begining spark payment');
     let sendIntentId = intentId;
@@ -432,7 +436,12 @@ export const sparkPaymenWrapper = async ({
         fundsMoved = true;
 
         const outboundTransferId = executionResponse.swap.outboundTransferId;
-        setFlashnetTransfer(outboundTransferId);
+        swapOutboundTransferId = outboundTransferId;
+        linkTxs({
+          groupId: outboundTransferId,
+          kind: 'paySwap',
+          legs: [outboundTransferId],
+        });
 
         const userSwaps = await getUserSwapHistory(mnemonic, 5);
 
@@ -442,7 +451,11 @@ export const sparkPaymenWrapper = async ({
           );
 
           if (swap) {
-            setFlashnetTransfer(swap.inboundTransferId);
+            linkTxs({
+              groupId: outboundTransferId,
+              kind: 'paySwap',
+              legs: [swap.inboundTransferId],
+            });
           }
         }
 
@@ -624,6 +637,14 @@ export const sparkPaymenWrapper = async ({
     }
     if (sparkInformation.identityPubKey) {
       await bulkUpdateSparkTransactions([response], 'paymentWrapperTx', 0);
+      if (swapOutboundTransferId && response?.id) {
+        linkTxs({
+          groupId: swapOutboundTransferId,
+          kind: 'paySwap',
+          lead: response.id,
+        });
+        swapLeadLinked = true;
+      }
     }
 
     return {
@@ -635,6 +656,11 @@ export const sparkPaymenWrapper = async ({
     };
   } catch (err) {
     console.log('Send lightning payment error', err);
+    // The swap ran but the payment row never became its lead: show the swap
+    // legs so the user can see where their money went.
+    if (swapOutboundTransferId && !swapLeadLinked) {
+      unlinkTxs(swapOutboundTransferId);
+    }
     return {
       didWork: false,
       error: err.message,

@@ -31,6 +31,7 @@ import useDebounce from '../../../../hooks/useDebounce';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { bulkUpdateSparkTransactions } from '../../../../functions/spark/transactions';
+import { linkTxs } from '../../../../functions/spark/handleFlashnetTransferIds';
 import {
   formatFiat,
   formatSats,
@@ -797,6 +798,14 @@ export default function SwapFlowHalfModal({
             [incomingTransfer, outgoingTransfer],
             'fullUpdate',
           );
+          // The user did a swap: the incoming row is the action, the outgoing
+          // row is its step.
+          linkTxs({
+            groupId: swap.outboundTransferId,
+            kind: 'swap',
+            lead: swap.outboundTransferId,
+            legs: [swap.inboundTransferId],
+          });
         }
       } else {
         const errorInfo = handleFlashnetError({

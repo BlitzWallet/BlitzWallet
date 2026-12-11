@@ -13,6 +13,7 @@ import { getCurrentMarketRate, SNAPSHOT_WINDOW_MS } from '../money';
 
 export const SPARK_TRANSACTIONS_DATABASE_NAME = 'SPARK_INFORMATION_DATABASE';
 export const SPARK_TRANSACTIONS_TABLE_NAME = 'SPARK_TRANSACTIONS';
+export const TX_LINKS_TABLE_NAME = 'tx_links';
 export const LIGHTNING_REQUEST_IDS_TABLE_NAME = 'LIGHTNING_REQUEST_IDS';
 export const SPARK_REQUEST_IDS_TABLE_NAME = 'SPARK_REQUEST_IDS';
 export const sparkTransactionsEventEmitter = new EventEmitter();
@@ -264,6 +265,16 @@ export const initializeSparkDatabase = async () => {
         accountId TEXT NOT NULL,
         details TEXT NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS ${TX_LINKS_TABLE_NAME} (
+        sparkID TEXT PRIMARY KEY,
+        groupId TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        role TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_tx_links_group
+      ON ${TX_LINKS_TABLE_NAME} (groupId);
 
       CREATE TABLE IF NOT EXISTS ${LIGHTNING_REQUEST_IDS_TABLE_NAME} (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -700,6 +711,40 @@ const DATE_OFFSETS = {
   '1y': 365 * 24 * 60 * 60 * 1000,
 };
 
+// SQL twin of isTwoSidedRow (filterTransactions.js): a side of a manual
+// BTC<->USD swap (Buy/Sell) or of spend-and-replace (Funding/Replacement).
+// Both sides always show in the list. Auto-convert's USDB row carries
+// ln_funding_id and is a one-row payment action instead.
+export const twoSidedRowSql = col => `(
+  (json_extract(${col}, '$.showSwapLabel') = 1
+    AND json_extract(${col}, '$.ln_funding_id') IS NULL)
+  OR json_extract(${col}, '$.isSARIncoming') = 1
+)`;
+
+// Payment actions (pay-with-swap, gifts, auto-convert, ...) show one row: their
+// swap legs never render on their own. The one exception is a failed action,
+// so the user can see where the money went: a leg shows when its group's lead
+// row is failed or missing (e.g. the auto-convert's USDB row was never
+// written). A group with no lead yet (in flight, or legacy 'hidden') stays
+// hidden; flows that fail before writing a lead call unlinkTxs so the legs
+// show. Two-sided rows (manual swaps, spend-and-replace) are never hidden,
+// whatever their links say. A restored wallet has no links or flags: it just
+// shows every transfer.
+// ponytail: joins compare the bare sparkID, so a token lead stored as
+// "hash:vout" is not found here (JS checks use baseId()). Leave as is unless a
+// token lead ever becomes a linked lead.
+export const SUPPRESSED_IDS_SQL = `SELECT l.sparkID FROM ${TX_LINKS_TABLE_NAME} l
+  LEFT JOIN ${SPARK_TRANSACTIONS_TABLE_NAME} self ON self.sparkID = l.sparkID
+  WHERE l.role = 'leg'
+    AND NOT COALESCE(${twoSidedRowSql('self.details')}, 0)
+    AND NOT EXISTS (
+      SELECT 1 FROM ${TX_LINKS_TABLE_NAME} lead
+      LEFT JOIN ${SPARK_TRANSACTIONS_TABLE_NAME} t ON t.sparkID = lead.sparkID
+      WHERE lead.groupId = l.groupId
+        AND lead.role = 'lead'
+        AND (t.sparkID IS NULL OR t.paymentStatus = 'failed')
+    )`;
+
 const TYPE_SQL = {
   Lightning: { clause: `paymentType = ?`, params: ['lightning'] },
   Bitcoin: { clause: `paymentType = ?`, params: ['bitcoin'] },
@@ -710,7 +755,7 @@ const TYPE_SQL = {
   },
   Gifts: { clause: `json_extract(details, '$.isGift') = 1`, params: [] },
   Swaps: {
-    clause: `(json_extract(details, '$.showSwapLabel') = 1 OR (json_extract(details, '$.isLRC20Payment') = 1 AND json_extract(details, '$.direction') = 'OUTGOING' AND paymentType IN ('lightning', 'bitcoin')))`,
+    clause: `(json_extract(details, '$.showSwapLabel') = 1 OR (json_extract(details, '$.isLRC20Payment') = 1 AND json_extract(details, '$.direction') = 'OUTGOING' AND paymentType IN ('lightning', 'bitcoin'))) OR sparkID IN (SELECT sparkID FROM ${TX_LINKS_TABLE_NAME} WHERE role = 'lead')`,
     params: [],
   },
   Savings: { clause: `json_extract(details, '$.isSavings') = 1`, params: [] },
@@ -960,6 +1005,12 @@ export const getTransactionsInRange = async ({
 
     conditions.push(EXCLUDE_SAVINGS_TRANSFER_SQL);
 
+    // Activity-linked legs are plumbing, not spending: analytics must not count
+    // a stored auto-convert funding leg. Manual swaps and spend-and-replace are
+    // conversions between the user's own balances, not spending or income.
+    conditions.push(`sparkID NOT IN (${SUPPRESSED_IDS_SQL})`);
+    conditions.push(`NOT COALESCE(${twoSidedRowSql('details')}, 0)`);
+
     const query = `SELECT * FROM ${SPARK_TRANSACTIONS_TABLE_NAME}
       WHERE ${conditions.join(' AND ')}
       ORDER BY json_extract(details, '$.time') DESC${
@@ -999,7 +1050,7 @@ export const getBulkPaymentGroupTransferIds = async accountId => {
     await ensureSparkDatabaseReady();
 
     const query = `
-      SELECT json_extract(details, '$.sparkTransferIds') as sparkTransferIds
+      SELECT sparkID, json_extract(details, '$.sparkTransferIds') as sparkTransferIds
       FROM ${SPARK_TRANSACTIONS_TABLE_NAME}
       WHERE accountId = ?
       AND json_extract(details, '$.isBulkPayment') = 1
@@ -1009,6 +1060,9 @@ export const getBulkPaymentGroupTransferIds = async accountId => {
     const transferIds = new Set();
 
     for (const row of rows) {
+      // A USD bulk send is one token tx (row id = its hash) with an output per
+      // recipient; ingest keys outputs 2+ as `${hash}:n` and hides them by hash.
+      if (row.sparkID) transferIds.add(row.sparkID);
       try {
         const ids = JSON.parse(row.sparkTransferIds);
         if (Array.isArray(ids)) {
@@ -1788,12 +1842,25 @@ export const bulkUpdateSparkTransactions = async (transactions, ...data) => {
             ...tempDetails,
             ...processedTx.details,
           });
-          const paymentStatus = resolvePaymentStatusForUpdate(
+          let paymentStatus = resolvePaymentStatusForUpdate(
             processedTx.paymentStatus,
             existingTx.paymentStatus,
             processedTx.paymentType,
             processedTx.details,
           );
+          // A Flashnet stablecoin order (spend-and-replace funding, USD->LN) is
+          // done when the orchestrator says so, not when its token transfer
+          // settles. Only checkFlashnetStablecoinStatusLogic (which always
+          // writes runcount) may complete it; it and SAR incoming labeling only
+          // run on pending rows. Breez ingest can race the row's first write.
+          if (
+            paymentStatus === 'completed' &&
+            existingTx.paymentStatus === 'pending' &&
+            processedTx.details?.runcount == null &&
+            JSON.parse(mergedDetails).isFlashnetStablecoin === true
+          ) {
+            paymentStatus = 'pending';
+          }
           const paymentType = resolvePaymentTypeForUpdate(
             processedTx.paymentType,
             existingTx.paymentType,
@@ -1994,6 +2061,137 @@ export const deleteSparkTransactionTable = async () => {
     return true;
   } catch (error) {
     console.error('Error deleting spark_transactions table:', error);
+    return false;
+  }
+};
+
+// --- tx_links: one activity row per user action ------------------------------
+// A link row ties a stored Spark tx (a "leg", e.g. a swap's outgoing leg) to the
+// row the user actually performed (the "lead"). Lists hide legs unless the
+// action failed (SUPPRESSED_IDS_SQL).
+
+export const insertTxLinks = async rows => {
+  const list = (rows || []).filter(
+    row => row?.sparkID && row?.groupId && row?.kind && row?.role,
+  );
+  if (!list.length) return true;
+
+  return runSerializedSparkDbWrite(async () => {
+    try {
+      await ensureSparkDatabaseReady();
+      // The startup link migration can run before initializeSparkDatabase
+      // (fired un-awaited from splash) has created this table on an upgrade.
+      await sqlLiteDB.execAsync(
+        `CREATE TABLE IF NOT EXISTS ${TX_LINKS_TABLE_NAME} (sparkID TEXT PRIMARY KEY, groupId TEXT NOT NULL, kind TEXT NOT NULL, role TEXT NOT NULL);`,
+      );
+      await sqlLiteDB.execAsync('BEGIN');
+      for (const row of list) {
+        await sqlLiteDB.runAsync(
+          `INSERT OR IGNORE INTO ${TX_LINKS_TABLE_NAME} (sparkID, groupId, kind, role) VALUES (?, ?, ?, ?)`,
+          [
+            String(row.sparkID),
+            String(row.groupId),
+            String(row.kind),
+            String(row.role),
+          ],
+        );
+      }
+      await sqlLiteDB.execAsync('COMMIT');
+      return true;
+    } catch (error) {
+      console.error('Error inserting tx links:', error);
+      try {
+        await sqlLiteDB.execAsync('ROLLBACK');
+      } catch (rollbackError) {
+        console.error('Error rolling back tx links insert:', rollbackError);
+      }
+      return false;
+    }
+  });
+};
+
+// A live flow knows better than the migration (e.g. it learns the real
+// lead row after the leg was already written), so this overwrites the row.
+export const promoteTxLink = async row => {
+  if (!row?.sparkID || !row?.groupId || !row?.kind || !row?.role) return false;
+
+  return runSerializedSparkDbWrite(async () => {
+    try {
+      await ensureSparkDatabaseReady();
+      await sqlLiteDB.runAsync(
+        `INSERT OR REPLACE INTO ${TX_LINKS_TABLE_NAME} (sparkID, groupId, kind, role) VALUES (?, ?, ?, ?)`,
+        [
+          String(row.sparkID),
+          String(row.groupId),
+          String(row.kind),
+          String(row.role),
+        ],
+      );
+      return true;
+    } catch (error) {
+      console.error('Error promoting tx link:', error);
+      return false;
+    }
+  });
+};
+
+export const getLinkedLegIds = async () => {
+  try {
+    await ensureSparkDatabaseReady();
+    const rows = await sqlLiteDB.getAllAsync(
+      `SELECT sparkID FROM ${TX_LINKS_TABLE_NAME} WHERE role = 'leg'`,
+    );
+    return (rows || []).map(row => row.sparkID);
+  } catch (error) {
+    console.error('Error fetching linked leg ids:', error);
+    return [];
+  }
+};
+
+// The ids the activity lists must hide. Read-time decision, so the order rows
+// and links arrive in does not matter.
+export const getActionIndex = async () => {
+  try {
+    await ensureSparkDatabaseReady();
+    const suppressed = await sqlLiteDB.getAllAsync(SUPPRESSED_IDS_SQL);
+    return {
+      suppressedIds: new Set((suppressed || []).map(row => row.sparkID)),
+    };
+  } catch (error) {
+    console.error('Error building action index:', error);
+    // Never blank the list because the index failed; show today's behaviour.
+    return { suppressedIds: new Set() };
+  }
+};
+
+// Drops a whole link group so its legs render as plain rows. Used when an
+// action fails before its lead row is written (the swap ran, the payment
+// didn't). Serialized after any pending linkTxs write for the same group.
+export const deleteTxLinkGroup = async groupId => {
+  if (!groupId) return false;
+
+  return runSerializedSparkDbWrite(async () => {
+    try {
+      await ensureSparkDatabaseReady();
+      await sqlLiteDB.runAsync(
+        `DELETE FROM ${TX_LINKS_TABLE_NAME} WHERE groupId = ?`,
+        [String(groupId)],
+      );
+      return true;
+    } catch (error) {
+      console.error('Error deleting tx link group:', error);
+      return false;
+    }
+  });
+};
+
+export const deleteTxLinksTable = async () => {
+  try {
+    await ensureSparkDatabaseReady();
+    await sqlLiteDB.execAsync(`DROP TABLE IF EXISTS ${TX_LINKS_TABLE_NAME}`);
+    return true;
+  } catch (error) {
+    console.error('Error deleting tx_links table:', error);
     return false;
   }
 };

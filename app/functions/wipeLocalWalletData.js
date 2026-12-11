@@ -12,6 +12,7 @@ import {
   deleteSparkContactsTransactionsTable,
   deleteSparkTransactionTable,
   deleteSpendAndReplaceTable,
+  deleteTxLinksTable,
   deleteUnpaidSparkLightningTransactionTable,
 } from './spark/transactions';
 import { deleteAccountBalanceSnapshotsTable } from './spark/balanceSnapshots';
@@ -72,6 +73,7 @@ const tableDeletes = [
   deleteTable,
   deletePOSTransactionsTable,
   deleteSparkTransactionTable,
+  deleteTxLinksTable,
   deleteUnpaidSparkLightningTransactionTable,
   deleteSparkContactsTransactionsTable,
   deleteSpendAndReplaceTable,

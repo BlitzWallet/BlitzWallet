@@ -21,15 +21,17 @@ import { getPublicKey } from 'nostr-tools';
 import i18next from 'i18next';
 import {
   FLASHNET_ERROR_CODE_REGEX,
-  FLASHNET_REFUND_REGEX,
   USDB_TOKEN_ID,
 } from '../../constants';
 import {
   isFlashnetTransfer,
-  setFlashnetTransfer,
+  linkTxs,
 } from './handleFlashnetTransferIds';
 import { getLocalStorageItem, setLocalStorageItem } from '../localStorage';
-import { bulkUpdateSparkTransactions } from './transactions';
+import {
+  bulkUpdateSparkTransactions,
+  getSparkTransactionBySparkId,
+} from './transactions';
 import { decode } from '../decodeBolt11';
 import fetchBackend from '../../../db/handleBackend';
 import { privateKeyFromSeedWords } from '../nostrCompatability';
@@ -442,11 +444,6 @@ export const executeSwap = async (
   } catch (error) {
     const errorDetails = formatError(error, 'executeSwap');
     console.warn('Execute swap error:', errorDetails);
-
-    const id = getRefundTxidFromErrormessage(error.message);
-    if (id) {
-      setFlashnetTransfer(id);
-    }
 
     // Check for auto-clawback results
     if (isFlashnetError(error) && error.wasClawbackAttempted()) {
@@ -1005,9 +1002,14 @@ export const completeSwapConfirmation = async (
         ''
       : lightningRequest?.description || '';
 
-    // Clear funding and ln payment from tx list
-    setFlashnetTransfer(swap.inboundTransferId);
-    if (txDetails?.id) setFlashnetTransfer(txDetails.id);
+    // Clear funding and ln payment from tx list: the USDB row is the lead, the
+    // LN funding receive and the pool leg are its steps.
+    linkTxs({
+      groupId: swap.outboundTransferId,
+      kind: 'autoConvert',
+      lead: swap.outboundTransferId,
+      legs: [swap.inboundTransferId, txDetails?.id].filter(Boolean),
+    });
 
     const tx = {
       id: swap.outboundTransferId,
@@ -1160,7 +1162,19 @@ export const retryPendingSwapConfirmations = async (mnemoinc, sparkInfoRef) => {
             continue;
           }
         } else {
-          if (isFlashnetTransfer(swap.inboundTransferId)) {
+          // Completed = the USDB lead row carries ln_funding_id, the one durable
+          // marker that confirmation finished.
+          const leadRow = await getSparkTransactionBySparkId(
+            swap.outboundTransferId,
+            sparkInfoRef.current?.identityPubKey,
+          );
+          let alreadyCompleted = false;
+          try {
+            alreadyCompleted = Boolean(
+              JSON.parse(leadRow?.details || '{}')?.ln_funding_id,
+            );
+          } catch {}
+          if (alreadyCompleted) {
             console.log('[Swap Retry] Already completed, removing');
             await removePendingSwapConfirmation(sparkRequestID);
             continue;
@@ -1426,27 +1440,6 @@ export const handleFlashnetError = error => {
   // }
 
   return errorInfo;
-};
-
-/**
- * Get refund txid from error message
- * @param {string} error - The error to check
- * @returns {txid|undefined} transaction id
- */
-
-const getRefundTxidFromErrormessage = message => {
-  try {
-    const match = message.match(FLASHNET_REFUND_REGEX);
-
-    if (match) {
-      const transferID = match[1]; // first capture group
-      return transferID;
-    } else {
-      console.log('No transfer ID found');
-    }
-  } catch (err) {
-    console.log('error getting txid from error message', err);
-  }
 };
 
 // ============================================

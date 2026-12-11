@@ -42,6 +42,10 @@ jest.mock('../../../app/functions/nostrCompatability', () => ({
   privateKeyFromSeedWords: jest.fn().mockResolvedValue('priv-key'),
 }));
 
+jest.mock('../../../app/functions/spark/handleFlashnetTransferIds', () => ({
+  linkTxs: jest.fn(async () => {}),
+}));
+
 const {
   findBestPool,
   satsToDollars,
@@ -54,6 +58,9 @@ const {
   bulkUpdateSparkTransactions,
 } = require('../../../app/functions/spark/transactions');
 const fetchBackend = require('../../../db/handleBackend').default;
+const {
+  linkTxs,
+} = require('../../../app/functions/spark/handleFlashnetTransferIds');
 
 describe('runSpendAndReplace', () => {
   beforeEach(() => {
@@ -262,6 +269,11 @@ describe('runSpendAndReplace', () => {
         destinationAsset: 'BTC',
         description: 'screens.inAccount.sendAndReplace.fundingDescription',
       }),
+    });
+    expect(linkTxs).toHaveBeenCalledWith({
+      groupId: 'spark-tx-1',
+      kind: 'sar',
+      lead: 'spark-tx-1',
     });
   });
 
