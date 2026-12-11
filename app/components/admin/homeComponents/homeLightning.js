@@ -56,6 +56,8 @@ import {
 } from '../../../functions/money';
 import handleDBStateChange from '../../../functions/handleDBStateChange';
 import TopFade from '../../../functions/CustomElements/redesign/TopFade';
+import ListCard from '../../../functions/CustomElements/redesign/ListCard';
+import ListRow from '../../../functions/CustomElements/redesign/ListRow';
 
 const PRICE_WAIT_MS = 10000;
 
@@ -314,17 +316,21 @@ export default function HomeLightning() {
   );
 
   const tokensCard = showTokensInformation && hasMoreThanUSDB && (
-    <HomeCard
-      onPress={handleTokens}
-      lead={
-        <TokensIconRow
-          tokens={sparkInformation.tokens}
-          tokensImageCache={tokensImageCache}
-        />
-      }
-      title={t('constants.tokens')}
-      sub={TokensNameRow(sparkInformation.tokens, t)}
-    />
+    <ListCard>
+      <ListRow
+        onPress={handleTokens}
+        lead={
+          <TokensIconRow
+            tokens={sparkInformation.tokens}
+            tokensImageCache={tokensImageCache}
+          />
+        }
+        title={t('constants.tokens')}
+        sub={TokensNameRow(sparkInformation.tokens, t)}
+        titleStyle={styles.title}
+        subStyle={styles.sub}
+      />
+    </ListCard>
   );
 
   // Bitcoin-only Home: one balance, centred, over large Send/Receive tiles.
@@ -514,4 +520,10 @@ const styles = StyleSheet.create({
     fontSize: SIZES.large,
     includeFontPadding: false,
   },
+  title: {
+    fontFamily: FONT.Title_Regular,
+    includeFontPadding: false,
+    fontSize: 15,
+  },
+  sub: { fontSize: 13, includeFontPadding: false },
 });
