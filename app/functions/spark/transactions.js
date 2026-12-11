@@ -1050,7 +1050,7 @@ export const getBulkPaymentGroupTransferIds = async accountId => {
     await ensureSparkDatabaseReady();
 
     const query = `
-      SELECT json_extract(details, '$.sparkTransferIds') as sparkTransferIds
+      SELECT sparkID, json_extract(details, '$.sparkTransferIds') as sparkTransferIds
       FROM ${SPARK_TRANSACTIONS_TABLE_NAME}
       WHERE accountId = ?
       AND json_extract(details, '$.isBulkPayment') = 1
@@ -1060,6 +1060,9 @@ export const getBulkPaymentGroupTransferIds = async accountId => {
     const transferIds = new Set();
 
     for (const row of rows) {
+      // A USD bulk send is one token tx (row id = its hash) with an output per
+      // recipient; ingest keys outputs 2+ as `${hash}:n` and hides them by hash.
+      if (row.sparkID) transferIds.add(row.sparkID);
       try {
         const ids = JSON.parse(row.sparkTransferIds);
         if (Array.isArray(ids)) {

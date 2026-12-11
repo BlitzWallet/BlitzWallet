@@ -513,6 +513,23 @@ describe('Spark transaction bulk update guards', () => {
   });
 });
 
+describe('getBulkPaymentGroupTransferIds', () => {
+  it('hides a USD bulk send by its token tx hash and BTC bulk sends by transfer ids', async () => {
+    const mockDb = createMockDb();
+    mockDb.getAllAsync.mockResolvedValue([
+      { sparkID: 'usd-tx-hash', sparkTransferIds: null },
+      { sparkID: 'btc-group-uuid', sparkTransferIds: '["t1","t2"]' },
+    ]);
+    const { getBulkPaymentGroupTransferIds } = loadTransactionsModule(mockDb);
+
+    const ids = await getBulkPaymentGroupTransferIds('identity-pubkey');
+
+    expect([...ids].sort()).toEqual(
+      ['btc-group-uuid', 't1', 't2', 'usd-tx-hash'].sort(),
+    );
+  });
+});
+
 describe('hasPaidSparkLightningInvoice', () => {
   it('asks SQLite for a single matching lightning invoice instead of loading transactions', async () => {
     const mockDb = createMockDb();
