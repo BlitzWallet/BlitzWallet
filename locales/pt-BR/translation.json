@@ -21,8 +21,8 @@
     "received": "Você recebeu",
     "buy": "Compra",
     "sell": "Venda",
-    "funding": "Spend & Replace: financiamento",
-    "replacement": "Spend & Replace: reposição",
+    "funding": "Gastar & Repor: gasto",
+    "replacement": "Gastar & Repor: reposição",
     "store": "Loja",
     "faucet": "Torneira",
     "today": "Hoje",
@@ -3639,7 +3639,7 @@
       },
       "errors": {
         "createFailed": "Falha ao criar endereço. Tente novamente.",
-        "routeUnavailable": "Esta rota não está disponível no momento. Tente outra rede ou tente novamente mais tarde.",
+        "routeUnavailable": "Depósito nesta rede indisponível no momento. Use outra rede ou tente novamente mais tarde.",
         "paused": "Este endereço está pausado e não está convertendo depósitos no momento.",
         "deleteFailed": "Falha ao excluir endereço. Tente novamente."
       }
