@@ -3639,7 +3639,7 @@
       },
       "errors": {
         "createFailed": "Falha ao criar endereço. Tente novamente.",
-        "routeUnavailable": "Depósito nesta rede indisponível no momento. Use outra rede ou tente novamente mais tarde.",
+        "routeUnavailable": "Depósitos nesta rede estão indisponíveis no momento. Use outra rede ou tente novamente mais tarde.",
         "paused": "Este endereço está pausado e não está convertendo depósitos no momento.",
         "deleteFailed": "Falha ao excluir endereço. Tente novamente."
       }
