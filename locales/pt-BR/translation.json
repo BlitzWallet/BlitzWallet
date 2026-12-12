@@ -21,8 +21,8 @@
     "received": "Você recebeu",
     "buy": "Compra",
     "sell": "Venda",
-    "funding": "Spend & Replace: financiamento",
-    "replacement": "Spend & Replace: reposição",
+    "funding": "Gastar & Repor: gasto",
+    "replacement": "Gastar & Repor: reposição",
     "store": "Loja",
     "faucet": "Torneira",
     "today": "Hoje",
@@ -3586,7 +3586,7 @@
         "viewAll": "Ver todos os endereços",
         "selectAddressSub": "Você tem {{count}} endereços {{asset}} na rede {{chain}}.",
         "created": "Criado em {{date}}",
-        "minimum": "Depósito mínimo: {{amount}}. Depósitos menores ficam retidos até que o valor suficiente seja atingido.",
+        "minimum": "Depósito mínimo: {{amount}}. Depósitos menores ficam retidos até que o valor mínimo seja atingido.",
         "legacyNote": "Este é um endereço mais antigo. Ele ainda converte depósitos, mas os endereços novos mostram o histórico de depósitos e aceitam reembolsos.",
         "refresh": "Atualizar"
       },
@@ -3639,7 +3639,7 @@
       },
       "errors": {
         "createFailed": "Falha ao criar endereço. Tente novamente.",
-        "routeUnavailable": "Esta rota não está disponível no momento. Tente outra rede ou tente novamente mais tarde.",
+        "routeUnavailable": "Depósitos nesta rede estão indisponíveis no momento. Use outra rede ou tente novamente mais tarde.",
         "paused": "Este endereço está pausado e não está convertendo depósitos no momento.",
         "deleteFailed": "Falha ao excluir endereço. Tente novamente."
       }
