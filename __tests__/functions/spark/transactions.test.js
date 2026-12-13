@@ -9,6 +9,8 @@ jest.mock('../../../app/functions/handleEventEmitters', () => ({
 import {
   buildFilterQuery,
   SPARK_TRANSACTIONS_TABLE_NAME,
+  SUPPRESSED_IDS_SQL,
+  TX_LINKS_TABLE_NAME,
 } from '../../../app/functions/spark/transactions';
 
 describe('buildFilterQuery', () => {
@@ -62,7 +64,11 @@ describe('buildFilterQuery', () => {
       fixedNow,
     );
     expect(query).toContain("json_extract(details, '$.time') >= ?");
-    const cutoff = params.find(p => typeof p === 'number' && p > 1_000_000_000_000 - 7 * 24 * 60 * 60 * 1001);
+    const cutoff = params.find(
+      p =>
+        typeof p === 'number' &&
+        p > 1_000_000_000_000 - 7 * 24 * 60 * 60 * 1001,
+    );
     expect(cutoff).toBeDefined();
     expect(cutoff).toBe(fixedNow - 7 * 24 * 60 * 60 * 1000);
   });
@@ -115,7 +121,11 @@ describe('buildFilterQuery', () => {
       ACC,
       fixedNow,
     );
-    const cutoff = params.find(p => typeof p === 'number' && p > 1_000_000_000_000 - 365 * 24 * 60 * 60 * 1001);
+    const cutoff = params.find(
+      p =>
+        typeof p === 'number' &&
+        p > 1_000_000_000_000 - 365 * 24 * 60 * 60 * 1001,
+    );
     expect(cutoff).toBeDefined();
     expect(cutoff).toBe(fixedNow - 365 * 24 * 60 * 60 * 1000);
   });
@@ -170,5 +180,89 @@ describe('buildFilterQuery', () => {
       expect(query).not.toContain('LIKE ?');
       expect(params).toEqual([ACC]);
     }
+  });
+});
+
+describe('tx_links', () => {
+  const ACC = 'test-account-id';
+
+  // Runs the real SQL: legs hide unless the action failed or its lead row is
+  // missing; a group with no lead yet (in flight / legacy hidden) stays hidden.
+  it('suppressed-ids SQL hides payment-action legs unless the action failed', () => {
+    const { DatabaseSync } = require('node:sqlite');
+    const db = new DatabaseSync(':memory:');
+    db.exec(
+      `CREATE TABLE ${TX_LINKS_TABLE_NAME} (sparkID TEXT PRIMARY KEY, groupId TEXT, kind TEXT, role TEXT);
+       CREATE TABLE ${SPARK_TRANSACTIONS_TABLE_NAME} (sparkID TEXT, paymentStatus TEXT, details TEXT);`,
+    );
+    const link = db.prepare(
+      `INSERT INTO ${TX_LINKS_TABLE_NAME} VALUES (?, ?, ?, ?)`,
+    );
+    const insertTx = db.prepare(
+      `INSERT INTO ${SPARK_TRANSACTIONS_TABLE_NAME} VALUES (?, ?, ?)`,
+    );
+    const tx = {
+      run: (id, status, details = {}) =>
+        insertTx.run(id, status, JSON.stringify(details)),
+    };
+
+    // ok: lead completed -> leg hidden
+    link.run('okLead', 'ok', 'swap', 'lead');
+    link.run('okLeg', 'ok', 'swap', 'leg');
+    tx.run('okLead', 'completed');
+    // pend: lead pending -> leg hidden
+    link.run('pendLead', 'pend', 'paySwap', 'lead');
+    link.run('pendLeg', 'pend', 'paySwap', 'leg');
+    tx.run('pendLead', 'pending');
+    // fail: lead failed -> leg shown
+    link.run('failLead', 'fail', 'paySwap', 'lead');
+    link.run('failLeg', 'fail', 'paySwap', 'leg');
+    tx.run('failLead', 'failed');
+    // orphan: lead linked but its row missing -> leg shown
+    link.run('orphanLead', 'orphan', 'autoConvert', 'lead');
+    link.run('orphanLeg', 'orphan', 'autoConvert', 'leg');
+    // inflight: no lead yet -> leg hidden (unlinkTxs surfaces it on failure)
+    link.run('flightLeg', 'flight', 'paySwap', 'leg');
+    // legacy hidden kind -> hidden
+    link.run('oldLeg', 'oldLeg', 'hidden', 'leg');
+    // manual swap: the Sell side is a linked leg (history re-link) -> shown
+    link.run('buyLead', 'manual', 'swap', 'lead');
+    link.run('sellLeg', 'manual', 'swap', 'leg');
+    tx.run('buyLead', 'completed');
+    tx.run('sellLeg', 'completed', {
+      showSwapLabel: true,
+      direction: 'OUTGOING',
+    });
+    // spend-and-replace: the Replacement is a linked leg -> shown
+    link.run('fundLead', 'sar', 'sar', 'lead');
+    link.run('replLeg', 'sar', 'sar', 'leg');
+    tx.run('fundLead', 'completed', {
+      showSwapLabel: true,
+      sarFundingTx: true,
+    });
+    tx.run('replLeg', 'completed', { isSARIncoming: true });
+    // auto-convert pool leg is a payment action -> hidden
+    link.run('usdLead', 'auto', 'autoConvert', 'lead');
+    link.run('poolLeg', 'auto', 'autoConvert', 'leg');
+    tx.run('usdLead', 'completed', { showSwapLabel: true, ln_funding_id: 'x' });
+    tx.run('poolLeg', 'completed');
+
+    const ids = db
+      .prepare(SUPPRESSED_IDS_SQL)
+      .all()
+      .map(r => r.sparkID)
+      .sort();
+
+    expect(ids).toEqual(['flightLeg', 'okLeg', 'oldLeg', 'pendLeg', 'poolLeg']);
+  });
+
+  it('Swaps filter also matches link leads', () => {
+    const { query } = buildFilterQuery(
+      { directions: [], dateRange: null, types: ['Swaps'] },
+      ACC,
+    );
+    expect(query).toContain("json_extract(details, '$.showSwapLabel') = 1");
+    expect(query).toContain(`FROM ${TX_LINKS_TABLE_NAME}`);
+    expect(query).toContain("role = 'lead'");
   });
 });

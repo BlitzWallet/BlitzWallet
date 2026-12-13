@@ -78,7 +78,10 @@ import {
 import { useFlashnet } from '../../../../../context-store/flashnetContext';
 import { useUserBalanceContext } from '../../../../../context-store/userBalanceContext';
 import { useTheme } from '../../../../../context-store/theme';
-import { setFlashnetTransfer } from '../../../../functions/spark/handleFlashnetTransferIds';
+import {
+  linkTxs,
+  unlinkTxs,
+} from '../../../../functions/spark/handleFlashnetTransferIds';
 import customUUID from '../../../../functions/customUUID';
 import { bulkUpdateSparkTransactions } from '../../../../functions/spark/transactions';
 import {
@@ -456,6 +459,10 @@ export default function CreateGiftDuration(props) {
   const createBulkGifts = async simulation => {
     const N = giftQuantity;
     const savedGiftIds = [];
+    // Swap group id, hoisted so the gift row written below can become the
+    // group's lead, and so a failure can surface the swap legs.
+    let swapOutboundTransferId = null;
+    let swapLeadLinked = false;
     const allGiftData = [];
 
     try {
@@ -544,7 +551,12 @@ export default function CreateGiftDuration(props) {
         // Mirrors confirmSplitPayment.js:886-912 — the outbound ID is what
         // transitions to 'completed' when the swap is settled.
         const { outboundTransferId } = executionResponse.swap;
-        setFlashnetTransfer(outboundTransferId);
+        swapOutboundTransferId = outboundTransferId;
+        linkTxs({
+          groupId: outboundTransferId,
+          kind: 'giftSwap',
+          legs: [outboundTransferId],
+        });
         const MAX_WAIT_TIME = 60000;
         const startTime = Date.now();
 
@@ -556,7 +568,11 @@ export default function CreateGiftDuration(props) {
           );
 
           if (swap) {
-            setFlashnetTransfer(swap.inboundTransferId);
+            linkTxs({
+              groupId: outboundTransferId,
+              kind: 'giftSwap',
+              legs: [swap.inboundTransferId],
+            });
           }
         }
 
@@ -769,6 +785,16 @@ export default function CreateGiftDuration(props) {
             err,
           ),
       );
+      // The gift funding row is the action the user performed; the swap legs
+      // stay hidden behind it.
+      if (swapOutboundTransferId && tx?.id) {
+        linkTxs({
+          groupId: swapOutboundTransferId,
+          kind: 'giftSwap',
+          lead: tx.id,
+        });
+        swapLeadLinked = true;
+      }
 
       setLoadingMessage('');
       navigate.navigate('GiftConfirmation', {
@@ -776,6 +802,10 @@ export default function CreateGiftDuration(props) {
         giftsUUIDs: allGiftData.map(g => g.storageObject.uuid),
       });
     } catch (err) {
+      // The swap ran but no gift row became its lead: show the swap legs.
+      if (swapOutboundTransferId && !swapLeadLinked) {
+        unlinkTxs(swapOutboundTransferId);
+      }
       if (savedGiftIds.length > 0) {
         await bulkDeleteGiftsFromCloudAndLocal(savedGiftIds);
       }

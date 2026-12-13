@@ -257,12 +257,7 @@ export default function ContactRingAvatar({
       [overhang, 0],
       Extrapolation.CLAMP,
     );
-    const zIndex = interpolate(
-      progress.value,
-      [0.49, 0.51],
-      [1, 2],
-      Extrapolation.CLAMP,
-    );
+    const zIndex = progress.value < 0.5 ? 1 : 2;
     return { right, bottom, zIndex };
   });
 
@@ -280,12 +275,7 @@ export default function ContactRingAvatar({
       [0, overhang],
       Extrapolation.CLAMP,
     );
-    const zIndex = interpolate(
-      progress.value,
-      [0.49, 0.51],
-      [2, 1],
-      Extrapolation.CLAMP,
-    );
+    const zIndex = progress.value < 0.5 ? 2 : 1;
     return { right, bottom, zIndex };
   });
 

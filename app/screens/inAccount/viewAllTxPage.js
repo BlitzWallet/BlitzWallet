@@ -13,7 +13,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSparkWallet } from '../../../context-store/sparkContext';
 import { useActivitySeen } from '../../../context-store/activitySeen';
 import { useFlashnet } from '../../../context-store/flashnetContext';
-import { getFilteredTransactions } from '../../functions/spark/transactions';
+import {
+  getActionIndex,
+  getFilteredTransactions,
+} from '../../functions/spark/transactions';
 import TopBar, {
   TOPBAR_SIDE,
 } from '../../functions/CustomElements/redesign/TopBar';
@@ -54,6 +57,8 @@ export default function ViewAllTxPage() {
   const isFocused = useIsFocused();
   const [currentFilter, setCurrentFilter] = useState(EMPTY_FILTER);
   const [rawTxs, setRawTxs] = useState(null);
+  // Suppressed swap legs, read with the rows so both lists agree.
+  const [actionIndex, setActionIndex] = useState(null);
   const { sparkInformation, showTokensInformation, txsVersion } =
     useSparkWallet();
   const { hasUnseenActivity, markActivitySeen } = useActivitySeen();
@@ -79,10 +84,15 @@ export default function ViewAllTxPage() {
   useEffect(() => {
     if (!sparkInformation.identityPubKey || !isReady) return;
     const requestId = ++requestIdRef.current;
-    getFilteredTransactions(currentFilter, {
-      accountId: sparkInformation.identityPubKey,
-    }).then(result => {
-      if (requestId === requestIdRef.current) setRawTxs(result || []);
+    Promise.all([
+      getFilteredTransactions(currentFilter, {
+        accountId: sparkInformation.identityPubKey,
+      }),
+      getActionIndex(),
+    ]).then(([result, index]) => {
+      if (requestId !== requestIdRef.current) return;
+      setActionIndex(index);
+      setRawTxs(result || []);
     });
   }, [currentFilter, sparkInformation.identityPubKey, txsVersion, isReady]);
 
@@ -94,8 +104,9 @@ export default function ViewAllTxPage() {
         tokens: sparkInformation.tokens,
         enabledLRC20: showTokensInformation,
         t,
+        actionIndex,
       }),
-    [rawTxs, sparkInformation.tokens, showTokensInformation, t],
+    [rawTxs, sparkInformation.tokens, showTokensInformation, t, actionIndex],
   );
 
   const applyFilter = useCallback(filter => {

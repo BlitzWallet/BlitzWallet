@@ -12,6 +12,7 @@ import {
   bulkUpdateSparkTransactions,
   runSerializedSparkDbWrite,
 } from './transactions';
+import { linkTxs } from './handleFlashnetTransferIds';
 import fetchBackend from '../../../db/handleBackend';
 import { getPublicKey } from 'nostr-tools';
 import { privateKeyFromSeedWords } from '../nostrCompatability';
@@ -94,6 +95,9 @@ const writeReplacementLeg = async ({
     };
 
     await bulkUpdateSparkTransactions([outgoingLeg], 'fullUpdate');
+    // One row per action: the deposit is the lead; the incoming BTC that
+    // correlation later finds becomes its step.
+    await linkTxs({ groupId: sparkTxHash, kind: 'sar', lead: sparkTxHash });
   } catch (err) {
     console.warn('SpendAndReplace: failed to write replacement leg:', err);
   }

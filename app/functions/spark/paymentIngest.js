@@ -1,5 +1,4 @@
 import { mapBreezPayment } from './paymentMapper';
-import { isFlashnetTransfer } from './handleFlashnetTransferIds';
 import { getLocalStorageItem, setLocalStorageItem } from '../localStorage';
 import {
   bulkUpdateSparkTransactions,
@@ -280,7 +279,9 @@ export async function projectBreezPayments(
   const ctx = mode => ({
     accountId,
     mode,
-    isHidden: id => isFlashnetTransfer(id) || bulkIds?.has?.(id),
+    // Swap legs are stored; the activity lists hide them (SUPPRESSED_IDS_SQL)
+    // unless the action failed.
+    isHidden: id => bulkIds?.has?.(id),
     existingBySparkId: id => seenTokenHashes.get(id),
     getAnnotation: annotator.getAnnotation,
   });

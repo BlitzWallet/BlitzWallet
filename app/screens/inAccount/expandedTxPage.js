@@ -433,7 +433,7 @@ export default function ExpandedTx({
   // External image first (merchant logo, contact photo, token logo), then
   // the asset's standard logo.
   const renderHeroIcon = () => {
-    if (isBulkPayment) {
+    if (isBulkPayment && !transaction.details?.isGift) {
       // ponytail: first 5 avatars + a count disc; scroll if splits get huge.
       const shown = successfulGroup.slice(0, 5);
       const extra = successfulGroup.length - shown.length;

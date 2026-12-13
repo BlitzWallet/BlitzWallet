@@ -41,8 +41,8 @@ import {
   updateSparkTransactionDetails,
 } from '../app/functions/spark/transactions';
 import {
+  ensureLinksLoaded,
   isFlashnetTransfer,
-  loadSavedTransferIds,
 } from '../app/functions/spark/handleFlashnetTransferIds';
 import { useAuthContext } from './authContext';
 import { listClawbackableTransfers } from '../app/functions/spark/flashnet';
@@ -618,7 +618,8 @@ export function FlashnetProvider({ children }) {
       handleAutoSwap,
     );
 
-    loadSavedTransferIds();
+    // Load linked legs (and migrate the legacy set) for the swap-leg checks.
+    ensureLinksLoaded().catch(console.warn);
 
     return () => {
       flashnetAutoSwapsEventListener.off(

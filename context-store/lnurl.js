@@ -119,7 +119,7 @@ export default function HandleLNURLPayments() {
   //   2. one bulk description patch for payments already received (updateOnly =>
   //      never inserts a phantom row)
   //   3. one bulk insert of unpaid invoices for payments not yet received (so
-  //      the description attaches when they settle, matched by sparkID)
+  //      the description attaches when they settle, matched by confirmedId)
   //   4. one Firestore batch delete of the processed docs
   const processQueue = useCallback(async () => {
     if (!masterInfoObject?.uuid) return;
@@ -133,10 +133,10 @@ export default function HandleLNURLPayments() {
       console.log(`Processing ${currentQueue.length} LNURL payments`);
       if (currentQueue.length === 0) return;
 
-      // Only items with a sparkID can be matched/attached.
+      // Only items with a confirmedId can be matched/attached.
       const processable = currentQueue.filter(payment => {
-        if (!payment.sparkID) {
-          console.warn(`Skipping payment ${payment.id} - missing sparkID`);
+        if (!payment.confirmedId) {
+          console.warn(`Skipping payment ${payment.id} - missing confirmedId`);
           return false;
         }
         return true;
@@ -145,7 +145,7 @@ export default function HandleLNURLPayments() {
       const processedIds = currentQueue.map(payment => payment.id);
 
       if (processable.length > 0) {
-        const sparkIDs = processable.map(payment => payment.sparkID);
+        const sparkIDs = processable.map(payment => payment.confirmedId);
 
         // One query: which of these payments already have a spark transaction
         // row (settled or pending placeholder) that just needs its description.
@@ -160,10 +160,10 @@ export default function HandleLNURLPayments() {
         for (const payment of processable) {
           const description = parseDescription(payment.description) || '';
 
-          if (existing.has(payment.sparkID)) {
+          if (existing.has(payment.confirmedId)) {
             // Payment already received — patch the description onto it.
             patchTxs.push({
-              id: payment.sparkID,
+              id: payment.confirmedId,
               accountId: identityPubKey,
               details: { description },
               updateOnly: true,
@@ -172,7 +172,7 @@ export default function HandleLNURLPayments() {
             // Not received yet — pre-create the unpaid invoice so the
             // description attaches when the payment settles.
             unpaidTxs.push({
-              id: payment.sparkID,
+              id: payment.confirmedId,
               amount: payment.amountSats,
               expiration: payment.expiredTime,
               description,

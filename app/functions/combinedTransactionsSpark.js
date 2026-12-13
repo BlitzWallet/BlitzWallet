@@ -12,6 +12,7 @@ export default function getFormattedHomepageTxsForSpark({
   enabledLRC20,
   scrollPosition,
   limit = 25,
+  actionIndex,
 }) {
   return filterDisplayableTransactions({
     transactions,
@@ -19,6 +20,7 @@ export default function getFormattedHomepageTxsForSpark({
     enabledLRC20,
     tokens,
     limit,
+    actionIndex,
     getDetails: tx => getStableTx(tx).details,
     toRow: (tx, details, showSwapConversion) => {
       const stableTx = getStableTx(tx, details);

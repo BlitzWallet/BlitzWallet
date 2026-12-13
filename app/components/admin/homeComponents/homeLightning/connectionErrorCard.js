@@ -133,7 +133,7 @@ export default function ConnectionErrorCard({ visible, isSyncError }) {
             textContent={t(
               didRetryFail ? 'constants.reportError' : 'constants.retry',
             )}
-            size={'small'}
+            size={'regular'}
             tone={'secondary'}
             useLoading={isRetrying}
             buttonStyles={{ backgroundColor: tokens.ground }}

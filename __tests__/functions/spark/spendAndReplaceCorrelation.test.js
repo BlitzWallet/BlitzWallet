@@ -15,10 +15,17 @@ jest.mock('i18next', () => ({
   default: { t: jest.fn(key => key) },
 }));
 
+jest.mock('../../../app/functions/spark/handleFlashnetTransferIds', () => ({
+  linkTxs: jest.fn(),
+}));
+
 const fetchBackend = require('../../../db/handleBackend').default;
 const {
   getPendingSpendAndReplaceFundingLegs,
 } = require('../../../app/functions/spark/spendAndReplaceStorage');
+const {
+  linkTxs,
+} = require('../../../app/functions/spark/handleFlashnetTransferIds');
 const {
   setSpendAndReplaceAuthGetter,
   labelSpendAndReplaceIncoming,
@@ -114,6 +121,11 @@ describe('labelSpendAndReplaceIncoming', () => {
     );
     expect(tx.details.description).toBe(ACCEPTING_KEY);
     expect(tx.paymentStatus).toBe('completed');
+    expect(linkTxs).toHaveBeenCalledWith({
+      groupId: leg.funding_leg_spark_id,
+      kind: 'sar',
+      legs: [incomingId],
+    });
   });
 
   it('non-matching returned hash → tx untouched', async () => {

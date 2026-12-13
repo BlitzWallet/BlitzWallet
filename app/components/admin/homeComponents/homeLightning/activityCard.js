@@ -10,6 +10,7 @@ import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
 import getFormattedHomepageTxsForSpark from '../../../../functions/combinedTransactionsSpark';
 import {
   getAllSparkTransactions,
+  getActionIndex,
   getTokenSparkTransactions,
 } from '../../../../functions/spark/transactions';
 import useAfterTransition from '../../../../hooks/useAfterTransition';
@@ -38,18 +39,21 @@ export default function ActivityCard({ scrollPosition, emptyText, style }) {
   const onlyTokens = scrollPosition === 'tokens';
   // null = first read still running (skeleton); reloads keep the old rows.
   const [transactions, setTransactions] = useState(null);
+  // Suppressed swap legs, read with the rows so both lists agree.
+  const [actionIndex, setActionIndex] = useState(null);
   const { identityPubKey, tokens } = sparkInformation;
   // The row keeps the page's unit: never a sats-to-fiat conversion.
   const userBalanceDenomination =
     masterInfoObject.userBalanceDenomination === 'hidden' ? 'hidden' : 'sats';
 
-  const buildRows = txs =>
+  const buildRows = (txs, index = actionIndex) =>
     getFormattedHomepageTxsForSpark({
       transactions: txs,
       tokens,
       enabledLRC20: showTokensInformation,
       scrollPosition: onlyTokens ? 'total' : scrollPosition,
       limit: ROW_LIMIT,
+      actionIndex: index,
     });
 
   // Skeleton shows while the push animation runs; the SQL read waits for it.
@@ -59,6 +63,10 @@ export default function ActivityCard({ scrollPosition, emptyText, style }) {
     if (!identityPubKey || !isReady) return;
     let isCurrent = true;
     (async () => {
+      // One index read per load; both lists share the display rule.
+      const index = await getActionIndex();
+      if (!isCurrent) return null;
+      setActionIndex(index);
       if (onlyTokens) return getTokenSparkTransactions(identityPubKey);
       for (const limit of READ_WINDOWS) {
         const txs = await getAllSparkTransactions({
@@ -69,7 +77,7 @@ export default function ActivityCard({ scrollPosition, emptyText, style }) {
         if (
           limit === null ||
           txs.length < limit ||
-          buildRows(txs).length >= ROW_LIMIT
+          buildRows(txs, index).length >= ROW_LIMIT
         )
           return txs;
       }
@@ -100,6 +108,7 @@ export default function ActivityCard({ scrollPosition, emptyText, style }) {
     onlyTokens,
     scrollPosition,
     showTokensInformation,
+    actionIndex,
     t,
   ]);
 
