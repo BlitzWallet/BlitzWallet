@@ -1655,7 +1655,7 @@
       "header": "O que você deseja enviar?"
     },
     "selectCurrencyToRequest": {
-      "header": "Escolha a moeda que o pagamento será recebido",
+      "header": "Escolha a moeda que chegará na sua conta",
       "paidInSats": "Pago em sats",
       "paidInUsd": "Pago em USD"
     },
