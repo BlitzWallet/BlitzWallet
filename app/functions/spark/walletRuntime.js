@@ -122,6 +122,23 @@ async function disconnectQuietly(sdk) {
   } catch {}
 }
 
+// Owner-less TTL close. Borrowing re-arms it, so an in-use wallet isn't cut.
+function armRelease(entry, ms, opts) {
+  clearTimeout(entry.releaseTimer);
+  entry.releaseTimer = setTimeout(() => disposeEntry(entry, opts), ms);
+  entry.rearmRelease = () => armRelease(entry, ms, opts);
+}
+
+// Drop the JS refs to Rust objects (seed-derived signers, SDK) now, not at GC.
+// ExternalSigners is a plain record, so it has no free() of its own.
+function destroyNative(...objs) {
+  for (const o of objs) {
+    try {
+      o?.uniffiDestroy?.();
+    } catch {}
+  }
+}
+
 function attach(sdk, entry) {
   const listener = {
     onEvent: async event => {
@@ -487,7 +504,10 @@ async function createEntry(
     );
   } catch (e) {
     // A late-resolving connect must not leak a live SDK.
-    connectPromise.then(disconnectQuietly, () => {});
+    connectPromise.then(
+      late => disconnectQuietly(late).then(() => destroyNative(late)),
+      () => {},
+    );
     throw e;
   }
 
@@ -531,9 +551,7 @@ async function createEntry(
     return entry;
   } catch (e) {
     await disconnectQuietly(sdk);
-    try {
-      signers?.free?.();
-    } catch {}
+    destroyNative(signers?.breezSigner, signers?.sparkSigner, sdk);
     throw e;
   }
 }
@@ -549,7 +567,10 @@ export async function acquire(mnemonic, opts = {}) {
     const liveHandle = () => {
       for (const m of ['client', 'server']) {
         const e = handles.get(`${m}:${identity}`);
-        if (e && !e.disposed) return e.handle;
+        if (e && !e.disposed) {
+          if (!e.refs && e.releaseTimer) e.rearmRelease?.();
+          return e.handle;
+        }
       }
     };
     const live = liveHandle();
@@ -613,10 +634,7 @@ export async function acquire(mnemonic, opts = {}) {
       if (opts.borrow) {
         // Unowned: close by itself unless an owner acquires it meanwhile.
         entry.refs = 0;
-        entry.releaseTimer = setTimeout(
-          () => disposeEntry(entry),
-          DERIVED_TTL_MS,
-        );
+        armRelease(entry, DERIVED_TTL_MS);
       }
       return entry.handle;
     })
@@ -640,12 +658,20 @@ async function closeEntry(entry, { wipe = false } = {}) {
   entry.listeners.clear();
   if (entry.releaseTimer) clearTimeout(entry.releaseTimer);
   try {
-    if (entry.listenerId) await entry.sdk.removeEventListener(entry.listenerId);
+    if (entry.listenerId) {
+      await withTimeout(
+        entry.sdk.removeEventListener(entry.listenerId),
+        DISCONNECT_TIMEOUT_MS,
+        'breez removeEventListener',
+      );
+    }
   } catch {}
   await disconnectQuietly(entry.sdk);
-  try {
-    entry.signers?.free?.();
-  } catch {}
+  destroyNative(
+    entry.signers?.breezSigner,
+    entry.signers?.sparkSigner,
+    entry.sdk,
+  );
   if (wipe) {
     try {
       await deleteAsync(entry.storageDir, { idempotent: true });
@@ -663,10 +689,7 @@ export async function release(handle, opts = {}) {
   entry.refs -= 1;
   if (entry.refs > 0) return;
   if (opts.immediate) return disposeEntry(entry, opts);
-  entry.releaseTimer = setTimeout(
-    () => disposeEntry(entry, opts),
-    opts.ttlMs ?? DERIVED_TTL_MS,
-  );
+  armRelease(entry, opts.ttlMs ?? DERIVED_TTL_MS, opts);
 }
 
 export async function disposeIdentity(mnemonic, opts = {}) {

@@ -164,6 +164,7 @@ export const clearMnemonicCache = () => {
 export const disposeSparkWallet = async (mnemonic, options = {}) => {
   try {
     delete flashnetClients[getMnemonicHash(mnemonic)];
+    mnemonicHashCache.delete(mnemonic);
     await disposeIdentity(mnemonic, { wipe: !!options.wipe });
     return { didWork: true };
   } catch (err) {

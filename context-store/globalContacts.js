@@ -284,8 +284,11 @@ export const GlobalContactsList = ({ children }) => {
     // Set timestamp to last conversation to retrive historical messages
     if (!myProfileUUID || !contactsPrivateKey) return;
 
+    let cancelled = false;
+
     async function handleListener() {
       const cachedConversations = await getCachedMessages();
+      if (cancelled) return;
       const savedMillis = cachedConversations.lastMessageTimestamp;
 
       // Unsubscribe from previous listeners before setting new ones
@@ -376,6 +379,7 @@ export const GlobalContactsList = ({ children }) => {
     handleListener();
 
     return () => {
+      cancelled = true;
       if (unsubscribeMessagesRef.current) {
         unsubscribeMessagesRef.current();
       }
