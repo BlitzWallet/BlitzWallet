@@ -1,6 +1,8 @@
 import { AppState } from 'react-native';
 
 const eventQueue = [];
+// Drained only on background->active, so bound it for long foreground sessions.
+const MAX_QUEUED_EVENTS = 100;
 let appStateSubscription = null;
 let lastAppState = AppState.currentState;
 
@@ -38,6 +40,7 @@ const handleEventEmitterPost = (eventEmitter, eventName, ...eventParams) => {
       eventParams,
       timestamp: Date.now(),
     });
+    if (eventQueue.length > MAX_QUEUED_EVENTS) eventQueue.shift();
 
     // Set up AppState listener if not already set up
     if (!appStateSubscription) {

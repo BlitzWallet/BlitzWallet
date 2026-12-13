@@ -170,13 +170,12 @@ const AppStatusProvider = ({ children }) => {
     };
   }, []);
 
+  // Latches true on first 'active' so later appState changes don't tear the
+  // listener down.
+  const navListenerEnabled =
+    appState === 'active' || hasInitializedNavListener.current;
   useEffect(() => {
-    if (appState !== 'active' || hasInitializedNavListener.current) {
-      if (appState !== 'active' && !hasInitializedNavListener.current) {
-        console.log('Skipping navigation listener setup - app not active');
-      }
-      return;
-    }
+    if (!navListenerEnabled) return;
 
     console.log('Setting up navigation listener - first time app is active');
     hasInitializedNavListener.current = true;
@@ -193,7 +192,7 @@ const AppStatusProvider = ({ children }) => {
     return () => {
       unsubscribe();
     };
-  }, [appState]);
+  }, [navListenerEnabled]);
 
   // useEffect(() => {
   //   if (appState !== 'active' || hasInitializedBoltzData.current) {

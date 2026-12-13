@@ -124,6 +124,13 @@ async function call(fn) {
   }
 }
 
+// Owner-less TTL close. Borrowing re-arms it, so an in-use wallet isn't cut.
+function armRelease(entry, ms, opts) {
+  clearTimeout(entry.releaseTimer);
+  entry.releaseTimer = setTimeout(() => disposeEntry(entry, opts), ms);
+  entry.rearmRelease = () => armRelease(entry, ms, opts);
+}
+
 function attach(sdk, entry) {
   return sdk
     .addEventListener({
@@ -553,7 +560,10 @@ export async function acquire(mnemonic, opts = {}) {
     const liveHandle = () => {
       for (const m of ['client', 'server']) {
         const e = handles.get(`${m}:${identity}`);
-        if (e && !e.disposed) return e.handle;
+        if (e && !e.disposed) {
+          if (!e.refs && e.releaseTimer) e.rearmRelease?.();
+          return e.handle;
+        }
       }
     };
     const live = liveHandle();
@@ -615,10 +625,7 @@ export async function acquire(mnemonic, opts = {}) {
       if (opts.borrow) {
         // Unowned: close by itself unless an owner acquires it meanwhile.
         entry.refs = 0;
-        entry.releaseTimer = setTimeout(
-          () => disposeEntry(entry),
-          DERIVED_TTL_MS,
-        );
+        armRelease(entry, DERIVED_TTL_MS);
       }
       return entry.handle;
     })
@@ -659,7 +666,13 @@ async function closeEntry(entry, { wipe = false } = {}) {
   entry.listeners.clear();
   if (entry.releaseTimer) clearTimeout(entry.releaseTimer);
   try {
-    if (entry.listenerId) await entry.sdk.removeEventListener(entry.listenerId);
+    if (entry.listenerId) {
+      await withTimeout(
+        entry.sdk.removeEventListener(entry.listenerId),
+        DISCONNECT_TIMEOUT_MS,
+        'breez removeEventListener',
+      );
+    }
   } catch {}
   try {
     await Promise.race([entry.sdk.disconnect(), delay(DISCONNECT_TIMEOUT_MS)]);
@@ -679,10 +692,7 @@ export async function release(handle, opts = {}) {
   entry.refs -= 1;
   if (entry.refs > 0) return;
   if (opts.immediate) return disposeEntry(entry, opts);
-  entry.releaseTimer = setTimeout(
-    () => disposeEntry(entry, opts),
-    opts.ttlMs ?? DERIVED_TTL_MS,
-  );
+  armRelease(entry, opts.ttlMs ?? DERIVED_TTL_MS, opts);
 }
 
 export async function disposeIdentity(mnemonic, opts = {}) {
