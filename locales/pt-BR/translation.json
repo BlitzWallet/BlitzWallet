@@ -2204,7 +2204,7 @@
       },
       "connectionString": {
         "subtitle": "Leia no {{name}} ou copie e cole.",
-        "warning": "Quem tiver este código de conexão pode usar todas as permissões que você concedeu."
+        "warning": "Quem tiver este código de conexão pode usar todas as permissões concedidas."
       },
       "addAccount": "Nova conexão",
       "accountBalance": {
