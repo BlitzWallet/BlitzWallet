@@ -74,8 +74,8 @@ const SECURITY_ROWS = [
 
 const TECHNICAL_ROWS = [
   {
-    name: 'Spark Info',
-    displayName: 'screens.inAccount.settingsContent.spark info',
+    name: 'Wallet Settings',
+    displayName: 'screens.inAccount.settingsContent.wallet settings',
     iconName: 'VectorSquare',
   },
   {
