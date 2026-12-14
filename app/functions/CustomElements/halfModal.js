@@ -12,11 +12,7 @@ import {
   KeyboardController,
   useKeyboardState,
 } from 'react-native-keyboard-controller';
-import {
-  CommonActions,
-  useFocusEffect,
-  useNavigation,
-} from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import {
   CONTENT_KEYBOARD_OFFSET,
   MAX_WEB_CONTENT_WIDTH,
@@ -62,7 +58,6 @@ import {
   ReduceMotion,
   fadeMs,
   DIM_ROUTES,
-  LEAVE_MS,
 } from '../../constants/motion';
 import { scheduleOnRN } from 'react-native-worklets';
 import { GestureDetector, Gesture } from 'react-native-gesture-handler';
@@ -219,15 +214,11 @@ export default function CustomHalfModal(props) {
     }
   }, [sheetHeight, maxHeight]);
 
-  // Reduced motion, leaving for another screen (handleBackPressFunction with a
-  // follow-up): the sheet stays put while the next screen fades in over it.
-  // A replacing transparent route does that by itself. Android drops this
-  // sheet the instant an opaque card replaces it, flashing the page below, so
-  // push the card over the sheet and drop the sheet once covered (only under
-  // an opaque top: trimming under a translucent one breaks ScreenStack). A
-  // popup or sheet shows this one through its dim, so fade this one out.
+  // Reduced motion on Android, leaving for another screen
+  // (handleBackPressFunction with a follow-up): the sheet stays put and the
+  // native replace fades it out while the next screen fades in. A popup or
+  // sheet shows this one through its dim, so fade this one out too.
   const leavingInPlace = useRef(false);
-  const routeKey = props.route.key;
   useEffect(
     () =>
       navigation.addListener('beforeRemove', e => {
@@ -239,31 +230,9 @@ export default function CustomHalfModal(props) {
           DIM_ROUTES.includes(payload.name)
         ) {
           slideOut();
-          return;
         }
-        // Inline: navigation/screens imports this file.
-        const {
-          SLIDE_FROM_BOTTOM_SCREENS,
-          FADE_SCREENS,
-        } = require('../../../navigation/screens');
-        const transparent = [...SLIDE_FROM_BOTTOM_SCREENS, ...FADE_SCREENS];
-        if (transparent.some(screen => screen.name === payload.name)) return;
-        e.preventDefault();
-        navigation.push(payload.name, payload.params);
-        setTimeout(
-          () =>
-            navigation.dispatch(state => {
-              const routes = state.routes.filter(r => r.key !== routeKey);
-              return CommonActions.reset({
-                ...state,
-                routes,
-                index: routes.length - 1,
-              });
-            }),
-          LEAVE_MS,
-        );
       }),
-    [navigation, routeKey, slideOut],
+    [navigation, slideOut],
   );
 
   useFocusEffect(
@@ -285,9 +254,10 @@ export default function CustomHalfModal(props) {
       didHandleBackpress.current = true;
       const keyboardVisible = KeyboardController.isVisible();
       KeyboardController.dismiss();
-      // Reduced motion: the follow-up's screen fades in over the sheet.
-      // Fading the sheet out first would flash the page underneath.
-      const leaveInPlace = reduced && !!resolvedCustomBackFunction;
+      // Reduced motion on Android: the follow-up's screen fades in over the
+      // sheet. Fading the sheet out first would flash the page underneath.
+      const leaveInPlace =
+        IS_ANDROID && reduced && !!resolvedCustomBackFunction;
       leavingInPlace.current = leaveInPlace;
       if (!leaveInPlace) slideOut();
       if (closeTimerRef.current) {

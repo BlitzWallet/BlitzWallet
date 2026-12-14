@@ -287,7 +287,7 @@ export default function ReceivePaymentHome(props) {
     // screen is still mounting/re-rendering, and stacking a transition on top
     // is what triggers the Fabric "Unable to find viewState" mount crash.
     if (addressState.isGeneratingInvoice) return;
-    guardedNavigate('EditReceivePaymentInformation', {
+    guardedNavigate('EditReceivePaymentInformation_slideTop', {
       from: 'receivePage',
       receiveType: 'Lightning',
       endReceiveType,
