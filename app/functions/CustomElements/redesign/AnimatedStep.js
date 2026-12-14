@@ -1,14 +1,19 @@
-import { useEffect, useRef } from 'react';
-import { StyleSheet } from 'react-native';
+import { useEffect, useLayoutEffect, useRef } from 'react';
+import { StyleSheet, View } from 'react-native';
 import Animated, {
   FadeIn,
   FadeOut,
+  LayoutAnimationConfig,
   SlideInLeft,
   SlideInRight,
   SlideOutLeft,
   SlideOutRight,
 } from 'react-native-reanimated';
-import { useReducedMotion, enterAnim, exitAnim } from '../../../constants/motion';
+import {
+  useReducedMotion,
+  enterAnim,
+  exitAnim,
+} from '../../../constants/motion';
 
 export const PAGE_DURATION = 250;
 // halfModal.js animates contentHeight changes over this long.
@@ -34,37 +39,62 @@ export default function AnimatedStep({
     isFirstRender.current = false;
   }, []);
 
-  if (!active) return null;
-
   const enteringSlide = direction === 1 ? SlideInRight : SlideInLeft;
   const exitingSlide = exitsBack ? SlideOutRight : SlideOutLeft;
 
   return (
-    <Animated.View
-      entering={
-        isFirstRender.current
-          ? undefined
-          : enterAnim(FadeIn.duration(PAGE_DURATION), reduced)
-      }
-      exiting={exitAnim(FadeOut.duration(PAGE_DURATION), reduced)}
-      style={styles.page}
-    >
-      <Animated.View
-        entering={
-          isFirstRender.current || fadeOnly || reduced
-            ? undefined
-            : enteringSlide.duration(PAGE_DURATION)
-        }
-        exiting={
-          fadeOnly || reduced
-            ? undefined
-            : exitingSlide.duration(PAGE_DURATION)
-        }
-        style={styles.page}
-      >
+    <ExitOnSwap style={styles.page} pointerEvents="box-none">
+      {active ? (
+        <Animated.View
+          entering={
+            isFirstRender.current
+              ? undefined
+              : enterAnim(FadeIn.duration(PAGE_DURATION), reduced)
+          }
+          exiting={exitAnim(FadeOut.duration(PAGE_DURATION), reduced)}
+          style={styles.page}
+        >
+          <Animated.View
+            entering={
+              isFirstRender.current || fadeOnly || reduced
+                ? undefined
+                : enteringSlide.duration(PAGE_DURATION)
+            }
+            exiting={
+              fadeOnly || reduced
+                ? undefined
+                : exitingSlide.duration(PAGE_DURATION)
+            }
+            style={styles.page}
+          >
+            {children}
+          </Animated.View>
+        </Animated.View>
+      ) : null}
+    </ExitOnSwap>
+  );
+}
+
+// A View whose children's `exiting` animations play when they are swapped
+// out, not when this View itself unmounts (sheet closed, screen popped).
+// Otherwise the old content reappears at full opacity, detached from the
+// sheet or screen that was already leaving. Native: skipExiting. Web ignores
+// that and clones each exiting child into its offsetParent; hiding this View
+// first (this cleanup runs before the children's unmount) leaves none.
+function ExitOnSwap({ children, ...props }) {
+  const ref = useRef(null);
+  useLayoutEffect(
+    () => () => {
+      if (ref.current?.style) ref.current.style.display = 'none';
+    },
+    [],
+  );
+  return (
+    <LayoutAnimationConfig skipExiting>
+      <View ref={ref} {...props}>
         {children}
-      </Animated.View>
-    </Animated.View>
+      </View>
+    </LayoutAnimationConfig>
   );
 }
 

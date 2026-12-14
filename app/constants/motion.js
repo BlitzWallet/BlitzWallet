@@ -1,8 +1,23 @@
 // Redesign motion constants (audit/IMPLEMENTATION_PLAN.md §10 T7).
 // Presentation only: callers skip or shorten animations when
 // useReducedMotion() is true (O-5); no logic may depend on it.
+import { Platform } from 'react-native';
 import { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
 export { useReducedMotion, ReduceMotion } from 'react-native-reanimated';
+
+// Reanimated web leaves `animation-name` on an element after its entering
+// animation ends. A covered screen is display:none, and CSS restarts the
+// animation when it shows again, so every entering fade replayed on going
+// back. Clear it once done (bubbles after Reanimated's own onanimationend).
+// Exit clones (isDummy) are removed by Reanimated itself.
+if (Platform.OS === 'web' && typeof document !== 'undefined') {
+  document.addEventListener('animationend', e => {
+    const el = e.target;
+    if (!el.isDummy && el.style?.animationName === e.animationName) {
+      el.style.animationName = '';
+    }
+  });
+}
 
 // Reduced-motion fade: the one crossfade duration (ms).
 export const fadeMs = 150;
