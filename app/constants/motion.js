@@ -15,6 +15,21 @@ export const exitAnim = (anim, reduced) =>
 export const screenAnimation = (name, reduced) =>
   name === 'none' || !reduced ? name : 'fade';
 
+// Popups that dim the screen beneath instead of covering it.
+export const DIM_ROUTES = [
+  'AddOrDeleteContactImage',
+  'ConfirmActionPage',
+  'ConfirmDialog',
+  'ConfirmLeaveChatGPT',
+  'ConfirmSMSReceivePage',
+  'ErrorScreen',
+  'InformationPopup',
+  'SkipCreateAccountPathMessage',
+];
+// Reduced motion: how long a covered screen waits before resetting under
+// the next one. Longer than react-native-screens' Android transition (~400ms).
+export const LEAVE_MS = 500;
+
 export const sheetSpring = { damping: 30, stiffness: 300 };
 export const digitSpring = { damping: 30, stiffness: 500 };
 export const successPop = { damping: 18, stiffness: 260 };

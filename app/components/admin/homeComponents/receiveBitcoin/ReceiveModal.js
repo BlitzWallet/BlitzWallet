@@ -17,6 +17,7 @@ import {
   useReducedMotion,
   ReduceMotion,
   fadeMs,
+  LEAVE_MS,
 } from '../../../../constants/motion';
 import { useTheme } from '../../../../../context-store/theme';
 import { useGlobalInsets } from '../../../../../context-store/insetsProvider';
@@ -97,6 +98,18 @@ export default function ReceiveModal({ contentWidth }) {
       if (!assetRef.current || isClosing.current) return true;
       isClosing.current = true;
       if (reduced) {
+        if (typeof next === 'function') {
+          // Leaving the page: the next screen fades in over the open sheet,
+          // so fading it out too would flash the dock. Reset once covered.
+          // ponytail: timed because Android native-stack sends the covered
+          // screen no transitionEnd; LEAVE_MS outlasts its fade.
+          next();
+          setTimeout(() => {
+            progress.value = 0;
+            finishClose();
+          }, LEAVE_MS);
+          return true;
+        }
         fade.value = withTiming(
           0,
           { duration: fadeMs, reduceMotion: ReduceMotion.Never },
@@ -106,7 +119,6 @@ export default function ReceiveModal({ contentWidth }) {
             scheduleOnRN(finished ? finishClose : cancelClose);
           },
         );
-        if (typeof next === 'function') next();
         return true;
       }
       progress.value = withTiming(0, { duration: DURATION }, finished => {

@@ -12,7 +12,11 @@ import {
   KeyboardController,
   useKeyboardState,
 } from 'react-native-keyboard-controller';
-import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import {
+  CommonActions,
+  useFocusEffect,
+  useNavigation,
+} from '@react-navigation/native';
 import {
   CONTENT_KEYBOARD_OFFSET,
   MAX_WEB_CONTENT_WIDTH,
@@ -53,7 +57,13 @@ import Animated, {
   withSpring,
   cancelAnimation,
 } from 'react-native-reanimated';
-import { useReducedMotion, ReduceMotion, fadeMs } from '../../constants/motion';
+import {
+  useReducedMotion,
+  ReduceMotion,
+  fadeMs,
+  DIM_ROUTES,
+  LEAVE_MS,
+} from '../../constants/motion';
 import { scheduleOnRN } from 'react-native-worklets';
 import { GestureDetector, Gesture } from 'react-native-gesture-handler';
 import { useAppStatus } from '../../../context-store/appStatus';
@@ -210,6 +220,53 @@ export default function CustomHalfModal(props) {
     }
   }, [sheetHeight, maxHeight]);
 
+  // Reduced motion, leaving for another screen (handleBackPressFunction with a
+  // follow-up): the sheet stays put while the next screen fades in over it.
+  // A replacing transparent route does that by itself. Android drops this
+  // sheet the instant an opaque card replaces it, flashing the page below, so
+  // push the card over the sheet and drop the sheet once covered (only under
+  // an opaque top: trimming under a translucent one breaks ScreenStack). A
+  // popup or sheet shows this one through its dim, so fade this one out.
+  const leavingInPlace = useRef(false);
+  const routeKey = props.route.key;
+  useEffect(
+    () =>
+      navigation.addListener('beforeRemove', e => {
+        const { type, payload } = e.data.action;
+        if (!leavingInPlace.current || type !== 'REPLACE') return;
+        leavingInPlace.current = false;
+        if (
+          payload.name === 'CustomHalfModal' ||
+          DIM_ROUTES.includes(payload.name)
+        ) {
+          slideOut();
+          return;
+        }
+        // Inline: navigation/screens imports this file.
+        const {
+          SLIDE_FROM_BOTTOM_SCREENS,
+          FADE_SCREENS,
+        } = require('../../../navigation/screens');
+        const transparent = [...SLIDE_FROM_BOTTOM_SCREENS, ...FADE_SCREENS];
+        if (transparent.some(screen => screen.name === payload.name)) return;
+        e.preventDefault();
+        navigation.push(payload.name, payload.params);
+        setTimeout(
+          () =>
+            navigation.dispatch(state => {
+              const routes = state.routes.filter(r => r.key !== routeKey);
+              return CommonActions.reset({
+                ...state,
+                routes,
+                index: routes.length - 1,
+              });
+            }),
+          LEAVE_MS,
+        );
+      }),
+    [navigation, routeKey, slideOut],
+  );
+
   useFocusEffect(
     useCallback(() => {
       isScreenActive.current = true;
@@ -229,7 +286,11 @@ export default function CustomHalfModal(props) {
       didHandleBackpress.current = true;
       const keyboardVisible = KeyboardController.isVisible();
       KeyboardController.dismiss();
-      slideOut();
+      // Reduced motion: the follow-up's screen fades in over the sheet.
+      // Fading the sheet out first would flash the page underneath.
+      const leaveInPlace = reduced && !!resolvedCustomBackFunction;
+      leavingInPlace.current = leaveInPlace;
+      if (!leaveInPlace) slideOut();
       if (closeTimerRef.current) {
         clearTimeout(closeTimerRef.current);
       }
@@ -243,11 +304,11 @@ export default function CustomHalfModal(props) {
             navigation.goBack();
           }
         },
-        keyboardVisible ? KEYBOARDTIMEOUT : 200,
+        keyboardVisible ? KEYBOARDTIMEOUT : leaveInPlace ? 0 : 200,
       );
       return true;
     },
-    [navigation, slideOut],
+    [navigation, slideOut, reduced],
   );
 
   useHandleBackPressNew(handleBackPressFunction);
@@ -936,6 +997,11 @@ export default function CustomHalfModal(props) {
           opacity: opacity.value,
         },
   );
+  // Reduced motion fades the dim with the sheet, so it can crossfade with
+  // the next popup's dim instead of stacking under it.
+  const backdropStyle = useAnimatedStyle(() => ({
+    opacity: reduced ? opacity.value : 1,
+  }));
   // A React-state height lands in the same commit as the content that set
   // it, so the sheet never shows a frame at the old size.
   const reducedHeightStyle = reduced && {
@@ -950,12 +1016,20 @@ export default function CustomHalfModal(props) {
       behavior={'padding'}
       style={styles.keyboardAvoidingView}
     >
-      <TouchableOpacity
-        style={[styles.backdrop, { backgroundColor: transparentOveraly }]}
-        activeOpacity={1}
-        disabled={dismissLocked}
-        onPress={handleBackPressFunction}
-      />
+      <Animated.View
+        style={[
+          styles.backdrop,
+          { backgroundColor: transparentOveraly },
+          backdropStyle,
+        ]}
+      >
+        <TouchableOpacity
+          style={styles.fill}
+          activeOpacity={1}
+          disabled={dismissLocked}
+          onPress={handleBackPressFunction}
+        />
+      </Animated.View>
       <GestureDetector gesture={panGesture}>
         <Animated.View
           style={[
@@ -1012,6 +1086,7 @@ const styles = StyleSheet.create({
   backdrop: {
     ...StyleSheet.absoluteFill,
   },
+  fill: { flex: 1 },
   // The one side inset for every sheet; content fills it and sets no width.
   gutter: {
     flex: 1,
