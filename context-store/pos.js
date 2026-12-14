@@ -91,9 +91,11 @@ const POSTransactionsProvider = ({ children }) => {
     if (!didOpenTable || !publicKey) return;
 
     let unsubscribe;
+    let cancelled = false;
 
     async function initListener() {
       const txs = await updateTxListFunction();
+      if (cancelled) return;
       const lastTimestamp = txs.length
         ? txs[0]?.dbDateAdded
         : getTwoWeeksAgoDate();
@@ -132,6 +134,7 @@ const POSTransactionsProvider = ({ children }) => {
     initListener();
 
     return () => {
+      cancelled = true;
       console.log('unsubscribing pos transactions listener...', !!unsubscribe);
       if (unsubscribe) unsubscribe();
     };

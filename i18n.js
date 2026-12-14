@@ -49,7 +49,7 @@ i18n
   .use(lazyTranslationBackend)
   .use(initReactI18next)
   .init({
-    debug: true,
+    debug: __DEV__,
     fallbackLng: 'en',
     supportedLngs: [
       'en',
