@@ -184,8 +184,7 @@ export default function CustomHalfModal(props) {
     : bottomPadding;
   const sheetHeight =
     contentHeight && IS_ANDROID
-      ? contentHeight +
-        Math.max(0, sheetBottomPadding - SHEET_ASSUMED_BOTTOM)
+      ? contentHeight + Math.max(0, sheetBottomPadding - SHEET_ASSUMED_BOTTOM)
       : contentHeight;
 
   const slideIn = useCallback(() => {
@@ -1037,7 +1036,6 @@ export default function CustomHalfModal(props) {
             reducedHeightStyle,
             animatedStyle,
             {
-              backgroundColor: 'black',
               marginTop: topPadding + CONTENT_KEYBOARD_OFFSET,
             },
             Platform.OS === 'web' && styles.webContentConteiner,
