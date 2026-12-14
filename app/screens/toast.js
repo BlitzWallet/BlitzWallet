@@ -417,6 +417,22 @@ export function ToastHost({ renderContent }) {
                 />
               ))}
             </Animated.View>
+            {/* Hairline ring: the drop shadow sits below, so without it the
+                toast's edges vanish over same-colored controls. */}
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                styles.clip,
+                styles.ring,
+                {
+                  borderColor:
+                    mode === 'light'
+                      ? 'rgba(21,22,26,0.10)'
+                      : 'rgba(255,255,255,0.12)',
+                },
+                clipStyle,
+              ]}
+            />
           </Animated.View>
         </GestureDetector>
       </Animated.View>
@@ -433,6 +449,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   clip: { position: 'absolute', top: 0, left: 0, overflow: 'hidden' },
+  ring: { borderWidth: 1 },
   layer: {
     position: 'absolute',
     top: 0,
