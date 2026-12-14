@@ -3022,7 +3022,8 @@
         "claimError": "Fel vid hämtning av betalning.",
         "valueWhenSent": "Värde vid sändning",
         "valueWhenReceived": "Värde vid mottagande",
-        "rateAtTime": "Kurs vid tillfället",
+        "rateWhenSent": "Kurs vid sändning",
+        "rateWhenReceived": "Kurs vid mottagande",
         "valueToday": "Värde idag"
       },
       "explorePage": {

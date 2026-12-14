@@ -3022,7 +3022,8 @@
         "claimError": "Errore durante la richiesta del pagamento.",
         "valueWhenSent": "Valore al momento dell’invio",
         "valueWhenReceived": "Valore al momento della ricezione",
-        "rateAtTime": "Tasso al momento",
+        "rateWhenSent": "Tasso al momento dell’invio",
+        "rateWhenReceived": "Tasso al momento della ricezione",
         "valueToday": "Valore oggi"
       },
       "explorePage": {

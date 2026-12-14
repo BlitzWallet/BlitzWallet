@@ -3018,7 +3018,8 @@
         "claimError": "Njuumte bi ñuy jël fey bi.",
         "valueWhenSent": "Njëg li ko yónnee",
         "valueWhenReceived": "Njëg li ko jot",
-        "rateAtTime": "Taux bi ci saa soosu",
+        "rateWhenSent": "Taux bi ci yónnee",
+        "rateWhenReceived": "Taux bi ci jot",
         "valueToday": "Njëg li tey"
       },
       "explorePage": {

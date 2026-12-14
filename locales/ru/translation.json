@@ -3052,7 +3052,8 @@
         "claimError": "Ошибка при получении платежа.",
         "valueWhenSent": "Стоимость на момент отправки",
         "valueWhenReceived": "Стоимость на момент получения",
-        "rateAtTime": "Курс на тот момент",
+        "rateWhenSent": "Курс при отправке",
+        "rateWhenReceived": "Курс при получении",
         "valueToday": "Стоимость сегодня"
       },
       "explorePage": {

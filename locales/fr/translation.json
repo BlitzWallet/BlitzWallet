@@ -3022,7 +3022,8 @@
         "claimError": "Erreur lors de la réclamation du paiement.",
         "valueWhenSent": "Valeur à l’envoi",
         "valueWhenReceived": "Valeur à la réception",
-        "rateAtTime": "Taux à ce moment-là",
+        "rateWhenSent": "Taux à l’envoi",
+        "rateWhenReceived": "Taux à la réception",
         "valueToday": "Valeur aujourd’hui"
       },
       "explorePage": {

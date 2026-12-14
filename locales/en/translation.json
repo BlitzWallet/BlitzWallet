@@ -3022,7 +3022,8 @@
         "claimError": "Error when claiming payment.",
         "valueWhenSent": "Value when sent",
         "valueWhenReceived": "Value when received",
-        "rateAtTime": "Rate at the time",
+        "rateWhenSent": "Rate when sent",
+        "rateWhenReceived": "Rate when received",
         "valueToday": "Value today"
       },
       "explorePage": {

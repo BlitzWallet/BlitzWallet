@@ -3022,7 +3022,8 @@
         "claimError": "Fehler beim Einfordern der Zahlung.",
         "valueWhenSent": "Wert beim Senden",
         "valueWhenReceived": "Wert beim Empfang",
-        "rateAtTime": "Kurs zum Zeitpunkt",
+        "rateWhenSent": "Kurs beim Senden",
+        "rateWhenReceived": "Kurs beim Empfang",
         "valueToday": "Heutiger Wert"
       },
       "explorePage": {

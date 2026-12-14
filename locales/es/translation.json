@@ -3022,7 +3022,8 @@
         "claimError": "Error al reclamar el pago.",
         "valueWhenSent": "Valor al enviar",
         "valueWhenReceived": "Valor al recibir",
-        "rateAtTime": "Tasa en ese momento",
+        "rateWhenSent": "Tasa al enviar",
+        "rateWhenReceived": "Tasa al recibir",
         "valueToday": "Valor hoy"
       },
       "explorePage": {
