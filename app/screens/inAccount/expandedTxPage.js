@@ -649,7 +649,11 @@ export default function ExpandedTx({
               }${storedValueText()}`}
             />
             <DetailRow
-              label={t('screens.inAccount.expandedTxPage.rateAtTime')}
+              label={t(
+                `screens.inAccount.expandedTxPage.${
+                  isOutgoing ? 'rateWhenSent' : 'rateWhenReceived'
+                }`,
+              )}
               value={`1 BTC = ${fiatText(
                 storedFiat.rate,
                 storedFiat.currency,

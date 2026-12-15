@@ -26,7 +26,12 @@ export default function CameraUnavailable({
     <View
       style={[
         styles.container,
-        !inline && { width: Math.min(width, MAX_WEB_CONTENT_WIDTH) - 40 },
+        // Android API 29 (Fabric): without a background on this View the
+        // TopBar back button (rounded views ahead of its title) never paints.
+        !inline && {
+          width: Math.min(width, MAX_WEB_CONTENT_WIDTH) - 40,
+          backgroundColor: tokens.ground,
+        },
       ]}
     >
       {!inline && showBack && <TopBar />}

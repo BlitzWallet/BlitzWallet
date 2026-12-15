@@ -108,7 +108,7 @@ export default function SparkInfo() {
       <View style={[styles.content, { width: contentWidth }]}>
         <TopBar
           fade
-          title={t('screens.inAccount.settingsContent.spark info')}
+          title={t('screens.inAccount.settingsContent.wallet settings')}
         />
         <CustomScrollView
           style={styles.scroll}

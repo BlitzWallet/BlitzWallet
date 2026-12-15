@@ -797,7 +797,7 @@ describe('ReceivePaymentHome', () => {
       pressTopBarEdit(renderer);
 
       expect(mockGuardedNavigate).toHaveBeenCalledWith(
-        'EditReceivePaymentInformation',
+        'EditReceivePaymentInformation_slideTop',
         expect.objectContaining({
           from: 'receivePage',
           receiveType: 'Lightning',
@@ -826,7 +826,7 @@ describe('ReceivePaymentHome', () => {
       pressTopBarEdit(renderer);
 
       expect(mockGuardedNavigate).toHaveBeenCalledWith(
-        'EditReceivePaymentInformation',
+        'EditReceivePaymentInformation_slideTop',
         expect.objectContaining({
           endReceiveType: 'USD',
           userReceiveAmount: 0,

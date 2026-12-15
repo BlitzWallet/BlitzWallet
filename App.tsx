@@ -14,6 +14,7 @@ import {
   useReducedMotion,
   screenAnimation,
   fadeMs,
+  DIM_ROUTES,
 } from './app/constants/motion';
 import Animated from 'react-native-reanimated';
 import React, {
@@ -219,16 +220,6 @@ function App(): JSX.Element {
 // ponytail: inset size stands in for nav mode; 3-button = 48dp, gesture ≈ 24dp.
 const THREE_BUTTON_MIN_INSET = 32;
 const SURFACE_ROUTES = ['CustomHalfModal', 'SendList', 'ReceiveHomeRedesign'];
-const DIM_ROUTES = [
-  'AddOrDeleteContactImage',
-  'ConfirmActionPage',
-  'ConfirmDialog',
-  'ConfirmLeaveChatGPT',
-  'ConfirmSMSReceivePage',
-  'ErrorScreen',
-  'InformationPopup',
-  'SkipCreateAccountPathMessage',
-];
 // How long react-native-screens' Android transitions take, so the strip changes
 // in step with the screen. animationDuration options only apply on iOS.
 const SLIDE_MS = 400; // config_mediumAnimTime

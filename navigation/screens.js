@@ -116,8 +116,10 @@ const SLIDE_FROM_BOTTOM_SCREENS = [
   { name: 'SendBTC', component: SendPaymentHome },
 
   // {name: 'LiquidSettingsPage', component: LiquidSettingsPage},
+  // Same screen as the right-slide route below, but presented as a sheet when
+  // opened from the ReceiveBTC page. Everyone else uses the card presentation.
   {
-    name: 'EditReceivePaymentInformation',
+    name: 'EditReceivePaymentInformation_slideTop',
     component: EditReceivePaymentInformation,
   },
 
@@ -125,7 +127,6 @@ const SLIDE_FROM_BOTTOM_SCREENS = [
   { name: 'SwitchGenerativeAIModel', component: SwitchGenerativeAIModel },
   { name: 'ShowProfileQr', component: ShowProfileQr },
   { name: 'ViewContributor', component: ViewContibutors },
-  { name: 'BTCMapScreen', component: BTCMapScreen },
 ];
 const SLIDE_FROM_RIGHT_SCREENS = [
   {
@@ -253,6 +254,13 @@ const SLIDE_FROM_RIGHT_SCREENS = [
   { name: 'BalancePage', component: BalancePage },
   { name: 'TokensPage', component: TokensPage },
   { name: 'AllTokensPage', component: AllTokensPage },
+  { name: 'BTCMapScreen', component: BTCMapScreen },
+  // Card presentation for entry points other than ReceiveBTC (e.g. the Receive
+  // modal on the homepage). ReceiveBTC opens the slide-top route above.
+  {
+    name: 'EditReceivePaymentInformation',
+    component: EditReceivePaymentInformation,
+  },
 ];
 
 const FADE_SCREENS = [

@@ -3018,7 +3018,8 @@
         "claimError": "Njuumte bi ñuy jël fey bi.",
         "valueWhenSent": "Njëg li ko yónnee",
         "valueWhenReceived": "Njëg li ko jot",
-        "rateAtTime": "Taux bi ci saa soosu",
+        "rateWhenSent": "Taux bi ci yónnee",
+        "rateWhenReceived": "Taux bi ci jot",
         "valueToday": "Njëg li tey"
       },
       "explorePage": {
@@ -3114,7 +3115,7 @@
         "login mode": "Pexem dugg",
         "backup wallet": "Denc baati jotaat yi",
         "show seed phrase": "Denc baati jotaat yi",
-        "spark info": "Xibaari Spark",
+        "wallet settings": "Tànneef yi kalpe bi",
         "wallet recovery": "Jotaatu kalpe",
         "delete wallet": "Far kalpe bi",
         "general": "Tànneef yu mag",

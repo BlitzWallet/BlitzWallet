@@ -3022,7 +3022,8 @@
         "claimError": "Error al reclamar el pago.",
         "valueWhenSent": "Valor al enviar",
         "valueWhenReceived": "Valor al recibir",
-        "rateAtTime": "Tasa en ese momento",
+        "rateWhenSent": "Tasa al enviar",
+        "rateWhenReceived": "Tasa al recibir",
         "valueToday": "Valor hoy"
       },
       "explorePage": {
@@ -3116,7 +3117,7 @@
         "nostr": "Nostr",
         "login mode": "Modo de inicio de sesión",
         "backup wallet": "Respaldar billetera",
-        "spark info": "Información Spark",
+        "wallet settings": "Configuración de la billetera",
         "delete wallet": "Eliminar billetera",
         "general": "General",
         "preferences": "Preferencias",

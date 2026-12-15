@@ -1,5 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-  <application>
+  <!-- Debug only: RN's MultipartStreamReader buffers the whole Metro bundle (~37MB)
+       on the Java heap, which OOMs under the default 48MB heapgrowthlimit.
+       Release loads the bundle from assets and stays without largeHeap. -->
+  <application android:largeHeap="true">
     <!-- Debug builds only: scripts/nwc-native-e2e.mjs injects NWC pushes here. -->
     <receiver
       android:name=".nwc.NwcDebugPushReceiver"

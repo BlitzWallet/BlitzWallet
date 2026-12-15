@@ -62,7 +62,7 @@ export default function SettingsContentIndex(props) {
   }
 
   const isChunk21Page =
-    page === 'spark info' ||
+    page === 'wallet settings' ||
     page === 'crash reports' ||
     page === 'about' ||
     page === 'blitz fee details' ||
@@ -71,7 +71,7 @@ export default function SettingsContentIndex(props) {
   if (isChunk21Page) {
     return (
       <>
-        {page === 'spark info' && <SparkInfo />}
+        {page === 'wallet settings' && <SparkInfo />}
         {page === 'crash reports' && <CrashReportingSettingsPage />}
         {page === 'about' && <AboutPage />}
         {page === 'blitz fee details' && <BlitzFeeInformation />}

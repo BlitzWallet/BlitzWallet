@@ -53,7 +53,12 @@ import Animated, {
   withSpring,
   cancelAnimation,
 } from 'react-native-reanimated';
-import { useReducedMotion, ReduceMotion, fadeMs } from '../../constants/motion';
+import {
+  useReducedMotion,
+  ReduceMotion,
+  fadeMs,
+  DIM_ROUTES,
+} from '../../constants/motion';
 import { scheduleOnRN } from 'react-native-worklets';
 import { GestureDetector, Gesture } from 'react-native-gesture-handler';
 import { useAppStatus } from '../../../context-store/appStatus';
@@ -174,8 +179,7 @@ export default function CustomHalfModal(props) {
     : bottomPadding;
   const sheetHeight =
     contentHeight && IS_ANDROID
-      ? contentHeight +
-        Math.max(0, sheetBottomPadding - SHEET_ASSUMED_BOTTOM)
+      ? contentHeight + Math.max(0, sheetBottomPadding - SHEET_ASSUMED_BOTTOM)
       : contentHeight;
 
   const slideIn = useCallback(() => {
@@ -210,6 +214,27 @@ export default function CustomHalfModal(props) {
     }
   }, [sheetHeight, maxHeight]);
 
+  // Reduced motion on Android, leaving for another screen
+  // (handleBackPressFunction with a follow-up): the sheet stays put and the
+  // native replace fades it out while the next screen fades in. A popup or
+  // sheet shows this one through its dim, so fade this one out too.
+  const leavingInPlace = useRef(false);
+  useEffect(
+    () =>
+      navigation.addListener('beforeRemove', e => {
+        const { type, payload } = e.data.action;
+        if (!leavingInPlace.current || type !== 'REPLACE') return;
+        leavingInPlace.current = false;
+        if (
+          payload.name === 'CustomHalfModal' ||
+          DIM_ROUTES.includes(payload.name)
+        ) {
+          slideOut();
+        }
+      }),
+    [navigation, slideOut],
+  );
+
   useFocusEffect(
     useCallback(() => {
       isScreenActive.current = true;
@@ -229,7 +254,12 @@ export default function CustomHalfModal(props) {
       didHandleBackpress.current = true;
       const keyboardVisible = KeyboardController.isVisible();
       KeyboardController.dismiss();
-      slideOut();
+      // Reduced motion on Android: the follow-up's screen fades in over the
+      // sheet. Fading the sheet out first would flash the page underneath.
+      const leaveInPlace =
+        IS_ANDROID && reduced && !!resolvedCustomBackFunction;
+      leavingInPlace.current = leaveInPlace;
+      if (!leaveInPlace) slideOut();
       if (closeTimerRef.current) {
         clearTimeout(closeTimerRef.current);
       }
@@ -243,11 +273,11 @@ export default function CustomHalfModal(props) {
             navigation.goBack();
           }
         },
-        keyboardVisible ? KEYBOARDTIMEOUT : 200,
+        keyboardVisible ? KEYBOARDTIMEOUT : leaveInPlace ? 0 : 200,
       );
       return true;
     },
-    [navigation, slideOut],
+    [navigation, slideOut, reduced],
   );
 
   useHandleBackPressNew(handleBackPressFunction);
@@ -936,6 +966,11 @@ export default function CustomHalfModal(props) {
           opacity: opacity.value,
         },
   );
+  // Reduced motion fades the dim with the sheet, so it can crossfade with
+  // the next popup's dim instead of stacking under it.
+  const backdropStyle = useAnimatedStyle(() => ({
+    opacity: reduced ? opacity.value : 1,
+  }));
   // A React-state height lands in the same commit as the content that set
   // it, so the sheet never shows a frame at the old size.
   const reducedHeightStyle = reduced && {
@@ -950,12 +985,20 @@ export default function CustomHalfModal(props) {
       behavior={'padding'}
       style={styles.keyboardAvoidingView}
     >
-      <TouchableOpacity
-        style={[styles.backdrop, { backgroundColor: transparentOveraly }]}
-        activeOpacity={1}
-        disabled={dismissLocked}
-        onPress={handleBackPressFunction}
-      />
+      <Animated.View
+        style={[
+          styles.backdrop,
+          { backgroundColor: transparentOveraly },
+          backdropStyle,
+        ]}
+      >
+        <TouchableOpacity
+          style={styles.fill}
+          activeOpacity={1}
+          disabled={dismissLocked}
+          onPress={handleBackPressFunction}
+        />
+      </Animated.View>
       <GestureDetector gesture={panGesture}>
         <Animated.View
           style={[
@@ -963,7 +1006,6 @@ export default function CustomHalfModal(props) {
             reducedHeightStyle,
             animatedStyle,
             {
-              backgroundColor: 'black',
               marginTop: topPadding + CONTENT_KEYBOARD_OFFSET,
             },
             Platform.OS === 'web' && styles.webContentConteiner,
@@ -1012,6 +1054,7 @@ const styles = StyleSheet.create({
   backdrop: {
     ...StyleSheet.absoluteFill,
   },
+  fill: { flex: 1 },
   // The one side inset for every sheet; content fills it and sets no width.
   gutter: {
     flex: 1,

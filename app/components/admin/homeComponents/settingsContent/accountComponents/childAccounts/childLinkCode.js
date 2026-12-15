@@ -5,8 +5,7 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
-import { useReducedMotion, enterAnim, exitAnim } from '../../../../../../constants/motion';
+import AnimatedStep from '../../../../../../functions/CustomElements/redesign/AnimatedStep';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import {
@@ -30,7 +29,9 @@ import useHandleBackPressNew from '../../../../../../hooks/useHandleBackPressNew
 import { copyToClipboard } from '../../../../../../functions';
 import { share } from '../../../../../../functions/handleShare';
 import { useToast } from '../../../../../../../context-store/toastManager';
-import TopBar, { TOPBAR_SIDE } from '../../../../../../functions/CustomElements/redesign/TopBar';
+import TopBar, {
+  TOPBAR_SIDE,
+} from '../../../../../../functions/CustomElements/redesign/TopBar';
 import Segmented from '../../../../../../functions/CustomElements/redesign/Segmented';
 import PageHeader from '../../../../../../functions/CustomElements/redesign/PageHeader';
 import useQrSize from '../../../../../../hooks/useQrSize';
@@ -40,7 +41,6 @@ import { FADE_TOP } from '../../../../../../functions/CustomElements/redesign/To
 import { useGlobalInsets } from '../../../../../../../context-store/insetsProvider';
 
 export default function ChildLinkCode(props) {
-  const reduced = useReducedMotion();
   const navigate = useNavigation();
   const { t } = useTranslation();
   const { tokens } = useTheme();
@@ -261,25 +261,12 @@ export default function ChildLinkCode(props) {
           </View>
         </TopHeader>
         <View style={styles.content}>
-          {isQrTab ? (
-            <Animated.View
-              key="qr"
-              entering={enterAnim(FadeIn.duration(200), reduced)}
-              exiting={exitAnim(FadeOut.duration(200), reduced)}
-              style={StyleSheet.absoluteFill}
-            >
-              {qrContent}
-            </Animated.View>
-          ) : (
-            <Animated.View
-              key="code"
-              entering={enterAnim(FadeIn.duration(200), reduced)}
-              exiting={exitAnim(FadeOut.duration(200), reduced)}
-              style={StyleSheet.absoluteFill}
-            >
-              {codeContent}
-            </Animated.View>
-          )}
+          <AnimatedStep active={isQrTab} fadeOnly>
+            {qrContent}
+          </AnimatedStep>
+          <AnimatedStep active={!isQrTab} fadeOnly>
+            {codeContent}
+          </AnimatedStep>
         </View>
 
         {!isQrTab && (

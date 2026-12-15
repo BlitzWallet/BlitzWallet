@@ -1,20 +1,12 @@
 import { FlatList, StyleSheet, TouchableOpacity, View } from 'react-native';
 import CustomScrollView from '../../../../../functions/CustomElements/scrollView';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CountryCodeList,
   getCountryInfoAsync,
 } from '../../../../../functions/countryCodes';
 import { useTranslation } from 'react-i18next';
-import Animated, {
-  FadeIn,
-  FadeOut,
-  SlideInLeft,
-  SlideInRight,
-  SlideOutLeft,
-  SlideOutRight,
-} from 'react-native-reanimated';
-import { useReducedMotion, enterAnim, exitAnim } from '../../../../../constants/motion';
+import AnimatedStep from '../../../../../functions/CustomElements/redesign/AnimatedStep';
 import { ThemeText } from '../../../../../functions/CustomElements';
 import CustomButton from '../../../../../functions/CustomElements/button';
 import { SkeletonRow } from '../../../../../functions/CustomElements/redesign/Skeleton';
@@ -39,8 +31,6 @@ const DEFAULT_FILTER = {
   countryCode: 'WW',
 };
 
-const PAGE_DURATION = 250;
-
 function CountryListDivider() {
   const { tokens } = useGlobalThemeContext();
   return (
@@ -58,7 +48,6 @@ export default function OnlineListingsFilterHalfModal({
   categoryOptions = [],
   setIsKeyboardActive,
 }) {
-  const reduced = useReducedMotion();
   const { t } = useTranslation();
   const filterTitle = t('apps.onlineListings.filterTitle').replace(
     /Shops$/,
@@ -71,8 +60,6 @@ export default function OnlineListingsFilterHalfModal({
     countryCode: currentFilter?.countryCode ?? DEFAULT_FILTER.countryCode,
   });
   const [showCountryPicker, setShowCountryPicker] = useState(false);
-  // filter page only animates in when returning from the country picker, not on first open
-  const hasOpenedCountryPicker = useRef(false);
   const [allCountries, setAllCountries] = useState([]);
   const [loadingCountries, setLoadingCountries] = useState(true);
   useEffect(() => {
@@ -162,74 +149,76 @@ export default function OnlineListingsFilterHalfModal({
 
   return (
     <View style={[styles.container, { backgroundColor: backgroundOffset }]}>
-      {showCountryPicker ? (
-        <Animated.View
-          key="country-page-fade"
-          entering={enterAnim(FadeIn.duration(PAGE_DURATION), reduced)}
-          exiting={exitAnim(FadeOut.duration(PAGE_DURATION), reduced)}
-          style={styles.page}
-        >
-          <Animated.View
-            key="country-page-slide"
-            entering={reduced ? undefined : SlideInRight.duration(PAGE_DURATION)}
-            exiting={reduced ? undefined : SlideOutRight.duration(PAGE_DURATION)}
-            style={styles.page}
-          >
-            <CountryPickerPage
-              selectedCountryCode={draft.countryCode}
-              allCountries={allCountries}
-              loadingCountries={loadingCountries}
-              onSelectCountry={handleCountryPress}
-              onBackPress={handleCountryBackPress}
-              setIsKeyboardActive={setIsKeyboardActive}
+      <AnimatedStep active={showCountryPicker} direction={1} exitsBack>
+        <CountryPickerPage
+          selectedCountryCode={draft.countryCode}
+          allCountries={allCountries}
+          loadingCountries={loadingCountries}
+          onSelectCountry={handleCountryPress}
+          onBackPress={handleCountryBackPress}
+          setIsKeyboardActive={setIsKeyboardActive}
+        />
+      </AnimatedStep>
+      <AnimatedStep active={!showCountryPicker} direction={-1}>
+        <View style={[styles.mainContent]}>
+          <CustomScrollView style={styles.scrollView}>
+            <SheetHeader first title={filterTitle} />
+
+            <SectionHeader
+              first={true}
+              title={t('apps.onlineListings.filterCategoriesTitle')}
+              style={styles.firstSection}
             />
-          </Animated.View>
-        </Animated.View>
-      ) : (
-        <Animated.View
-          key="filter-page-fade"
-          entering={
-            hasOpenedCountryPicker.current
-              ? enterAnim(FadeIn.duration(PAGE_DURATION), reduced)
-              : undefined
-          }
-          exiting={exitAnim(FadeOut.duration(PAGE_DURATION), reduced)}
-          style={styles.page}
-        >
-          <Animated.View
-            key="filter-page-slide"
-            entering={
-              hasOpenedCountryPicker.current
-                ? reduced ? undefined : SlideInLeft.duration(PAGE_DURATION)
-                : undefined
-            }
-            exiting={reduced ? undefined : SlideOutLeft.duration(PAGE_DURATION)}
-            style={styles.page}
-          >
-            <View style={[styles.mainContent]}>
-              <CustomScrollView style={styles.scrollView}>
-                <SheetHeader first title={filterTitle} />
 
-                <SectionHeader
-                  first={true}
-                  title={t('apps.onlineListings.filterCategoriesTitle')}
-                  style={styles.firstSection}
+            <View style={styles.pillRow}>
+              <TouchableOpacity
+                activeOpacity={0.75}
+                onPress={handleSelectAllCategories}
+                style={[
+                  styles.pill,
+                  draft.categories.length === 0
+                    ? styles.pillActive
+                    : styles.pillInactive,
+                  {
+                    backgroundColor:
+                      draft.categories.length === 0
+                        ? tokens.accent
+                        : backgroundColor,
+                  },
+                ]}
+              >
+                <ThemeText
+                  styles={[
+                    styles.pillText,
+                    {
+                      color:
+                        draft.categories.length === 0
+                          ? tokens.onAccent
+                          : textColor,
+                    },
+                  ]}
+                  content={t('apps.onlineListings.filterAllCategories').replace(
+                    /^All Categories$/,
+                    'All categories',
+                  )}
                 />
+              </TouchableOpacity>
 
-                <View style={styles.pillRow}>
+              {categoryOptions.map(category => {
+                const isActive = draft.categories.includes(category);
+
+                return (
                   <TouchableOpacity
+                    key={category}
                     activeOpacity={0.75}
-                    onPress={handleSelectAllCategories}
+                    onPress={() => toggleCategory(category)}
                     style={[
                       styles.pill,
-                      draft.categories.length === 0
-                        ? styles.pillActive
-                        : styles.pillInactive,
+                      isActive ? styles.pillActive : styles.pillInactive,
                       {
-                        backgroundColor:
-                          draft.categories.length === 0
-                            ? tokens.accent
-                            : backgroundColor,
+                        backgroundColor: isActive
+                          ? tokens.accent
+                          : backgroundColor,
                       },
                     ]}
                   >
@@ -237,105 +226,60 @@ export default function OnlineListingsFilterHalfModal({
                       styles={[
                         styles.pillText,
                         {
-                          color:
-                            draft.categories.length === 0
-                              ? tokens.onAccent
-                              : textColor,
+                          color: isActive ? tokens.onAccent : textColor,
                         },
                       ]}
-                      content={t(
-                        'apps.onlineListings.filterAllCategories',
-                      ).replace(/^All Categories$/, 'All categories')}
+                      content={t(`apps.onlineListings.${category}`)}
                     />
                   </TouchableOpacity>
-
-                  {categoryOptions.map(category => {
-                    const isActive = draft.categories.includes(category);
-
-                    return (
-                      <TouchableOpacity
-                        key={category}
-                        activeOpacity={0.75}
-                        onPress={() => toggleCategory(category)}
-                        style={[
-                          styles.pill,
-                          isActive ? styles.pillActive : styles.pillInactive,
-                          {
-                            backgroundColor: isActive
-                              ? tokens.accent
-                              : backgroundColor,
-                          },
-                        ]}
-                      >
-                        <ThemeText
-                          styles={[
-                            styles.pillText,
-                            {
-                              color: isActive ? tokens.onAccent : textColor,
-                            },
-                          ]}
-                          content={t(`apps.onlineListings.${category}`)}
-                        />
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-
-                <SectionHeader
-                  title={t('apps.onlineListings.filterCountryTitle')}
-                  style={styles.countrySection}
-                />
-
-                <ListCard>
-                  <ListRow
-                    title={
-                      allCountries.find(item => item.code === draft.countryCode)
-                        ?.countryName ??
-                      selectedCountryName(draft.countryCode, t)
-                    }
-                    titleStyle={styles.selectedCountryName}
-                    lead={
-                      draft.countryCode === 'WW' ? (
-                        <Disc
-                          tone="white"
-                          icon="Globe"
-                          size={36}
-                          iconSize={18}
-                        />
-                      ) : (
-                        <DiscText tone="white" text={draft.countryCode} />
-                      )
-                    }
-                    trailing="chevron"
-                    onPress={() => {
-                      hasOpenedCountryPicker.current = true;
-                      setShowCountryPicker(true);
-                    }}
-                    minHeight={56}
-                    paddingVertical={0}
-                  />
-                </ListCard>
-
-                <View style={{ height: 20 }} />
-              </CustomScrollView>
-
-              <View style={styles.bottomBar}>
-                <TextButton
-                  text={t('apps.onlineListings.filterClear')}
-                  onPress={handleClear}
-                />
-
-                <CustomButton
-                  buttonStyles={styles.applyButton}
-                  actionFunction={handleApply}
-                  textContent={t('apps.onlineListings.filterApply')}
-                  size="fit"
-                />
-              </View>
+                );
+              })}
             </View>
-          </Animated.View>
-        </Animated.View>
-      )}
+
+            <SectionHeader
+              title={t('apps.onlineListings.filterCountryTitle')}
+              style={styles.countrySection}
+            />
+
+            <ListCard>
+              <ListRow
+                title={
+                  allCountries.find(item => item.code === draft.countryCode)
+                    ?.countryName ?? selectedCountryName(draft.countryCode, t)
+                }
+                titleStyle={styles.selectedCountryName}
+                lead={
+                  draft.countryCode === 'WW' ? (
+                    <Disc tone="white" icon="Globe" size={36} iconSize={18} />
+                  ) : (
+                    <DiscText tone="white" text={draft.countryCode} />
+                  )
+                }
+                trailing="chevron"
+                onPress={() => setShowCountryPicker(true)}
+                minHeight={56}
+                paddingVertical={0}
+              />
+            </ListCard>
+
+            <View style={{ height: 20 }} />
+          </CustomScrollView>
+
+          <View style={styles.bottomBar}>
+            <TextButton
+              text={t('apps.onlineListings.filterClear')}
+              onPress={handleClear}
+            />
+
+            <CustomButton
+              buttonStyles={styles.applyButton}
+              actionFunction={handleApply}
+              textContent={t('apps.onlineListings.filterApply')}
+              size="fit"
+            />
+          </View>
+        </View>
+      </AnimatedStep>
     </View>
   );
 }
@@ -486,9 +430,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     overflow: 'hidden',
-  },
-  page: {
-    ...StyleSheet.absoluteFill,
   },
   mainContent: {
     flex: 1,
