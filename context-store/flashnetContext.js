@@ -8,12 +8,8 @@ import React, {
   useState,
 } from 'react';
 import {
-  BTC_ASSET_ADDRESS,
-  findBestPool,
   USD_ASSET_ADDRESS,
   swapBitcoinToToken,
-  minFlashnetSwapAmounts,
-  requestManualClawback,
   currentPriceAinBToPriceDollars,
   addActiveSwap,
   removeActiveSwap,
@@ -21,7 +17,6 @@ import {
   completeSwapConfirmation,
   retryPendingSwapConfirmations,
   SEND_AMOUNT_INCREASE_BUFFER,
-  isSwapInFlight,
 } from '../app/functions/spark/flashnet';
 import { useAppStatus } from './appStatus';
 import { useSparkWallet } from './sparkContext';
@@ -29,8 +24,15 @@ import { useActiveCustodyAccount } from './activeAccount';
 import {
   getSingleTxDetails,
   getSparkPaymentStatus,
-  initializeFlashnet,
 } from '../app/functions/spark';
+import {
+  BTC_TO_USDB_ROUTE,
+  USDB_TO_BTC_ROUTE,
+  getSwap,
+  getSwapRoutes,
+  setSwapMarketPrice,
+} from '../app/functions/spark/orchestraSwaps';
+import { useKeysContext } from './keys';
 import {
   bulkUpdateSparkTransactions,
   deleteUnpaidSparkLightningTransaction,
@@ -45,44 +47,83 @@ import {
   isFlashnetTransfer,
 } from '../app/functions/spark/handleFlashnetTransferIds';
 import { useAuthContext } from './authContext';
-import { listClawbackableTransfers } from '../app/functions/spark/flashnet';
+import { useNodeContext } from './nodeContext';
+import { isFreshRate, RATE_MAX_INPUT_AGE_MS } from '../app/functions/money';
 import { getLocalStorageItem, setLocalStorageItem } from '../app/functions';
 
 const FlashnetContext = createContext(null);
 const MAX_SWAP_RETRIES = 10;
 
-// Only these pool fields are consumed anywhere in the app; ignore the rest
-// (updatedAt/reserves/tvl/volume change every poll and would force needless
-// re-renders of all ~30 consumers).
-const POOL_WATCHED_KEYS = ['lpPublicKey', 'currentPriceAInB', 'lpFeeBps'];
-const poolInfoChanged = (next, prev) =>
-  POOL_WATCHED_KEYS.some(k => next?.[k] !== prev?.[k]);
+// Swap limits refresh/retry cadence.
+const ROUTES_REFRESH_MS = 60_000;
+const ROUTES_RETRY_MS = 30_000;
+
+// A request that already has a swap quote is never re-executed blindly: the
+// swap service says whether its deposit landed. Returns true only when a new
+// swap is safe (no deposit reached the service, or it was refunded).
+const DEPOSIT_GRACE_MS = 10 * 60_000;
+export const resolveRecordedAutoSwap = async (sparkID, details) => {
+  const swap = await getSwap({ swapId: details.autoSwapId });
+  if (!swap || swap.error) return false; // unknown: ask again next tick
+  const done = async () => {
+    await updateSparkTransactionDetails(sparkID, {
+      completedSwaptoUSD: true,
+      swapExecuting: false,
+    });
+    return false;
+  };
+  // completed, or failed (funds held by the service for recovery): never
+  // swap this payment again.
+  if (swap.status === 'completed' || swap.status === 'failed') return done();
+  const neverDeposited =
+    swap.status === 'expired' ||
+    (swap.status === 'awaiting_deposit' &&
+      !details.autoSwapDepositTxId &&
+      Date.now() > (details.autoSwapExpiresAt || 0) + DEPOSIT_GRACE_MS);
+  if (swap.status === 'refunded' || neverDeposited) {
+    await updateSparkTransactionDetails(sparkID, {
+      autoSwapId: null,
+      autoSwapExpiresAt: null,
+      autoSwapDepositTxId: null,
+      swapExecuting: false,
+    });
+    return true;
+  }
+  return false; // processing / refunding / deposit not seen yet: wait
+};
 
 export function FlashnetProvider({ children }) {
   const { currentWalletMnemoinc } = useActiveCustodyAccount();
   const { appState } = useAppStatus();
-  const { sparkInformation, sparkInfoRef, setSparkInformation } =
-    useSparkWallet();
-  const [poolInfo, setPoolInfo] = useState({});
+  const { sparkInformation, sparkInfoRef } = useSparkWallet();
+  const { contactsPrivateKey, publicKey } = useKeysContext();
+  const { usdFiatStats } = useNodeContext();
+  // The swap price is the USD rate nodeContext already loads (and caches) for
+  // every user, so it never waits on the slower swap limits.
+  const poolInfo = useMemo(
+    () =>
+      isFreshRate(usdFiatStats, 'USD', Date.now(), RATE_MAX_INPUT_AGE_MS)
+        ? {
+            currentPriceAInB: usdFiatStats.value / 100,
+          }
+        : {},
+    [usdFiatStats],
+  );
   const [swapLimits, setSwapLimits] = useState({ usd: 1.03, bitcoin: 1030 });
   const swapLimitsRef = useRef(swapLimits);
+  const limitsFreshRef = useRef(false);
   const poolInfoRef = useRef({});
-  const poolIntervalRef = useRef(null);
   const currentWalletMnemoincRef = useRef(currentWalletMnemoinc);
 
   const triggeredSwapsRef = useRef(new Set());
 
-  const refundMonitorIntervalRef = useRef(null);
   const swapMonitorIntervalRef = useRef(null);
   const retryTimeoutRef = useRef(null);
 
-  const flashnetRetryIntervalRef = useRef(null);
-  const flashnetRetryDelayRef = useRef(5_000);
   const { authResetkey } = useAuthContext();
   const authResetKeyRef = useRef(authResetkey);
   const isInitialLoad = useRef(true);
 
-  const REFUND_MONITOR_INTERVAL = 25_000;
   const SWAP_MONITOR_INTERVAL = 30_000;
 
   useEffect(() => {
@@ -101,47 +142,17 @@ export function FlashnetProvider({ children }) {
     swapLimitsRef.current = swapLimits;
   }, [swapLimits]);
 
-  // Stable identity: this sits in the contextValue memo deps, so a fresh
-  // function per render would re-render every useFlashnet() consumer on any
-  // provider render (spark writes, appState flips, ...).
-  const togglePoolInfo = useCallback(poolInfo => {
-    setPoolInfo(poolInfo);
-  }, []);
-
-  const refreshPool = async () => {
-    if (!sparkInformation.didConnectToFlashnet) return;
-    if (appState !== 'active') return;
-
-    const result = await findBestPool(
-      currentWalletMnemoincRef.current,
-      BTC_ASSET_ADDRESS,
-      USD_ASSET_ADDRESS,
-    );
-
-    if (
-      result?.didWork &&
-      result.pool &&
-      poolInfoChanged(result.pool, poolInfoRef.current)
-    ) {
-      setLocalStorageItem('swapPoolInfo', JSON.stringify(result.pool));
-      setPoolInfo(result.pool);
-    }
-  };
-
+  // Seed limits from the last session's cache until the first fresh load lands.
   useEffect(() => {
-    async function loadSavedPoolInfo() {
-      const savedPoolInfo = JSON.parse(
-        await getLocalStorageItem('swapPoolInfo'),
-      );
-      console.log('saved pool info', savedPoolInfo);
-      if (savedPoolInfo) {
-        setPoolInfo(savedPoolInfo);
-      }
-    }
-    if (Object.keys(poolInfo).length) return;
-    if (appState !== 'active') return;
-    loadSavedPoolInfo();
-  }, [appState]);
+    getLocalStorageItem('swapLimits')
+      .then(saved => {
+        const cached = JSON.parse(saved);
+        if (cached?.usd > 0 && cached?.bitcoin > 0 && !limitsFreshRef.current) {
+          setSwapLimits(cached);
+        }
+      })
+      .catch(console.warn);
+  }, []);
 
   useEffect(() => {
     if (retryTimeoutRef.current) {
@@ -151,9 +162,9 @@ export function FlashnetProvider({ children }) {
 
     if (
       appState === 'active' &&
-      sparkInformation.didConnectToFlashnet &&
+      sparkInformation.didConnect &&
       currentWalletMnemoincRef.current &&
-      poolInfo?.lpPublicKey
+      poolInfo?.currentPriceAInB
     ) {
       // Delay to ensure everything is initialized
       const capturedAuthKey = authResetKeyRef.current;
@@ -178,7 +189,7 @@ export function FlashnetProvider({ children }) {
         retryTimeoutRef.current = null;
       }
     };
-  }, [appState, sparkInformation.didConnectToFlashnet, poolInfo?.lpPublicKey]);
+  }, [appState, sparkInformation.didConnect, poolInfo?.currentPriceAInB]);
 
   const handleAutoSwap = async (sparkRequestID, retryCount = 0) => {
     let outboundTransferId;
@@ -213,6 +224,17 @@ export function FlashnetProvider({ children }) {
 
       if (!lightningRequest) {
         console.error('Lightning request not found');
+        triggeredSwapsRef.current.delete(sparkRequestID);
+        await updateSparkTransactionDetails(sparkRequestID, {
+          swapExecuting: false,
+        });
+        return;
+      }
+
+      // A recorded quote may already hold this payment's deposit: only the
+      // monitor (which asks the swap service first) may act on it.
+      if (lightningRequest.details?.autoSwapId) {
+        console.warn('Auto-swap already quoted, leaving it to the monitor');
         triggeredSwapsRef.current.delete(sparkRequestID);
         await updateSparkTransactionDetails(sparkRequestID, {
           swapExecuting: false,
@@ -298,8 +320,8 @@ export function FlashnetProvider({ children }) {
 
       // Check if we have pool info
       const currentPoolInfo = poolInfoRef.current;
-      if (!currentPoolInfo || !currentPoolInfo.lpPublicKey) {
-        console.error('Pool info not available');
+      if (!currentPoolInfo?.currentPriceAInB) {
+        console.error('Swap price not available');
         triggeredSwapsRef.current.delete(sparkRequestID);
         await updateSparkTransactionDetails(sparkRequestID, {
           swapExecuting: false,
@@ -309,7 +331,6 @@ export function FlashnetProvider({ children }) {
 
       console.log('Executing auto-swap:', {
         amount: amountSats,
-        poolId: currentPoolInfo.lpPublicKey,
       });
 
       await updateSparkTransactionDetails(sparkRequestID, {
@@ -317,13 +338,24 @@ export function FlashnetProvider({ children }) {
         swapAmount: amountSats,
       });
 
-      // Execute the swap
+      // Execute the swap. The quote is recorded on the request before any
+      // funds move, so a restart never re-swaps a deposited payment.
       const result = await swapBitcoinToToken(
         currentWalletMnemoincRef.current,
         {
           tokenAddress: USD_ASSET_ADDRESS,
           amountSats: amountSats,
-          poolId: currentPoolInfo.lpPublicKey,
+          onQuote: async swap => {
+            const saved = await updateSparkTransactionDetails(sparkRequestID, {
+              autoSwapId: swap.swapId,
+              autoSwapExpiresAt: swap.expiresAt,
+            });
+            if (!saved) throw new Error('could not record auto-swap quote');
+          },
+          onDeposit: depositTxId =>
+            updateSparkTransactionDetails(sparkRequestID, {
+              autoSwapDepositTxId: depositTxId,
+            }),
         },
       );
 
@@ -358,6 +390,17 @@ export function FlashnetProvider({ children }) {
             '[Auto-swap] Confirmation failed, will retry on next load',
           );
         }
+      } else if (result.pending) {
+        // The deposit left the wallet and the swap is still processing. Retrying
+        // would swap the same funds twice: stop retrying this payment (the
+        // deposit row is finalized by the swap status poller).
+        console.warn('Auto-swap still processing, not retrying');
+        // Link the receive to the swap once the poller records it completed.
+        await savePendingSwapConfirmation(sparkRequestID, null, result.swapId);
+        await updateSparkTransactionDetails(sparkRequestID, {
+          completedSwaptoUSD: true,
+          swapExecuting: false,
+        });
       } else {
         console.error('Auto-swap failed:', result.error);
 
@@ -365,9 +408,14 @@ export function FlashnetProvider({ children }) {
           removeActiveSwap(sparkRequestID);
         }
 
-        // Mark as failed but not executing, so it can be retried
+        // Not executing any more. With no deposit, forget the quote so the
+        // monitor retries; once funds moved (refunded/failed/expired), keep it:
+        // the monitor asks the swap service before any retry.
         await updateSparkTransactionDetails(sparkRequestID, {
           swapExecuting: false,
+          ...(result.fundsMoved
+            ? {}
+            : { autoSwapId: null, autoSwapExpiresAt: null }),
         });
 
         triggeredSwapsRef.current.delete(sparkRequestID);
@@ -394,11 +442,17 @@ export function FlashnetProvider({ children }) {
   const runPendingSwapsMonitor = async () => {
     try {
       if (appState !== 'active') return;
-      if (!sparkInformation.didConnectToFlashnet) return;
+      if (!sparkInformation.didConnect) return;
       if (!currentWalletMnemoincRef.current) return;
-      if (!poolInfoRef.current?.lpPublicKey) return;
+      if (!poolInfoRef.current?.currentPriceAInB) return;
 
       console.log('[Pending Swaps Monitor] Checking for stuck swaps...');
+
+      // Link receives whose swap finished since the last tick (no-op when none).
+      await retryPendingSwapConfirmations(
+        currentWalletMnemoincRef.current,
+        sparkInfoRef,
+      );
 
       const pendingSwaps = await getPendingAutoSwaps();
 
@@ -429,6 +483,17 @@ export function FlashnetProvider({ children }) {
             `[Pending Swaps Monitor] Blocking already completed swaps`,
           );
           continue;
+        }
+
+        if (details.autoSwapId) {
+          let retry = false;
+          try {
+            retry = await resolveRecordedAutoSwap(sparkID, details);
+          } catch (err) {
+            console.warn('[Pending Swaps Monitor] resolve failed', err);
+          }
+          if (!retry) continue;
+          details.swapExecuting = false;
         }
 
         const currentRetries = details.swapRetryCount || 0;
@@ -539,78 +604,6 @@ export function FlashnetProvider({ children }) {
     swapMonitorIntervalRef.current = null;
   };
 
-  const runRefundMonitor = async () => {
-    try {
-      // Hard guards — never trust effects alone
-      if (appState !== 'active') return;
-      if (!sparkInformation.didConnectToFlashnet) return;
-      if (!currentWalletMnemoincRef.current) return;
-      if (isSwapInFlight()) return;
-
-      const refundableTransfers = await listClawbackableTransfers(
-        currentWalletMnemoincRef.current,
-        50,
-      );
-
-      if (
-        !refundableTransfers?.didWork ||
-        !refundableTransfers.resposne?.transfers.length
-      )
-        return;
-
-      const uniqueTransfers = Array.from(
-        new Map(
-          refundableTransfers.resposne.transfers.map(t => [t.id, t]),
-        ).values(),
-      );
-
-      for (const transfer of uniqueTransfers) {
-        const transferId = transfer.id;
-
-        const createdAt = Date.parse(transfer.createdAt);
-        if (createdAt && Date.now() - createdAt > 23 * 60 * 60 * 1000) continue;
-
-        console.warn('[Flashnet Refund Monitor] Refundable', transferId);
-
-        const response = await requestManualClawback(
-          currentWalletMnemoincRef.current,
-          transferId,
-          transfer.lpIdentityPublicKey,
-        );
-
-        if (response.didWork && response.accepted) {
-          await new Promise(res => setTimeout(res, 500));
-        }
-      }
-    } catch (err) {
-      console.error('[Flashnet Refund Monitor] error:', err);
-    }
-  };
-
-  const startRefundMonitor = () => {
-    if (refundMonitorIntervalRef.current) return;
-
-    const capturedAuthKey = authResetKeyRef.current;
-
-    refundMonitorIntervalRef.current = setInterval(async () => {
-      // Check if auth has changed
-      if (capturedAuthKey !== authResetKeyRef.current) {
-        console.log('[Refund Monitor] Auth changed, stopping monitor');
-        stopRefundMonitor();
-        return;
-      }
-
-      await runRefundMonitor();
-    }, REFUND_MONITOR_INTERVAL);
-  };
-
-  const stopRefundMonitor = () => {
-    if (!refundMonitorIntervalRef.current) return;
-
-    clearInterval(refundMonitorIntervalRef.current);
-    refundMonitorIntervalRef.current = null;
-  };
-
   // Set up the auto-swap event listener
   useEffect(() => {
     flashnetAutoSwapsEventListener.on(
@@ -632,8 +625,8 @@ export function FlashnetProvider({ children }) {
   useEffect(() => {
     if (
       appState === 'active' &&
-      sparkInformation.didConnectToFlashnet &&
-      poolInfo?.lpPublicKey
+      sparkInformation.didConnect &&
+      poolInfo?.currentPriceAInB
     ) {
       startPendingSwapsMonitor();
     } else {
@@ -641,239 +634,48 @@ export function FlashnetProvider({ children }) {
     }
 
     return stopPendingSwapsMonitor;
-  }, [appState, sparkInformation.didConnectToFlashnet, poolInfo?.lpPublicKey]);
+  }, [appState, sparkInformation.didConnect, poolInfo?.currentPriceAInB]);
 
   useEffect(() => {
-    let refundMonitorTimeout;
-    if (appState === 'active' && sparkInformation.didConnectToFlashnet) {
-      const capturedAuthKey = authResetKeyRef.current;
+    setSwapMarketPrice(poolInfo.currentPriceAInB);
+  }, [poolInfo]);
 
-      refundMonitorTimeout = setTimeout(() => {
-        // Check if auth has changed before executing
-        if (capturedAuthKey !== authResetKeyRef.current) {
-          console.log('[Refund Monitor] Auth changed, skipping initial run');
-          return;
+  useEffect(() => {
+    if (appState !== 'active' || !contactsPrivateKey || !publicKey) return;
+    let cancelled = false;
+    let timer;
+    async function load() {
+      const response = await getSwapRoutes();
+      if (cancelled) return;
+      const ok = Array.isArray(response?.routes);
+      if (ok) {
+        const usdRoute = response.routes.find(r => r.id === USDB_TO_BTC_ROUTE);
+        const btcRoute = response.routes.find(r => r.id === BTC_TO_USDB_ROUTE);
+        if (usdRoute && btcRoute) {
+          const limits = {
+            usd: parseFloat(
+              (
+                (Number(usdRoute.minAmountIn) / 1000000) *
+                SEND_AMOUNT_INCREASE_BUFFER
+              ).toFixed(2),
+            ),
+            bitcoin: Math.round(
+              Number(btcRoute.minAmountIn) * SEND_AMOUNT_INCREASE_BUFFER,
+            ),
+          };
+          limitsFreshRef.current = true;
+          setSwapLimits(limits);
+          setLocalStorageItem('swapLimits', JSON.stringify(limits));
         }
-        runRefundMonitor();
-      }, 10_000);
-
-      startRefundMonitor();
-    } else {
-      stopRefundMonitor();
+      }
+      timer = setTimeout(load, ok ? ROUTES_REFRESH_MS : ROUTES_RETRY_MS);
     }
-
+    load();
     return () => {
-      if (refundMonitorTimeout) {
-        clearTimeout(refundMonitorTimeout);
-      }
-      stopRefundMonitor();
+      cancelled = true;
+      clearTimeout(timer);
     };
-  }, [appState, sparkInformation.didConnectToFlashnet]);
-
-  useEffect(() => {
-    const INITIAL_RETRY_DELAY = 5_000; // 5 seconds
-    const MAX_RETRY_DELAY = 120_000; // 2 minutes
-
-    const attemptFlashnetConnection = async () => {
-      try {
-        if (
-          sparkInformation.didConnect === true &&
-          !sparkInformation.didConnectToFlashnet &&
-          appState === 'active' &&
-          currentWalletMnemoincRef.current
-        ) {
-          console.log(
-            `[Flashnet Retry] Attempting to initialize Flashnet... (delay: ${flashnetRetryDelayRef.current}ms)`,
-          );
-
-          const result = await initializeFlashnet(
-            currentWalletMnemoincRef.current,
-          );
-
-          if (result === true) {
-            console.log('[Flashnet Retry] Successfully initialized Flashnet');
-            setSparkInformation(prev => ({
-              ...prev,
-              didConnectToFlashnet: true,
-            }));
-
-            // Reset delay on success
-            flashnetRetryDelayRef.current = INITIAL_RETRY_DELAY;
-
-            if (flashnetRetryIntervalRef.current) {
-              clearTimeout(flashnetRetryIntervalRef.current);
-              flashnetRetryIntervalRef.current = null;
-            }
-          } else {
-            console.warn(
-              `[Flashnet Retry] Failed to initialize, will retry in ${
-                flashnetRetryDelayRef.current / 1000
-              }s...`,
-            );
-
-            // Schedule next retry with exponential backoff
-            if (flashnetRetryIntervalRef.current) {
-              clearTimeout(flashnetRetryIntervalRef.current);
-            }
-
-            const capturedAuthKey = authResetKeyRef.current;
-
-            flashnetRetryIntervalRef.current = setTimeout(() => {
-              // Check if auth has changed
-              if (capturedAuthKey !== authResetKeyRef.current) {
-                console.log('[Flashnet Retry] Auth changed, aborting retry');
-                return;
-              }
-              attemptFlashnetConnection();
-            }, flashnetRetryDelayRef.current);
-
-            // Double the delay for next time, capped at MAX_RETRY_DELAY
-            flashnetRetryDelayRef.current = Math.min(
-              flashnetRetryDelayRef.current * 2,
-              MAX_RETRY_DELAY,
-            );
-          }
-        }
-      } catch (error) {
-        console.error('[Flashnet Retry] Error during initialization:', error);
-
-        // Schedule retry on error as well
-        if (flashnetRetryIntervalRef.current) {
-          clearTimeout(flashnetRetryIntervalRef.current);
-        }
-
-        const capturedAuthKey = authResetKeyRef.current;
-
-        flashnetRetryIntervalRef.current = setTimeout(() => {
-          // Check if auth has changed
-          if (capturedAuthKey !== authResetKeyRef.current) {
-            console.log(
-              '[Flashnet Retry] Auth changed, aborting retry after error',
-            );
-            return;
-          }
-          attemptFlashnetConnection();
-        }, flashnetRetryDelayRef.current);
-
-        flashnetRetryDelayRef.current = Math.min(
-          flashnetRetryDelayRef.current * 2,
-          MAX_RETRY_DELAY,
-        );
-      }
-    };
-
-    if (
-      sparkInformation.didConnect === true &&
-      !sparkInformation.didConnectToFlashnet &&
-      appState === 'active'
-    ) {
-      // Reset delay when starting fresh
-      flashnetRetryDelayRef.current = INITIAL_RETRY_DELAY;
-
-      // Immediate first attempt
-      attemptFlashnetConnection();
-    } else {
-      // Clean up timeout if conditions no longer met
-      if (flashnetRetryIntervalRef.current) {
-        clearTimeout(flashnetRetryIntervalRef.current);
-        flashnetRetryIntervalRef.current = null;
-      }
-
-      // Reset delay when stopping
-      flashnetRetryDelayRef.current = INITIAL_RETRY_DELAY;
-    }
-
-    return () => {
-      if (flashnetRetryIntervalRef.current) {
-        clearTimeout(flashnetRetryIntervalRef.current);
-        flashnetRetryIntervalRef.current = null;
-      }
-    };
-  }, [
-    sparkInformation.didConnect,
-    sparkInformation.didConnectToFlashnet,
-    appState,
-  ]);
-
-  useEffect(() => {
-    // Stop any existing interval first
-    if (poolIntervalRef.current) {
-      clearInterval(poolIntervalRef.current);
-      poolIntervalRef.current = null;
-    }
-
-    // Only start polling when conditions are correct
-    if (!sparkInformation.didConnectToFlashnet) return;
-    if (appState !== 'active') return;
-
-    // Start interval
-    const capturedAuthKey = authResetKeyRef.current;
-
-    poolIntervalRef.current = setInterval(() => {
-      // Check if auth has changed
-      if (capturedAuthKey !== authResetKeyRef.current) {
-        console.log('[Pool Refresh] Auth changed, stopping refresh');
-        if (poolIntervalRef.current) {
-          clearInterval(poolIntervalRef.current);
-          poolIntervalRef.current = null;
-        }
-        return;
-      }
-
-      refreshPool();
-    }, 30_000);
-
-    // Run immediately on activation
-    const refreshPoolTimeout = setTimeout(() => {
-      // Check if auth has changed
-      if (capturedAuthKey !== authResetKeyRef.current) {
-        console.log('[Pool Refresh] Auth changed, skipping initial refresh');
-        return;
-      }
-      refreshPool();
-    }, 2000);
-
-    return () => {
-      if (refreshPoolTimeout) {
-        clearTimeout(refreshPoolTimeout);
-      }
-
-      if (poolIntervalRef.current) {
-        clearInterval(poolIntervalRef.current);
-        poolIntervalRef.current = null;
-      }
-    };
-  }, [appState, sparkInformation.didConnectToFlashnet]);
-
-  useEffect(() => {
-    if (!sparkInformation.didConnectToFlashnet) return;
-    async function getLimits() {
-      const [usdLimits, bitconLimits] = await Promise.all([
-        minFlashnetSwapAmounts(
-          currentWalletMnemoincRef.current,
-          USD_ASSET_ADDRESS,
-        ),
-        minFlashnetSwapAmounts(
-          currentWalletMnemoincRef.current,
-          BTC_ASSET_ADDRESS,
-        ),
-      ]);
-      if (usdLimits.didWork && bitconLimits.didWork) {
-        setSwapLimits({
-          usd: parseFloat(
-            (
-              (Number(usdLimits.assetData) / 1000000) *
-              SEND_AMOUNT_INCREASE_BUFFER
-            ).toFixed(2),
-          ),
-          bitcoin: Math.round(
-            Number(bitconLimits.assetData) * SEND_AMOUNT_INCREASE_BUFFER,
-          ),
-        });
-      }
-    }
-    getLimits();
-  }, [sparkInformation.didConnectToFlashnet]);
+  }, [appState, contactsPrivateKey, publicKey]);
 
   const swapUSDPriceDollars = useMemo(() => {
     return currentPriceAinBToPriceDollars(poolInfo?.currentPriceAInB);
@@ -887,18 +689,7 @@ export function FlashnetProvider({ children }) {
     }
     console.log('[Flashnet] Auth reset detected, cleaning up all processes');
 
-    stopRefundMonitor();
     stopPendingSwapsMonitor();
-
-    if (poolIntervalRef.current) {
-      clearInterval(poolIntervalRef.current);
-      poolIntervalRef.current = null;
-    }
-
-    if (flashnetRetryIntervalRef.current) {
-      clearTimeout(flashnetRetryIntervalRef.current);
-      flashnetRetryIntervalRef.current = null;
-    }
 
     if (retryTimeoutRef.current) {
       clearTimeout(retryTimeoutRef.current);
@@ -908,21 +699,19 @@ export function FlashnetProvider({ children }) {
     // Clear triggered swaps set
     triggeredSwapsRef.current.clear();
 
-    // Reset retry delay
-    flashnetRetryDelayRef.current = 5_000;
-
     currentWalletMnemoincRef.current = null;
   }, [authResetkey]);
 
   const contextValue = useMemo(() => {
     return {
       poolInfo,
-      togglePoolInfo,
-      poolInfoRef: poolInfoRef.current,
+      // poolInfoRef.current is only updated in an effect after this render,
+      // so it would hand consumers the previous price.
+      poolInfoRef: poolInfo,
       swapLimits,
       swapUSDPriceDollars,
     };
-  }, [poolInfo, togglePoolInfo, swapLimits, swapUSDPriceDollars]);
+  }, [poolInfo, swapLimits, swapUSDPriceDollars]);
 
   return (
     <FlashnetContext.Provider value={contextValue}>

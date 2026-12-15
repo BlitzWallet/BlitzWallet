@@ -193,7 +193,6 @@ export default function ContributeToPoolHalfModal({
         const usdAmount = Math.ceil(parseFloat(maxAmount.toFixed(2)));
 
         const simResult = await simulateSwap(currentWalletMnemoinc, {
-          poolId: poolInfoRef.lpPublicKey,
           assetInAddress: USD_ASSET_ADDRESS,
           assetOutAddress: BTC_ASSET_ADDRESS,
           amountIn: usdAmount,
@@ -211,7 +210,6 @@ export default function ContributeToPoolHalfModal({
         );
 
         swapPaymentQuote = {
-          poolId: poolInfoRef.lpPublicKey,
           assetInAddress: USD_ASSET_ADDRESS,
           assetOutAddress: BTC_ASSET_ADDRESS,
           amountIn: usdAmount,

@@ -456,6 +456,29 @@ export const getTokenSparkTransactions = async (accountId, limit = 100) => {
   }
 };
 
+export const getSwapHistoryTransactions = async (
+  accountId,
+  limit,
+  offset = 0,
+) => {
+  try {
+    await ensureSparkDatabaseReady();
+    return await sqlLiteDB.getAllAsync(
+      `SELECT * FROM ${SPARK_TRANSACTIONS_TABLE_NAME}
+       WHERE accountId = ?
+         AND paymentStatus = 'completed'
+         AND json_extract(details, '$.swapId') IS NOT NULL
+         AND json_extract(details, '$.orchestraCompleted') = 1
+       ORDER BY json_extract(details, '$.time') DESC
+       LIMIT ? OFFSET ?`,
+      [String(accountId), limit, offset],
+    );
+  } catch (error) {
+    console.error('Error fetching swap history transactions:', error);
+    return null;
+  }
+};
+
 export const getAllSparkTransactions = async (options = {}) => {
   try {
     await ensureSparkDatabaseReady();
@@ -727,8 +750,9 @@ export const twoSidedRowSql = col => `(
 // row is failed or missing (e.g. the auto-convert's USDB row was never
 // written). A group with no lead yet (in flight, or legacy 'hidden') stays
 // hidden; flows that fail before writing a lead call unlinkTxs so the legs
-// show. Two-sided rows (manual swaps, spend-and-replace) are never hidden,
-// whatever their links say. A restored wallet has no links or flags: it just
+// show. Two-sided rows of manual swaps and spend-and-replace are never hidden;
+// a payment action's swap deposit carries showSwapLabel too, so the exemption
+// is keyed on the link kind, not the label alone. A restored wallet has no links or flags: it just
 // shows every transfer.
 // ponytail: joins compare the bare sparkID, so a token lead stored as
 // "hash:vout" is not found here (JS checks use baseId()). Leave as is unless a
@@ -736,7 +760,10 @@ export const twoSidedRowSql = col => `(
 export const SUPPRESSED_IDS_SQL = `SELECT l.sparkID FROM ${TX_LINKS_TABLE_NAME} l
   LEFT JOIN ${SPARK_TRANSACTIONS_TABLE_NAME} self ON self.sparkID = l.sparkID
   WHERE l.role = 'leg'
-    AND NOT COALESCE(${twoSidedRowSql('self.details')}, 0)
+    AND NOT (
+      l.kind IN ('swap', 'sar')
+      AND COALESCE(${twoSidedRowSql('self.details')}, 0)
+    )
     AND NOT EXISTS (
       SELECT 1 FROM ${TX_LINKS_TABLE_NAME} lead
       LEFT JOIN ${SPARK_TRANSACTIONS_TABLE_NAME} t ON t.sparkID = lead.sparkID

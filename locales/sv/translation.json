@@ -3204,7 +3204,9 @@
         "rootstockSwapId": "Rootstock-byte-ID",
         "rootstockSwapStatus": "Rootstock-bytestatus",
         "rootstockPaymentTxId": "Rootstock-betalnings-Txid",
-        "bitrefillInvoiceId": "Bitrefill-faktura-ID"
+        "bitrefillInvoiceId": "Bitrefill-faktura-ID",
+        "swapDepositTxId": "ID för swap-insättning",
+        "swapPayoutTxId": "ID för swap-utbetalning"
       },
       "viewAllTxPage": {
         "title": "Aktivitet",
@@ -3457,6 +3459,9 @@
         "swapFutureRecovery": "\n\nDina medel kommer att återbetalas automatiskt.",
         "swapSlippageError": "\n\nFörsök att öka slippage-toleransen eller vänta på bättre marknadsförhållanden.",
         "swapLiquidityError": "\n\nFörsök att byta ett mindre belopp eller vänta på mer likviditet.",
+        "swapFailedFundsHeld": "Swappen misslyckades. Om medel redan har lämnat din plånbok och inte kommer tillbaka, kontakta supporten så att de kan återställas.",
+        "swapPendingMessage": "Din swap behandlas fortfarande. Dina medel är säkra och den bör slutföras inom kort.",
+        "swapPendingPaymentNotSent": "Betalningen har inte skickats. Swappen som skulle finansiera den behandlas fortfarande; dina medel är säkra och det konverterade beloppet visas i ditt saldo.",
         "fullSwapError": "Ett oväntat fel uppstod under bytet. Försök igen.",
         "checkSwapMessage": "Hög prisinverkan",
         "swapConfimred": "Swap genomförd",
@@ -3487,6 +3492,8 @@
         "exchangeRate": "Växelkurs",
         "minBTCError": "Minsta BTC-belopp är {{min}}. Öka beloppet för att fortsätta.",
         "minUSDError": "Minsta USD-belopp är {{min}}. Öka beloppet för att fortsätta.",
+        "amountTooSmallError": "Beloppet är under den minsta swap-storleken. Öka det.",
+        "amountTooLargeError": "Beloppet överstiger den största swap-storleken. Minska det.",
         "simulationError": "Det gick inte att beräkna denna swap just nu. Försök igen.",
         "swapInProgressError": "En swap pågår redan. Vänligen vänta.",
         "insufficientBalance": "Beloppet är större än ditt tillgängliga saldo. Ange ett mindre belopp.",

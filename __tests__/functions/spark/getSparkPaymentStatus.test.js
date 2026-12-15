@@ -4,7 +4,6 @@
 // in-flight state), and updateSparkTxStatus polls pending rows every ~10s. If
 // the mapper called that state 'failed', a claim that had not settled yet was
 // permanently wedged as failed (the poller only revisits pending rows).
-jest.mock('@flashnet/sdk', () => ({ FlashnetClient: class {} }));
 jest.mock('expo-sqlite', () => ({ openDatabaseAsync: jest.fn() }));
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn(),

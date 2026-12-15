@@ -11,7 +11,6 @@ import {
   getSparkAddress,
   sendSparkTokens,
 } from '.';
-import { waitForSwapCompletion } from './waitForSwapCompletion';
 import {
   isSendingPayingEventEmiiter,
   SENDING_PAYMENT_EVENT_NAME,
@@ -21,7 +20,6 @@ import {
   calculateFlashnetAmountIn,
   dollarsToMicros,
   executeSwap,
-  getUserSwapHistory,
   microsToSats,
   payLightningWithToken,
   satsToDollars,
@@ -32,6 +30,8 @@ import {
   usdToBtcSwapAmountIn,
 } from './swapAmountUtils';
 import { linkTxs, unlinkTxs } from './handleFlashnetTransferIds';
+import { getBitcoinBalance, getDollarBalanceToken } from './balanceStore';
+import i18next from 'i18next';
 import {
   addSingleUnpaidSparkLightningTransaction,
   bulkUpdateSparkTransactions,
@@ -403,7 +403,7 @@ export const sparkPaymenWrapper = async ({
       if (needsSwap) {
         if (usablePaymentMethod === 'USD') {
           // Same amount the review screen estimated from (#1068).
-          const { amountIn: formatted } = usdToBtcSwapAmountIn({
+          const { amountIn: formatted, capped } = usdToBtcSwapAmountIn({
             swapPaymentQuote,
             currentPriceAInB: poolInfoRef.currentPriceAInB,
           });
@@ -412,54 +412,70 @@ export const sparkPaymenWrapper = async ({
             assetInAddress: swapPaymentQuote.assetInAddress,
             assetOutAddress: swapPaymentQuote.assetOutAddress,
             amountIn: formatted,
+            ...(!capped && {
+              requiredOut: amountSats,
+              maxAmountIn: getDollarBalanceToken(),
+            }),
           });
           usedUSDB = true;
         } else {
+          const baseAmountIn =
+            swapPaymentQuote.amountIn + swapPaymentQuote.satFee;
           const formatted = calculateFlashnetAmountIn({
             // satFee already holds the full 0.55% (pool + integrator), so only
             // a drift margin goes on top, same as the USD -> BTC path.
-            baseAmountIn: swapPaymentQuote.amountIn + swapPaymentQuote.satFee,
+            baseAmountIn,
             isUsdAssetIn: false,
             maxBalance: swapPaymentQuote.bitcoinBalance,
             bufferMultiplier: EXPLICIT_FEE_SEND_BUFFER,
           });
+          const capped =
+            formatted < Math.round(baseAmountIn * EXPLICIT_FEE_SEND_BUFFER);
           executionResponse = await executeSwap(mnemonic, {
             poolId: swapPaymentQuote.poolId,
             assetInAddress: swapPaymentQuote.assetInAddress,
             assetOutAddress: swapPaymentQuote.assetOutAddress,
             amountIn: formatted,
+            ...(!capped && {
+              // The USDB the send below delivers (same expression).
+              requiredOut: dollarsToMicros(
+                satsToDollars(amountSats, poolInfoRef.currentPriceAInB).toFixed(
+                  3,
+                ),
+              ),
+              maxAmountIn:
+                getBitcoinBalance() || swapPaymentQuote.bitcoinBalance,
+            }),
           });
         }
 
+        // A pending swap is still processing (funds are safe) and the payment is not sent.
         if (!executionResponse.didWork)
-          throw sendError(executionResponse, executionResponse.error);
+          throw sendError(
+            executionResponse.pending
+              ? {
+                  ...executionResponse,
+                  error: i18next.t(
+                    'screens.inAccount.swapsPage.swapPendingPaymentNotSent',
+                  ),
+                  outcome: 'failed',
+                }
+              : executionResponse,
+            executionResponse.error,
+          );
         fundsMoved = true;
 
         const outboundTransferId = executionResponse.swap.outboundTransferId;
         swapOutboundTransferId = outboundTransferId;
+        // executeSwap only resolves didWork once the payout has landed.
         linkTxs({
           groupId: outboundTransferId,
           kind: 'paySwap',
-          legs: [outboundTransferId],
+          legs: [
+            outboundTransferId,
+            executionResponse.swap.inboundTransferId,
+          ].filter(Boolean),
         });
-
-        const userSwaps = await getUserSwapHistory(mnemonic, 5);
-
-        if (userSwaps.didWork) {
-          const swap = userSwaps.swaps.find(
-            savedSwap => savedSwap.outboundTransferId === outboundTransferId,
-          );
-
-          if (swap) {
-            linkTxs({
-              groupId: outboundTransferId,
-              kind: 'paySwap',
-              legs: [swap.inboundTransferId],
-            });
-          }
-        }
-
-        await waitForSwapCompletion(mnemonic, outboundTransferId);
 
         isSwap = true;
       }
@@ -571,6 +587,11 @@ export const sparkPaymenWrapper = async ({
       };
 
       if (isSwap) {
+        // The swap that funded this send, for the details sheet and support.
+        // Not `swapId`: that key marks rows as swap-history entries.
+        tx.details.quoteId = executionResponse.swap.swapId;
+        tx.details.swapDepositTxId = executionResponse.swap.inboundTransferId;
+        tx.details.swapPayoutTxId = executionResponse.swap.outboundTransferId;
         if (usedUSDB) {
           tx.details.isLRC20Payment = true;
           tx.details.LRC20Token = USDB_TOKEN_ID;

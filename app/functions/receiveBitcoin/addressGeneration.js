@@ -17,6 +17,7 @@ import { createTokensInvoice } from '../spark';
 import {
   BTC_ASSET_ADDRESS,
   simulateSwap,
+  SWAP_FEE_BUFFER_BPS,
   USD_ASSET_ADDRESS,
 } from '../spark/flashnet';
 import { waitForForground } from '../../hooks/useWaitForForground';
@@ -108,7 +109,7 @@ export async function initializeAddressProcess(wolletInfo) {
 
       const swapAmountWithFee = Math.round(
         uniqueAmount *
-          ((wolletInfo.poolInfoRef.lpFeeBps + 100 + 10000) / 10000),
+          ((SWAP_FEE_BUFFER_BPS + 10000) / 10000),
       );
 
       if (wolletInfo.isHoldInvoice && wolletInfo.endReceiveType === 'BTC') {
@@ -164,7 +165,6 @@ export async function initializeAddressProcess(wolletInfo) {
           }),
           wolletInfo.endReceiveType === 'USD' && !isZeroAmountUSD
             ? simulateSwap(wolletInfo.currentWalletMnemoinc, {
-                poolId: wolletInfo.poolInfoRef.lpPublicKey,
                 assetInAddress: BTC_ASSET_ADDRESS,
                 assetOutAddress: USD_ASSET_ADDRESS,
                 amountIn: swapAmountWithFee,

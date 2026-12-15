@@ -5,7 +5,6 @@ jest.mock('../../../app/functions/spark/walletRuntime', () => ({
   identityFor: jest.fn(),
   peek: jest.fn(),
 }));
-jest.mock('@flashnet/sdk', () => ({ FlashnetClient: class {} }));
 jest.mock('expo-sqlite', () => ({ openDatabaseAsync: jest.fn() }));
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn(),

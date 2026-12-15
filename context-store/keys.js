@@ -9,6 +9,7 @@ import {
   useRef,
 } from 'react';
 import { useAuthContext } from './authContext';
+import { setSwapAuthKeys } from '../app/functions/spark/orchestraSwaps';
 // Initiate context
 /** @type {import('react').Context<any>} */
 const KeysContextManager = createContext(null);
@@ -21,6 +22,10 @@ const KeysContextProvider = ({ children }) => {
     [contactsPrivateKey],
   );
   const [accountMnemoinc, setAccountMnemonic] = useState('');
+  // Swap backend calls are always authed as the main account.
+  useEffect(() => {
+    setSwapAuthKeys({ contactsPrivateKey, publicKey });
+  }, [contactsPrivateKey, publicKey]);
   const isInitialRender = useRef(true);
 
   const toggleContactsPrivateKey = useCallback(newKey => {

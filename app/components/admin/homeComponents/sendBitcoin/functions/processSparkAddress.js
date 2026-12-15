@@ -172,7 +172,6 @@ export default async function processSparkAddress(input, context) {
         operations.usdSwap = promises.length;
         promises.push(
           simulateSwap(currentWalletMnemoinc, {
-            poolId: poolInfoRef.lpPublicKey,
             assetInAddress: USD_ASSET_ADDRESS,
             assetOutAddress: BTC_ASSET_ADDRESS,
             amountIn: usdAmount,
@@ -184,7 +183,6 @@ export default async function processSparkAddress(input, context) {
         operations.btcSwap = promises.length;
         promises.push(
           simulateSwap(currentWalletMnemoinc, {
-            poolId: poolInfoRef.lpPublicKey,
             assetInAddress: BTC_ASSET_ADDRESS,
             assetOutAddress: USD_ASSET_ADDRESS,
             amountIn: amountSat,
@@ -249,7 +247,6 @@ export default async function processSparkAddress(input, context) {
               usdFeeResult = { fee: satFee, supportFee: 0 };
               swapPaymentQuote = {
                 warn: parseFloat(result.simulation.priceImpact) > 3,
-                poolId: poolInfoRef.lpPublicKey,
                 assetInAddress: USD_ASSET_ADDRESS,
                 assetOutAddress: BTC_ASSET_ADDRESS,
                 amountIn: usdAmount,
@@ -267,7 +264,6 @@ export default async function processSparkAddress(input, context) {
               });
               if (execution.capped) {
                 const cappedSim = await simulateSwap(currentWalletMnemoinc, {
-                  poolId: poolInfoRef.lpPublicKey,
                   assetInAddress: USD_ASSET_ADDRESS,
                   assetOutAddress: BTC_ASSET_ADDRESS,
                   amountIn: execution.amountIn,
@@ -313,7 +309,6 @@ export default async function processSparkAddress(input, context) {
               addressInfo.supportFee = 0;
               swapPaymentQuote = {
                 warn: parseFloat(result.simulation.priceImpact) > 3,
-                poolId: poolInfoRef.lpPublicKey,
                 assetInAddress: BTC_ASSET_ADDRESS,
                 assetOutAddress: USD_ASSET_ADDRESS,
                 amountIn: satAmount,
