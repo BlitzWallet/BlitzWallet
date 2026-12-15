@@ -4,18 +4,11 @@ import {
   checkSendIntentStatus,
 } from './index';
 import { beginBulkGroup, listBulkItems, setBulkItemState } from './sendIntents';
-import {
-  dollarsToSats,
-  swapBitcoinToToken,
-  swapTokenToBitcoin,
-  USD_ASSET_ADDRESS,
-} from './flashnet';
 import { publishBulkMessages } from '../messaging/publishMessage';
 import { bulkUpdateSparkTransactions } from './transactions';
 import getReceiveAddressAndContactForContactsPayment from '../../components/admin/homeComponents/contacts/internalComponents/getReceiveAddressAndKindForPayment';
 import customUUID from '../customUUID';
 import { USDB_TOKEN_ID } from '../../constants';
-import { setFlashnetTransfer } from './handleFlashnetTransferIds';
 
 const MAX_RECIPIENTS = 10;
 
@@ -706,101 +699,4 @@ export async function bulkPaymentRequest(recipients, memo, senderInfo) {
   }));
 
   return { successful, failed };
-}
-
-/**
- * Swap USDB to BTC to cover a split payment shortfall.
- * Uses the pool price to compute the required USDB token amount.
- *
- * @param {number} shortfallSats - Integer sats to cover
- * @param {string} mnemonic - Active wallet mnemonic
- * @param {{ lpPublicKey: string, currentPriceAInB: number }} poolInfo - Pool reference
- * @returns {Promise<{success: boolean, error?: string}>}
- */
-export async function swapUSDtoBTCForSplit(shortfallSats, mnemonic, poolInfo) {
-  try {
-    if (
-      typeof shortfallSats !== 'number' ||
-      !Number.isInteger(shortfallSats) ||
-      shortfallSats <= 0
-    ) {
-      return {
-        success: false,
-        error: 'shortfallSats must be a positive integer',
-      };
-    }
-
-    if (!poolInfo?.currentPriceAInB || !poolInfo?.lpPublicKey) {
-      return { success: false, error: 'Pool info not available' };
-    }
-
-    // currentPriceAInB units: micros-per-sat (1_000_000 USDB micros / price = 1 sat)
-    // So: tokenAmountMicros = shortfallSats * currentPriceAInB
-    // Add 2% slippage buffer to ensure enough BTC arrives after swap fees
-    const rawMicros = shortfallSats * poolInfo.currentPriceAInB;
-    const tokenAmountMicros = Math.ceil(rawMicros * 1.02);
-
-    const result = await swapTokenToBitcoin(mnemonic, {
-      tokenAddress: USD_ASSET_ADDRESS,
-      tokenAmount: tokenAmountMicros,
-      poolId: poolInfo.lpPublicKey,
-    });
-
-    if (!result?.didWork) {
-      return { success: false, error: result?.error || 'Swap failed' };
-    }
-
-    hideSwapFromHomepage(result.swap);
-    return { success: true };
-  } catch (err) {
-    console.log('swapUSDtoBTCForSplit error', err);
-    return { success: false, error: err.message };
-  }
-}
-
-/**
- * Swap BTC to USDB to cover a split payment shortfall.
- * Uses the pool price to compute the required USDB token amount.
- *
- * @param {number} shortfallSats - Integer sats to cover
- * @param {string} mnemonic - Active wallet mnemonic
- * @param {{ lpPublicKey: string, currentPriceAInB: number }} poolInfo - Pool reference
- * @returns {Promise<{success: boolean, error?: string}>}
- */
-export async function swapBTCToUSDForSplit(
-  shortfallDollars,
-  mnemonic,
-  poolInfo,
-) {
-  try {
-    if (typeof shortfallDollars !== 'number' || shortfallDollars <= 0) {
-      return { success: false, error: 'shortfallDollars must be positive' };
-    }
-    if (!poolInfo?.currentPriceAInB || !poolInfo?.lpPublicKey) {
-      return { success: false, error: 'Pool info not available' };
-    }
-    // currentPriceAInB = micros-per-sat; 1 dollar = 1_000_000 micros; +2% slippage buffer
-    const satsNeeded = Math.round(
-      dollarsToSats(shortfallDollars, poolInfo.currentPriceAInB) * 1.02,
-    );
-    const result = await swapBitcoinToToken(mnemonic, {
-      tokenAddress: USD_ASSET_ADDRESS,
-      amountSats: satsNeeded, // BTC input amount
-      poolId: poolInfo.lpPublicKey,
-    });
-    if (!result?.didWork) {
-      return { success: false, error: result?.error || 'Swap failed' };
-    }
-    hideSwapFromHomepage(result.swap);
-    return { success: true };
-  } catch (err) {
-    console.log('swapBTCToUSDForSplit error', err);
-    return { success: false, error: err.message };
-  }
-}
-
-function hideSwapFromHomepage({ inboundTransferId, outboundTransferId }) {
-  // set incoming tx to swap as hidden
-  if (inboundTransferId) setFlashnetTransfer(inboundTransferId);
-  if (outboundTransferId) setFlashnetTransfer(outboundTransferId);
 }
