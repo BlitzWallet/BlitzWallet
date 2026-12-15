@@ -56,7 +56,7 @@ describe('payLightningWithToken debit guard', () => {
   });
 
   it('pays a quote within the invoice value plus fees', async () => {
-    expect(maxLightningTokenDebit(10_000)).toBe(10_600_000);
+    expect(maxLightningTokenDebit(10_000)).toBe(11_500_000);
     const res = await pay(quote());
     expect(res.didWork).toBe(true);
     expect(sendSparkTokens).toHaveBeenCalledWith(

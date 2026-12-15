@@ -31,6 +31,8 @@ module.exports = {
   testPathIgnorePatterns: [
     '/node_modules/',
     '<rootDir>/.worktrees/',
+    // Local, gitignored security-audit scratch suites (not part of the repo).
+    '<rootDir>/security_reviews/',
     '<rootDir>/__tests__/firestore-rules/',
     '<rootDir>/__tests__/functions/unilateralExit/fixtures/',
   ],

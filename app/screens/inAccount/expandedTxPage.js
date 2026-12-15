@@ -46,7 +46,7 @@ import { getNormalizedWebsiteUrl } from '../../functions/getNormalizedWebsiteUrl
 import ContactAvatar from '../../components/admin/homeComponents/contacts/internalComponents/contactAvatar';
 import { getTokenIcon } from '../../functions/lrc20/utils';
 import formatDate from '../../functions/formatDate';
-import { txFiatAmount, txStoredRateStats } from '../../functions/txFiatValue';
+import { txFiatAmount } from '../../functions/txFiatValue';
 
 // Sheet chrome around the content: grab area (10 + 5 + 5) + 34 bottom padding.
 const SHEET_CHROME = 54;
@@ -301,6 +301,7 @@ export default function ExpandedTx({
 
   // The value is stored in sats; fiat is sats x the rate saved with the tx,
   // so it always matches the amount shown above.
+  console.log(storedFiat);
   const storedValueText = () => {
     if (masterInfoObject.userBalanceDenomination !== 'sats') {
       return fiatText(txFiatAmount(transaction.details), storedFiat.currency);
@@ -729,7 +730,6 @@ export default function ExpandedTx({
           balance={isLRC20Payment ? formattedTokensBalance : amount}
           useCustomLabel={isLRC20Payment}
           customLabel={selectedToken?.tokenMetadata?.tokenTicker}
-          forceFiatStats={txStoredRateStats(transaction.details)}
           autoAdjustFontSize
         />
 
@@ -744,7 +744,6 @@ export default function ExpandedTx({
             }
             styles={{ ...styles.secondaryAmount, color: tokens.muted }}
             balance={amount}
-            forceFiatStats={txStoredRateStats(transaction.details)}
           />
         )}
 

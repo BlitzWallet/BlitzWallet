@@ -18,7 +18,6 @@ import { isOrchestraSwapFailed } from '../../../../functions/spark/orchestraLigh
 import { getStableTx } from '../../../../functions/spark/enrichedTxCache';
 import { crashlyticsLogReport } from '../../../../functions/crashlyticsLogs';
 import formatDate from '../../../../functions/formatDate';
-import { txStoredRateStats } from '../../../../functions/txFiatValue';
 import { SkeletonRow } from '../../../../functions/CustomElements/redesign/Skeleton';
 import {
   isDisplayableRow,
@@ -213,7 +212,6 @@ export default memo(function ActivityRow({
             useCustomLabel={isLRC20Payment}
             customLabel={token?.tokenTicker}
             useMillionDenomination={true}
-            forceFiatStats={txStoredRateStats(details)}
           />
         )
       }

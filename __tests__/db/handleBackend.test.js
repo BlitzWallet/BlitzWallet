@@ -31,7 +31,6 @@ const okResponse = body => ({ ok: true, status: 200, json: async () => body });
 
 beforeEach(() => {
   jest.clearAllMocks();
-  process.env.BACKEND_PUB_KEY = 'b'.repeat(64);
 });
 
 it('POSTs the encrypted envelope to /app/<method> and decrypts the result', async () => {
