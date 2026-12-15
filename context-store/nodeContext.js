@@ -38,7 +38,11 @@ const NodeContextManager = createContext(null);
 
 // One market-rate machine: seeds from cache, fetches on keys-ready, then every
 // RATE_REFRESH_MS from the last fetchedAt (not setInterval, so the cache is
-// always >= 30 min old when the timer fires).
+// always >= RATE_REFRESH_MS old when the timer fires).
+// fetchedAt is the server's quote time, which can already be older than
+// RATE_REFRESH_MS when providers are down; never refetch faster than this.
+const MIN_REFETCH_MS = 60 * 1000;
+
 function useMarketRate({
   coin,
   active,
@@ -107,7 +111,12 @@ function useMarketRate({
           rate: response.fiatRateResponse,
           fetchedAt: response.fetchedAt,
         });
-        schedule(response.fetchedAt);
+        schedule(
+          Math.max(
+            response.fetchedAt,
+            Date.now() - RATE_REFRESH_MS + MIN_REFETCH_MS,
+          ),
+        );
       } else {
         dispatch({ type: 'FETCH_FAILED' });
         schedule(Date.now());
@@ -158,9 +167,10 @@ const GLobalNodeContextProider = ({ children }) => {
   const selectedCurrency = masterInfoObject.fiatCurrency;
   const { appState } = useAppStatus();
   const selectedCoin = selectedCurrency?.toUpperCase() || 'USD';
-  const keysReady = !!(contactsPrivateKey && publicKey && selectedCurrency);
+  const haveKeys = !!(contactsPrivateKey && publicKey);
+  // Settings loaded and USD selected: the selected machine is the USD machine.
+  const selectedIsUsd = !!selectedCurrency && selectedCoin === 'USD';
   const rateArgs = {
-    keysReady,
     contactsPrivateKey,
     publicKey,
     masterInfoObject,
@@ -171,14 +181,17 @@ const GLobalNodeContextProider = ({ children }) => {
     ...rateArgs,
     coin: selectedCoin,
     active: true,
+    keysReady: haveKeys && !!selectedCurrency,
   });
-  // Always runs (hooks can't be conditional) but stays idle when USD is selected.
+  // USD is the swap price, so every account loads it as soon as keys exist,
+  // without waiting on settings. Idle only once the selected machine is USD.
   const [usdState, dispatchUsd] = useMarketRate({
     ...rateArgs,
     coin: 'USD',
-    active: selectedCoin !== 'USD',
+    active: !selectedIsUsd,
+    keysReady: haveKeys,
   });
-  const usdFiatStats = selectedCoin === 'USD' ? fiatStats : usdState;
+  const usdFiatStats = selectedIsUsd ? fiatStats : usdState;
   const marketRateStatus = fiatStats.status;
 
   const backfilledRateRef = useRef(null);

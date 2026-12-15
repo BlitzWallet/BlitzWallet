@@ -1,7 +1,10 @@
 import { SATSPERBITCOIN } from '../constants/math';
 
-export const RATE_MAX_INPUT_AGE_MS = 65 * 60 * 1000;
-export const RATE_REFRESH_MS = 30 * 60 * 1000;
+// The USD rate doubles as the swap price (flashnetContext), so keep it close
+// to live: refetch every 5 min, treat it as unusable after 3 missed refreshes.
+// Ages are measured from the server's quote time, not from when we received it.
+export const RATE_MAX_INPUT_AGE_MS = 15 * 60 * 1000;
+export const RATE_REFRESH_MS = 5 * 60 * 1000;
 export const SNAPSHOT_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export function isUsableRate(rate, code) {
