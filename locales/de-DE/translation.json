@@ -22,7 +22,7 @@
     "buy": "Kauf",
     "sell": "Verkauf",
     "funding": "Spend & Replace: Finanzierung",
-    "replacement": "Spend & Replace: Ersatz",
+    "replacement": "Spend & Replace: Auffüllung",
     "store": "Shop",
     "faucet": "Gratisbeträge",
     "today": "Heute",
@@ -2026,7 +2026,7 @@
       "walletMode": "Wallet-Modus",
       "walletModeTitle": "Nur Bitcoin",
       "walletModeSub": "Nur Bitcoin-Funktionen anzeigen. Token und Dollar in der gesamten App ausblenden.",
-      "bitcoinOnlyWarning": "Wenn Sie den Modus „Nur Bitcoin“ aktivieren, werden alle Dollar- und Token-Guthaben ausgeblendet, die Sie haben. Ihre Gelder bleiben sicher, Sie sehen sie jedoch erst wieder, wenn Sie diese Option deaktivieren."
+      "bitcoinOnlyWarning": "Wenn Sie den Modus „Nur Bitcoin“ aktivieren, werden Dollar- und Token-Guthaben ausgeblendet. Ihre Gelder bleiben sicher. Sie sehen sie erst wieder, wenn Sie den Modus deaktivieren."
     },
     "sparkLrc20": {
       "balanceError": "Ihr aktuelles Wallet-Guthaben beträgt {{balance}}. Blitz fügt allen BTKN-Zahlungen eine Gebühr von {{fee}} hinzu. Stellen Sie sicher, dass sich etwas Bitcoin in Ihrer Wallet befindet, um Token zu senden.",
@@ -3431,7 +3431,7 @@
           "claimedTitle": "Geschenk eingelöst",
           "reclaimedTitle": "Geschenk zurückgefordert",
           "claimedSub": "Es wird in Kürze in Ihrem Guthaben angezeigt.",
-          "dollarsOffTitle": "Das ist ein Dollar-Geschenk",
+          "dollarsOffTitle": "Dies ist ein Dollar-Geschenk.",
           "dollarsOffSub": "Deaktivieren Sie in den Einstellungen den Modus „Nur Bitcoin“, um Dollar zu aktivieren, und öffnen Sie dieses Geschenk dann erneut."
         }
       },
@@ -3588,7 +3588,7 @@
         "selectAddressSub": "Sie haben {{count}} {{asset}}-Adressen auf {{chain}}.",
         "created": "Erstellt am {{date}}",
         "minimum": "Mindesteinzahlung: {{amount}}. Kleinere Einzahlungen werden zurückgehalten, bis genug eingegangen ist.",
-        "legacyNote": "Dies ist eine ältere Adresse. Sie konvertiert Einzahlungen weiterhin, aber neuere Adressen zeigen den Einzahlungsverlauf und unterstützen Erstattungen.",
+        "legacyNote": "Dies ist eine ältere Adresse. Sie konvertiert Einzahlungen weiterhin. Neuere Adressen zeigen den Einzahlungsverlauf und ermöglichen Erstattungen.",
         "refresh": "Aktualisieren"
       },
       "deposits": {
@@ -3626,7 +3626,7 @@
         "pickDestination": "Ziel auswählen",
         "confirm": "Adresse bestätigen",
         "alreadyExists": "Sie haben bereits eine Adresse für diese Kombination.",
-        "convertDesc": "Ihre {{asset}} auf {{chain}} werden in {{receiveCurrency}} umgewandelt",
+        "convertDesc": "Ihre {{asset}} auf {{chain}} werden in {{receiveCurrency}} umgewandelt.",
         "createNewAddress": "Neue Adresse erstellen",
         "pickChainSub": "Woher kommt das Geld?",
         "pickDestinationSub": "{{asset}} auf {{chain}} wird umgewandelt in…",
