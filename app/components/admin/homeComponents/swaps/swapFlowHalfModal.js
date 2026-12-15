@@ -315,7 +315,6 @@ export default function SwapFlowHalfModal({
       }
 
       const result = await simulateSwap(currentWalletMnemoinc, {
-        poolId: poolInfo.lpPublicKey,
         assetInAddress,
         assetOutAddress,
         amountIn: amountInSmallestUnits,
@@ -532,7 +531,6 @@ export default function SwapFlowHalfModal({
         currentRequetId.current = uuid;
 
         const result = await simulateSwap(currentWalletMnemoinc, {
-          poolId: poolInfo.lpPublicKey,
           assetInAddress,
           assetOutAddress,
           amountIn: amountInSmallestUnits,
@@ -639,12 +637,10 @@ export default function SwapFlowHalfModal({
         ? await swapBitcoinToToken(currentWalletMnemoinc, {
             tokenAddress: USD_ASSET_ADDRESS,
             amountSats: amountInSmallestUnits,
-            poolId: poolInfo.lpPublicKey,
           })
         : await swapTokenToBitcoin(currentWalletMnemoinc, {
             tokenAddress: USD_ASSET_ADDRESS,
             tokenAmount: amountInSmallestUnits,
-            poolId: poolInfo.lpPublicKey,
           });
 
       console.log('Execute swap response', result);

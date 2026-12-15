@@ -205,7 +205,6 @@ export default function CreateGiftDuration(props) {
     }
     const paysWithBTC = selectedPaymentMethod === 'BTC';
     simulationPromiseRef.current = simulateSwap(currentWalletMnemoinc, {
-      poolId: poolInfoRef.lpPublicKey,
       assetInAddress: paysWithBTC ? BTC_ASSET_ADDRESS : USD_ASSET_ADDRESS,
       assetOutAddress: paysWithBTC ? USD_ASSET_ADDRESS : BTC_ASSET_ADDRESS,
       amountIn: paysWithBTC ? totalSatAmount : totalFiatAmount,
@@ -302,7 +301,6 @@ export default function CreateGiftDuration(props) {
 
     return {
       warn: parseFloat(simulation.priceImpact) > 3,
-      poolId: poolInfoRef.lpPublicKey,
       assetInAddress:
         selectedPaymentMethod === 'BTC' ? BTC_ASSET_ADDRESS : USD_ASSET_ADDRESS,
       assetOutAddress:
@@ -528,7 +526,6 @@ export default function CreateGiftDuration(props) {
               });
 
         const executionResponse = await executeSwap(currentWalletMnemoinc, {
-          poolId: poolInfoRef.lpPublicKey,
           assetInAddress:
             selectedPaymentMethod === 'BTC'
               ? BTC_ASSET_ADDRESS

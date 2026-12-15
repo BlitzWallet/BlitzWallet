@@ -165,7 +165,6 @@ export async function initializeAddressProcess(wolletInfo) {
           }),
           wolletInfo.endReceiveType === 'USD' && !isZeroAmountUSD
             ? simulateSwap(wolletInfo.currentWalletMnemoinc, {
-                poolId: wolletInfo.poolInfoRef.lpPublicKey,
                 assetInAddress: BTC_ASSET_ADDRESS,
                 assetOutAddress: USD_ASSET_ADDRESS,
                 amountIn: swapAmountWithFee,

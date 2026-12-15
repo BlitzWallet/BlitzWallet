@@ -115,7 +115,6 @@ jest.mock('../context-store/flashnetContext', () => ({
     swapLimits: {},
     poolInfoRef: {
       currentPriceAInB: 100000000,
-      lpPublicKey: 'pool-key',
     },
     swapUSDPriceDollars: 100000000,
   }),

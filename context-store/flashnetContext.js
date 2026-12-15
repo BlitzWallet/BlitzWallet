@@ -54,11 +54,6 @@ import { getLocalStorageItem, setLocalStorageItem } from '../app/functions';
 const FlashnetContext = createContext(null);
 const MAX_SWAP_RETRIES = 10;
 
-// There is no pool any more: `poolInfo` keeps its old shape so ~30 consumers
-// don't change. lpPublicKey is a truthy placeholder; the price (micro-dollars
-// per sat) is the USD rate / 100, so it never depends on the user's
-// display currency. Swaps are ready once a price exists.
-const ORCHESTRA_POOL_KEY = 'orchestra';
 // Swap limits refresh/retry cadence.
 const ROUTES_REFRESH_MS = 60_000;
 const ROUTES_RETRY_MS = 30_000;
@@ -109,7 +104,6 @@ export function FlashnetProvider({ children }) {
     () =>
       isFreshRate(usdFiatStats, 'USD', Date.now(), RATE_MAX_INPUT_AGE_MS)
         ? {
-            lpPublicKey: ORCHESTRA_POOL_KEY,
             currentPriceAInB: usdFiatStats.value / 100,
           }
         : {},

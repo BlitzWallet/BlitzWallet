@@ -65,7 +65,6 @@ function createLightningInfo(overrides = {}) {
       sendWebViewRequest: jest.fn(),
       currentWalletMnemoinc: 'wallet-mnemonic',
       poolInfoRef: {
-        lpPublicKey: 'pool-key',
       },
       sparkInformation: {},
       contactsPrivateKey: 'private-key',
@@ -171,7 +170,6 @@ describe('initializeAddressProcess receive amount semantics', () => {
     expect(sparkArgs.amountSats).toBeGreaterThan(2000);
     expect(swapArgs).toEqual(
       expect.objectContaining({
-        poolId: 'pool-key',
         assetInAddress: 'btc-asset',
         assetOutAddress: 'usd-asset',
         amountIn: sparkArgs.amountSats,

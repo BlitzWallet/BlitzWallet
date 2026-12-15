@@ -212,7 +212,6 @@ export default function AddMoneyToSavingsHalfModal({
       return;
     }
     const promise = simulateSwap(currentWalletMnemoinc, {
-      poolId: poolInfoRef.lpPublicKey,
       assetInAddress: BTC_ASSET_ADDRESS,
       assetOutAddress: USD_ASSET_ADDRESS,
       amountIn: localSatAmount,
@@ -228,7 +227,7 @@ export default function AddMoneyToSavingsHalfModal({
     selectedSource,
     localSatAmount,
     currentWalletMnemoinc,
-    poolInfoRef.lpPublicKey,
+    poolInfoRef.currentPriceAInB,
   ]);
 
   const canContinue = Number(amountValue || 0) > 0;
@@ -331,7 +330,6 @@ export default function AddMoneyToSavingsHalfModal({
         );
 
         swapPaymentQuote = {
-          poolId: poolInfoRef.lpPublicKey,
           assetInAddress: BTC_ASSET_ADDRESS,
           assetOutAddress: USD_ASSET_ADDRESS,
           amountIn: localSatAmount,
