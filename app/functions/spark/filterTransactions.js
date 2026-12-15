@@ -77,7 +77,7 @@ export function isDisplayableRow({
   )
     return false;
   // Payment-action swap legs never render as their own row unless the action
-  // failed (see SUPPRESSED_IDS_SQL). Two-sided rows are never suppressed.
+  // failed (see SUPPRESSED_IDS_SQL). Manual-swap / spend-and-replace sides show.
   if (actionIndex?.suppressedIds?.has?.(baseId(tx.sparkID))) return false;
 
   return true;

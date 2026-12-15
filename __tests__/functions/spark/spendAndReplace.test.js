@@ -1,6 +1,5 @@
 // jest.mock() must be top-level so Jest hoists it before any require().
 jest.mock('../../../app/functions/spark/flashnet', () => ({
-  findBestPool: jest.fn(),
   satsToDollars: jest.fn(),
   USD_ASSET_ADDRESS: 'usd-addr',
   BTC_ASSET_ADDRESS: 'btc-addr',
@@ -46,10 +45,7 @@ jest.mock('../../../app/functions/spark/handleFlashnetTransferIds', () => ({
   linkTxs: jest.fn(async () => {}),
 }));
 
-const {
-  findBestPool,
-  satsToDollars,
-} = require('../../../app/functions/spark/flashnet');
+const { satsToDollars } = require('../../../app/functions/spark/flashnet');
 const {
   getDollarBalanceToken,
 } = require('../../../app/functions/spark/balanceStore');
@@ -65,10 +61,6 @@ const {
 describe('runSpendAndReplace', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    findBestPool.mockResolvedValue({
-      didWork: true,
-      pool: { currentPriceAInB: 100_000_000 },
-    });
     getDollarBalanceToken.mockReturnValue(10_000_000); // $10.00 in microdollars
     satsToDollars.mockReturnValue(5.0); // default: $5.00 needed
     sendSparkTokens.mockResolvedValue({ didWork: true, response: 'spark-tx-1' });
@@ -95,6 +87,7 @@ describe('runSpendAndReplace', () => {
       runSpendAndReplace,
     } = require('../../../app/functions/spark/spendAndReplace');
     const result = await runSpendAndReplace({
+      poolInfoRef: { currentPriceAInB: 100_000_000 },
       paymentAmountsSats: [5000],
       mnemonic: 'test mnemonic',
     });
@@ -104,18 +97,17 @@ describe('runSpendAndReplace', () => {
     expect(sendSparkTokens).not.toHaveBeenCalled();
   });
 
-  it('returns skipped/no_pool when findBestPool fails (no backend call)', async () => {
-    findBestPool.mockResolvedValue({ didWork: false });
-
+  it('returns skipped/no_price when there is no market price (no backend call)', async () => {
     const {
       runSpendAndReplace,
     } = require('../../../app/functions/spark/spendAndReplace');
     const result = await runSpendAndReplace({
       paymentAmountsSats: [50_000],
       mnemonic: 'test mnemonic',
+      poolInfoRef: {},
     });
 
-    expect(result).toEqual({ status: 'skipped', reason: 'no_pool' });
+    expect(result).toEqual({ status: 'skipped', reason: 'no_price' });
     expect(fetchBackend).not.toHaveBeenCalled();
   });
 
@@ -124,6 +116,7 @@ describe('runSpendAndReplace', () => {
       runSpendAndReplace,
     } = require('../../../app/functions/spark/spendAndReplace');
     await runSpendAndReplace({
+      poolInfoRef: { currentPriceAInB: 100_000_000 },
       paymentAmountsSats: [50_000],
       mnemonic: 'test mnemonic',
       sparkAddress: 'spark-addr-1',
@@ -149,6 +142,7 @@ describe('runSpendAndReplace', () => {
       runSpendAndReplace,
     } = require('../../../app/functions/spark/spendAndReplace');
     const result = await runSpendAndReplace({
+      poolInfoRef: { currentPriceAInB: 100_000_000 },
       paymentAmountsSats: [100_000],
       mnemonic: 'test mnemonic',
       sparkAddress: 'spark-addr-1',
@@ -172,6 +166,7 @@ describe('runSpendAndReplace', () => {
       runSpendAndReplace,
     } = require('../../../app/functions/spark/spendAndReplace');
     const result = await runSpendAndReplace({
+      poolInfoRef: { currentPriceAInB: 100_000_000 },
       paymentAmountsSats: [50_000],
       mnemonic: 'test mnemonic',
       sparkAddress: 'spark-addr-1',
@@ -218,6 +213,7 @@ describe('runSpendAndReplace', () => {
       runSpendAndReplace,
     } = require('../../../app/functions/spark/spendAndReplace');
     const result = await runSpendAndReplace({
+      poolInfoRef: { currentPriceAInB: 100_000_000 },
       paymentAmountsSats: [50_000],
       mnemonic: 'test mnemonic',
       sparkAddress: 'spark-addr-1',
@@ -242,6 +238,7 @@ describe('runSpendAndReplace', () => {
       runSpendAndReplace,
     } = require('../../../app/functions/spark/spendAndReplace');
     await runSpendAndReplace({
+      poolInfoRef: { currentPriceAInB: 100_000_000 },
       paymentAmountsSats: [50_000],
       mnemonic: 'test mnemonic',
       accountId: 'account-1',
@@ -290,6 +287,7 @@ describe('runSpendAndReplace', () => {
     } = require('../../../app/functions/spark/spendAndReplace');
 
     const result = await runSpendAndReplace({
+      poolInfoRef: { currentPriceAInB: 100_000_000 },
       paymentAmountsSats: [50_000],
       mnemonic: 'test mnemonic',
       sparkAddress: 'spark-addr-1',
@@ -310,6 +308,7 @@ describe('runSpendAndReplace', () => {
     } = require('../../../app/functions/spark/spendAndReplace');
 
     const result = await runSpendAndReplace({
+      poolInfoRef: { currentPriceAInB: 100_000_000 },
       paymentAmountsSats: [50_000],
       mnemonic: 'test mnemonic',
       sparkAddress: 'spark-addr-1',
@@ -330,6 +329,7 @@ describe('runSpendAndReplace', () => {
     } = require('../../../app/functions/spark/spendAndReplace');
 
     const result = await runSpendAndReplace({
+      poolInfoRef: { currentPriceAInB: 100_000_000 },
       paymentAmountsSats: [50_000],
       mnemonic: 'test mnemonic',
       sparkAddress: 'spark-addr-1',
@@ -355,6 +355,7 @@ describe('runSpendAndReplace', () => {
     } = require('../../../app/functions/spark/spendAndReplace');
 
     const result = await runSpendAndReplace({
+      poolInfoRef: { currentPriceAInB: 100_000_000 },
       paymentAmountsSats: [50_000],
       mnemonic: 'test mnemonic',
       sparkAddress: 'spark-addr-1',
@@ -392,6 +393,7 @@ describe('runSpendAndReplace', () => {
     } = require('../../../app/functions/spark/spendAndReplace');
 
     const result = await runSpendAndReplace({
+      poolInfoRef: { currentPriceAInB: 100_000_000 },
       paymentAmountsSats: [50_000],
       mnemonic: 'test mnemonic',
       sparkAddress: 'spark-addr-1',

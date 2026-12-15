@@ -300,7 +300,7 @@ export default function usePaymentValidation({
         }
       }
 
-      if (!sparkInformation?.didConnectToFlashnet) {
+      if (!poolInfoRef?.currentPriceAInB) {
         result.errors.push('FLASHNET_NOT_INITIALIZED');
         return result;
       }
@@ -345,7 +345,7 @@ export default function usePaymentValidation({
     isDecoding,
     canEditAmount,
     typedUsdAmount,
-    sparkInformation?.didConnectToFlashnet,
+    poolInfoRef?.currentPriceAInB,
     sparkInformation?.didConnect,
   ]);
 

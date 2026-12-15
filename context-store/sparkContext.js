@@ -159,7 +159,6 @@ const SparkWalletProvider = ({ children }) => {
     identityPubKey: '',
     sparkAddress: '',
     didConnect: null,
-    didConnectToFlashnet: null,
     // True once a balance confirmed by a Breez sync is on screen. didConnect /
     // identityPubKey only mean the local SDK opened.
     didSync: false,
@@ -934,7 +933,6 @@ const SparkWalletProvider = ({ children }) => {
         identityPubKey: '',
         sparkAddress: '',
         didConnect: null,
-        didConnectToFlashnet: null,
         didSync: false,
         syncFailed: false,
         sparkStatus: null,

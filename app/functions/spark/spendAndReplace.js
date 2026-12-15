@@ -1,9 +1,4 @@
-import {
-  findBestPool,
-  satsToDollars,
-  USD_ASSET_ADDRESS,
-  BTC_ASSET_ADDRESS,
-} from './flashnet';
+import { satsToDollars } from './flashnet';
 import { getDollarBalanceToken } from './balanceStore';
 import { dollarsToMicros } from './swapAmountUtils';
 import { sendSparkTokens } from '.';
@@ -106,10 +101,10 @@ const writeReplacementLeg = async ({
 // Submits a single USD→BTC replacement swap covering the combined spent sats
 // through the Flashnet orchestration backend (quote → send USDB → submit). Once
 // submitted, the backend completes the swap server-side even if the app closes.
-// The pool is read only for its USDB↔BTC price (to size the USDB input); the
+// The market rate is read only for its USDB↔BTC price (to size the USDB input); the
 // long-running swap itself runs on the backend.
 // Returns one of:
-//   { status: 'skipped', reason }   — no pool, or combined < $1 (terminal)
+//   { status: 'skipped', reason }   — no price, or combined < $1 (terminal)
 //   { status: 'completed', swapRequestId, amountSwappedMicro } — order placed
 //   { status: 'retry', reason }     — transient/network failure before any funds
 //                                     moved; the caller releases the claim
@@ -125,30 +120,16 @@ export const runSpendAndReplace = async ({
   poolInfoRef,
   isSameActiveAccount = () => true,
 }) => {
-  let poolResult = {};
-
   if (!isSameActiveAccount()) {
     return { status: 'retry', reason: 'account_changed_before_send' };
   }
 
-  if (poolInfoRef?.currentPriceAInB) {
-    poolResult = poolInfoRef;
-  } else {
-    const poolResponse = await findBestPool(
-      mnemonic,
-      USD_ASSET_ADDRESS,
-      BTC_ASSET_ADDRESS,
-    );
-    if (!isSameActiveAccount()) {
-      return { status: 'retry', reason: 'account_changed_before_send' };
-    }
-    if (!poolResponse.didWork) {
-      return { status: 'skipped', reason: 'no_pool' };
-    }
-    poolResult = poolResponse.pool;
+  // The price is the USD market rate (via FlashnetProvider); without it we
+  // can't size the USDB input.
+  if (!poolInfoRef?.currentPriceAInB) {
+    return { status: 'skipped', reason: 'no_price' };
   }
-
-  const { currentPriceAInB } = poolResult;
+  const { currentPriceAInB } = poolInfoRef;
   const dollarBalanceMicro = getDollarBalanceToken();
   const totalSats = paymentAmountsSats.reduce((a, b) => a + b, 0);
   const totalUSDNeededMicro = dollarsToMicros(

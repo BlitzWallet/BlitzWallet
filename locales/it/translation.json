@@ -3204,7 +3204,9 @@
         "rootstockSwapId": "ID swap Rootstock",
         "rootstockSwapStatus": "Stato swap Rootstock",
         "rootstockPaymentTxId": "Txid pagamento Rootstock",
-        "bitrefillInvoiceId": "ID fattura Bitrefill"
+        "bitrefillInvoiceId": "ID fattura Bitrefill",
+        "swapDepositTxId": "ID deposito swap",
+        "swapPayoutTxId": "ID pagamento swap"
       },
       "viewAllTxPage": {
         "title": "Attività",
@@ -3457,6 +3459,7 @@
         "swapFutureRecovery": "\n\nI tuoi fondi verranno rimborsati automaticamente.",
         "swapSlippageError": "\n\nProva ad aumentare la tolleranza allo slippage o attendi condizioni di mercato migliori.",
         "swapLiquidityError": "\n\nProva a scambiare un importo minore o attendi più liquidità.",
+        "swapPendingMessage": "Lo swap è ancora in elaborazione. I tuoi fondi sono al sicuro e dovrebbe completarsi a breve.",
         "fullSwapError": "Si è verificato un errore imprevisto durante lo swap. Riprova.",
         "checkSwapMessage": "Impatto sul prezzo elevato",
         "swapConfimred": "Swap riuscito",
@@ -3487,6 +3490,8 @@
         "exchangeRate": "Tasso di cambio",
         "minBTCError": "L’importo minimo in BTC è {{min}}. Aumenta l’importo per continuare.",
         "minUSDError": "L’importo minimo in USD è {{min}}. Aumenta l’importo per continuare.",
+        "amountTooSmallError": "Questo importo è inferiore alla dimensione minima dello swap. Aumentalo.",
+        "amountTooLargeError": "Questo importo supera la dimensione massima dello swap. Riducilo.",
         "simulationError": "Non è stato possibile calcolare questo swap al momento. Riprova.",
         "swapInProgressError": "È già in corso uno swap. Attendi.",
         "insufficientBalance": "L’importo è superiore al saldo disponibile. Inserisci un importo inferiore.",

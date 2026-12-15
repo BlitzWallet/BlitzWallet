@@ -14,6 +14,7 @@ import {
   getAllUnpaidHoldInvoicesFromTxs,
 } from './transactions';
 import fetchBackend from '../../../db/handleBackend';
+import { getSwap } from './orchestraSwaps';
 import i18next from 'i18next';
 
 const PAGE_SIZE = 100;
@@ -141,23 +142,46 @@ export async function checkFlashnetStablecoinStatusLogic(
   try {
     const details =
       typeof tx.details === 'string' ? JSON.parse(tx.details) : tx.details;
-    if (!details?.isFlashnetStablecoin || !details?.quoteId) return null;
+    if (!details?.isFlashnetStablecoin) return null;
+    if (!details.swapId && !details.quoteId) return null;
 
     const runcount = details.runcount || 0;
 
     // Skip this tick if we haven't waited long enough
     if (!shouldRunOnThisTick(runcount, details.lastRunTimestamp)) return null;
 
-    const statusResult = await fetchBackend(
-      'checkFlashnetStablecoinStatus',
-      {
-        quoteId: details.quoteId,
-        sourceSparkAddress: details.sourceSparkAddress,
-        sparkTxHash: tx.sparkID,
-      },
-      contactsPrivateKey,
-      publicKey,
-    );
+    let statusResult;
+    if (details.swapId) {
+      // Swaps started through runSwap: map the backend swap onto the quote
+      // status shape so the finalize/refund-row logic below is shared.
+      const swap = await getSwap({ swapId: details.swapId });
+      statusResult =
+        swap && !swap.error
+          ? {
+              status:
+                swap.status === 'completed'
+                  ? 'completed'
+                  : ['refunded', 'failed', 'expired'].includes(swap.status)
+                  ? 'failed'
+                  : swap.status,
+              sparkTxHash: swap.destinationTxId,
+              refundTxHash: swap.refundTxId,
+              swapAmountOut: swap.amountOut ?? null,
+              swapFee: swap.fee?.amount ?? null,
+            }
+          : swap;
+    } else {
+      statusResult = await fetchBackend(
+        'checkFlashnetStablecoinStatus',
+        {
+          quoteId: details.quoteId,
+          sourceSparkAddress: details.sourceSparkAddress,
+          sparkTxHash: tx.sparkID,
+        },
+        contactsPrivateKey,
+        publicKey,
+      );
+    }
 
     if (!statusResult || statusResult.error)
       return {
@@ -240,6 +264,13 @@ export async function checkFlashnetStablecoinStatusLogic(
         // marker (isOrchestraSwapFailed).
         ...(statusResult.status === 'completed'
           ? { orchestraCompleted: true }
+          : {}),
+        ...(details.swapId && statusResult.status === 'completed'
+          ? {
+              swapAmountOut: statusResult.swapAmountOut,
+              swapFee: statusResult.swapFee,
+              destinationTxId: statusResult.sparkTxHash ?? null,
+            }
           : {}),
       },
     };

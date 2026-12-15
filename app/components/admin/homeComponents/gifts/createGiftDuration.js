@@ -19,7 +19,6 @@ import {
   CENTER,
   CONTENT_KEYBOARD_OFFSET,
   FONT,
-  IS_SPARK_ID,
   MAX_WEB_CONTENT_WIDTH,
   STARTING_INDEX_FOR_GIFTS_DERIVE,
   USDB_TOKEN_ID,
@@ -48,8 +47,6 @@ import {
   sendSparkPayment,
   getSparkPaymentFeeEstimate,
   batchSendTokens,
-  getSingleTxDetails,
-  getSparkPaymentStatus,
 } from '../../../../functions/spark/index';
 import {
   beginBulkGroup,
@@ -69,12 +66,12 @@ import {
   convertToDecimals,
   dollarsToSats,
   executeSwap,
-  getUserSwapHistory,
   INTEGRATOR_FEE,
   satsToDollars,
   simulateSwap,
   USD_ASSET_ADDRESS,
 } from '../../../../functions/spark/flashnet';
+import { snapToFullUsdBalance } from '../../../../functions/spark/swapAmountUtils';
 import { useFlashnet } from '../../../../../context-store/flashnetContext';
 import { useUserBalanceContext } from '../../../../../context-store/userBalanceContext';
 import { useTheme } from '../../../../../context-store/theme';
@@ -429,8 +426,8 @@ export default function CreateGiftDuration(props) {
           expectedReceive: giftDenomination === 'BTC' ? 'sats' : 'tokens',
         },
       },
-      fiatValueConvertedSendAmount: Math.min(
-        trueFiatAmount,
+      fiatValueConvertedSendAmount: snapToFullUsdBalance(
+        Math.min(trueFiatAmount, dollarsToMicros(dollarBalanceToken)),
         dollarsToMicros(dollarBalanceToken),
       ),
       poolInfoRef,
@@ -547,56 +544,15 @@ export default function CreateGiftDuration(props) {
         if (!executionResponse?.didWork)
           throw new Error(executionResponse?.error || 'Swap failed');
 
-        // Poll the outbound transfer ID until the swap settles (max 60 s).
-        // Mirrors confirmSplitPayment.js:886-912 — the outbound ID is what
-        // transitions to 'completed' when the swap is settled.
-        const { outboundTransferId } = executionResponse.swap;
+        // executeSwap only resolves didWork once the payout has landed.
+        const { outboundTransferId, inboundTransferId } =
+          executionResponse.swap;
         swapOutboundTransferId = outboundTransferId;
         linkTxs({
           groupId: outboundTransferId,
           kind: 'giftSwap',
-          legs: [outboundTransferId],
+          legs: [outboundTransferId, inboundTransferId].filter(Boolean),
         });
-        const MAX_WAIT_TIME = 60000;
-        const startTime = Date.now();
-
-        const userSwaps = await getUserSwapHistory(currentWalletMnemoinc, 5);
-
-        if (userSwaps.didWork) {
-          const swap = userSwaps.swaps.find(
-            savedSwap => savedSwap.outboundTransferId === outboundTransferId,
-          );
-
-          if (swap) {
-            linkTxs({
-              groupId: outboundTransferId,
-              kind: 'giftSwap',
-              legs: [swap.inboundTransferId],
-            });
-          }
-        }
-
-        while (true) {
-          if (Date.now() - startTime > MAX_WAIT_TIME)
-            throw new Error('Swap completion timeout');
-
-          if (!IS_SPARK_ID.test(outboundTransferId)) {
-            await new Promise(res => setTimeout(res, 2500));
-            break;
-          }
-
-          const txResponse = await getSingleTxDetails(
-            currentWalletMnemoinc,
-            outboundTransferId,
-          );
-
-          if (getSparkPaymentStatus(txResponse?.status) === 'completed') break;
-
-          await new Promise(res => setTimeout(res, 1500));
-        }
-
-        // Small buffer to let balance propagate
-        await new Promise(res => setTimeout(res, 1500));
 
         // Verify the swap output covers all gifts.
         // executionResponse.swap.amountOut is the actual output field — confirmed

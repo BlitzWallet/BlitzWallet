@@ -11,14 +11,12 @@ import {
 import { useGlobalContextProvider } from '../../../../../context-store/context';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import {
-  findBestPool,
   simulateSwap,
   swapBitcoinToToken,
   swapTokenToBitcoin,
   handleFlashnetError,
   BTC_ASSET_ADDRESS,
   USD_ASSET_ADDRESS,
-  getUserSwapHistory,
   satsToDollars,
   dollarsToSats,
   dollarsToMicros,
@@ -26,6 +24,7 @@ import {
   microsToSats,
   INTEGRATOR_FEE,
 } from '../../../../functions/spark/flashnet';
+import { snapToFullUsdBalance } from '../../../../functions/spark/swapAmountUtils';
 import { useActiveCustodyAccount } from '../../../../../context-store/activeAccount';
 import useDebounce from '../../../../hooks/useDebounce';
 import { useNavigation } from '@react-navigation/native';
@@ -69,7 +68,6 @@ export default function SwapFlowHalfModal({
   const navigate = useNavigation();
   const {
     poolInfo: globalPoolInfo,
-    togglePoolInfo,
     swapUSDPriceDollars,
     swapLimits,
   } = useFlashnet();
@@ -184,10 +182,17 @@ export default function SwapFlowHalfModal({
       ? formatSats(btcBalance, displayCtx, { as: 'sats' })
       : formatUsd(dollarBalanceToken, displayCtx);
 
+  // USD in: within a cent of the balance swaps all of it.
+  const usdAmountInMicros = () =>
+    snapToFullUsdBalance(
+      dollarsToMicros(fromAmount),
+      dollarsToMicros(dollarBalanceToken),
+    );
+
   const hasEnoughBalance =
     (fromAsset === 'BTC' && Number(fromAmount) <= Number(bitcoinBalance)) ||
     (fromAsset === 'USD' &&
-      dollarsToMicros(fromAmount) <= dollarsToMicros(dollarBalanceToken));
+      usdAmountInMicros() <= dollarsToMicros(dollarBalanceToken));
 
   const canProceed =
     !fromAmount ||
@@ -203,15 +208,13 @@ export default function SwapFlowHalfModal({
 
   // ── Pool loading ────────────────────────────────────────────────────────────
 
-  useEffect(() => {
-    if (!sparkInformation.didConnectToFlashnet) return;
-    if (Object.keys(globalPoolInfo).length) {
-      setPoolInfo(globalPoolInfo);
-      setIsLoadingPool(false);
-    } else {
-      loadPoolInfo();
-    }
-  }, [sparkInformation.didConnectToFlashnet]);
+  // The price comes from the context (USD market rate); no pool to load.
+  const syncPoolInfo = useCallback(() => {
+    if (!globalPoolInfo?.currentPriceAInB) return;
+    setPoolInfo(globalPoolInfo);
+    setIsLoadingPool(false);
+  }, [globalPoolInfo]);
+  useEffect(syncPoolInfo, [globalPoolInfo?.currentPriceAInB]);
 
   const clearPageStates = () => {
     setFromAmount('');
@@ -221,38 +224,6 @@ export default function SwapFlowHalfModal({
     setError(null);
     setLastEditedField('from');
     setConfirmedSwap(null);
-  };
-
-  const loadPoolInfo = async () => {
-    setIsLoadingPool(true);
-    setError(null);
-    try {
-      const result = await findBestPool(
-        currentWalletMnemoinc,
-        BTC_ASSET_ADDRESS,
-        USD_ASSET_ADDRESS,
-      );
-      if (result.didWork && result.pool) {
-        setPoolInfo(result.pool);
-        togglePoolInfo(result.pool);
-        console.log('✓ Found BTC/USDB pool:', {
-          poolId: result.pool.lpPublicKey,
-          tvl: result.pool.tvlAssetB,
-          volume24h: result.pool.volume24hAssetB,
-        });
-      } else {
-        navigate.navigate('ErrorScreen', {
-          errorMessage: t('screens.inAccount.swapsPage.noPoolFoundBackup'),
-        });
-      }
-    } catch (err) {
-      navigate.navigate('ErrorScreen', {
-        errorMessage: t('screens.inAccount.swapsPage.loadPoolError'),
-      });
-      console.warn('Load pool info error:', err);
-    } finally {
-      setIsLoadingPool(false);
-    }
   };
 
   // ── Simulation (migrated verbatim from SwapsPage) ────────────────────────────
@@ -436,9 +407,18 @@ export default function SwapFlowHalfModal({
     const balance = fromAsset === 'BTC' ? btcBalance : dollarBalanceToken;
     const decimals = fromAsset === 'BTC' ? 0 : 2;
     const multiplier = Math.pow(10, decimals);
-    const amount = (Math.floor(balance * percent * multiplier) / multiplier)
-      .toFixed(decimals)
-      .toString();
+    // 100% is the whole balance, sub-cent USDB included (flooring to cents
+    // strands up to 0.99¢). String() keeps all six micro-dollar digits.
+    const amount =
+      percent === 1
+        ? String(
+            fromAsset === 'BTC'
+              ? balance
+              : microsToDollars(dollarsToMicros(balance)),
+          )
+        : (Math.floor(balance * percent * multiplier) / multiplier)
+            .toFixed(decimals)
+            .toString();
     setFromAmount(amount);
     setLastEditedField('from');
   };
@@ -620,7 +600,7 @@ export default function SwapFlowHalfModal({
     const hasBalance =
       (fromAsset === 'BTC' && Number(fromAmount) <= Number(bitcoinBalance)) ||
       (fromAsset === 'USD' &&
-        dollarsToMicros(fromAmount) <= dollarsToMicros(dollarBalanceToken));
+        usdAmountInMicros() <= dollarsToMicros(dollarBalanceToken));
     if (!hasBalance) {
       navigate.navigate('ErrorScreen', {
         errorMessage: t('screens.inAccount.swapsPage.insufficientBalance'),
@@ -639,20 +619,18 @@ export default function SwapFlowHalfModal({
       const isBtcToUsdb = fromAsset === 'BTC';
       const amountInSmallestUnits = isBtcToUsdb
         ? Math.floor(parseFloat(fromAmount))
-        : dollarsToMicros(fromAmount);
+        : usdAmountInMicros();
 
       const result = isBtcToUsdb
         ? await swapBitcoinToToken(currentWalletMnemoinc, {
             tokenAddress: USD_ASSET_ADDRESS,
             amountSats: amountInSmallestUnits,
             poolId: poolInfo.lpPublicKey,
-            maxSlippageBps: (slippagePercent || 5) * 100,
           })
         : await swapTokenToBitcoin(currentWalletMnemoinc, {
             tokenAddress: USD_ASSET_ADDRESS,
             tokenAmount: amountInSmallestUnits,
             poolId: poolInfo.lpPublicKey,
-            maxSlippageBps: (slippagePercent || 5) * 100,
           });
 
       console.log('Execute swap response', result);
@@ -671,11 +649,7 @@ export default function SwapFlowHalfModal({
           navigateToStep('confirmation', 'forward');
         }
 
-        const userSwaps = await getUserSwapHistory(currentWalletMnemoinc, 5);
-        const swap = userSwaps.swaps.find(
-          savedSwap =>
-            savedSwap.outboundTransferId === result.swap.outboundTransferId,
-        );
+        const swap = result.swap;
 
         let incomingTransfer, outgoingTransfer;
 
@@ -927,7 +901,7 @@ export default function SwapFlowHalfModal({
         <SwapChooseCurrency
           isLoadingPool={isLoadingPool}
           poolInfo={poolInfo}
-          onRetry={loadPoolInfo}
+          onRetry={syncPoolInfo}
           onSelect={asset => {
             handleSelectFromAsset(asset);
             navigateToStep('amountInput', 'forward');

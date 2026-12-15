@@ -69,8 +69,17 @@ function getTechnicalRows(transaction, t) {
         [label('destinationChain'), details.destinationChain],
       ];
     }
-    if (details.isLRC20Payment) return [[label('txHash'), sparkID]];
-    return [[label('paymentId'), sparkID]];
+    const idRow = details.isLRC20Payment
+      ? [label('txHash'), sparkID]
+      : [label('paymentId'), sparkID];
+    // A send funded by a BTC<->USD swap keeps that swap's ids (payments.js).
+    if (!details.quoteId) return [idRow];
+    return [
+      idRow,
+      [label('quoteId'), details.quoteId],
+      [label('swapDepositTxId'), details.swapDepositTxId],
+      [label('swapPayoutTxId'), details.swapPayoutTxId],
+    ];
   }
 
   if (transaction.paymentType === 'lightning') {

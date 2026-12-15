@@ -3204,7 +3204,9 @@
         "rootstockSwapId": "Rootstock-Swap-ID",
         "rootstockSwapStatus": "Rootstock-Swap-Status",
         "rootstockPaymentTxId": "Rootstock-Zahlungs-Txid",
-        "bitrefillInvoiceId": "Bitrefill-Rechnungs-ID"
+        "bitrefillInvoiceId": "Bitrefill-Rechnungs-ID",
+        "swapDepositTxId": "Swap-Einzahlungs-ID",
+        "swapPayoutTxId": "Swap-Auszahlungs-ID"
       },
       "viewAllTxPage": {
         "title": "Transaktionen",
@@ -3457,6 +3459,7 @@
         "swapFutureRecovery": "\n\nIhr Guthaben wird automatisch zurückerstattet.",
         "swapSlippageError": "\n\nVersuchen Sie, die Preisabweichungstoleranz zu erhöhen oder auf bessere Marktbedingungen zu warten.",
         "swapLiquidityError": "\n\nVersuchen Sie, einen kleineren Betrag zu tauschen, oder warten Sie auf mehr Liquidität.",
+        "swapPendingMessage": "Ihr Swap wird noch verarbeitet. Ihr Guthaben ist sicher und der Vorgang sollte in Kürze abgeschlossen sein.",
         "fullSwapError": "Während des Swaps ist ein unerwarteter Fehler aufgetreten. Bitte versuchen Sie es erneut.",
         "checkSwapMessage": "Hoher Preiseinfluss",
         "swapConfimred": "Swap erfolgreich",
@@ -3487,6 +3490,8 @@
         "exchangeRate": "Wechselkurs",
         "minBTCError": "Der Mindestbetrag für BTC beträgt {{min}}. Bitte erhöhen Sie den Betrag, um fortzufahren.",
         "minUSDError": "Der Mindestbetrag für USD beträgt {{min}}. Bitte erhöhen Sie den Betrag, um fortzufahren.",
+        "amountTooSmallError": "Dieser Betrag liegt unter der Mindestgröße für einen Swap. Bitte erhöhen Sie ihn.",
+        "amountTooLargeError": "Dieser Betrag liegt über der Höchstgröße für einen Swap. Bitte verringern Sie ihn.",
         "simulationError": "Dieser Swap kann derzeit nicht berechnet werden. Bitte versuchen Sie es erneut.",
         "swapInProgressError": "Ein Swap wird bereits durchgeführt. Bitte warten Sie.",
         "insufficientBalance": "Der Betrag übersteigt Ihr verfügbares Guthaben. Bitte geben Sie einen kleineren Betrag ein.",

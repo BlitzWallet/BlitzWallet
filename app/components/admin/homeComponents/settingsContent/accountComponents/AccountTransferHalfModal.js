@@ -27,6 +27,7 @@ import { satsToFiat } from '../../../../../functions/money';
 import {
   dollarsToMicros,
   microsToDollars,
+  snapToFullUsdBalance,
 } from '../../../../../functions/spark/swapAmountUtils';
 import useHandleBackPressNew from '../../../../../hooks/useHandleBackPressNew';
 import useAccountBalancePreviews from '../../../../../hooks/useAccountBalancePreviews';
@@ -418,11 +419,15 @@ export default function AccountTransferHalfModal({
   const isTypingUsd =
     primaryDisplay.denomination === 'fiat' &&
     normalizedDisplayCurrency === 'USD';
+  // Within a cent of the source's USD balance moves all of it.
   const amountOut = isUsdAsset
-    ? dollarsToMicros(
-        isTypingUsd
-          ? amountValue
-          : satsToFiat(btcAmountSats, usdFiatStats) || 0,
+    ? snapToFullUsdBalance(
+        dollarsToMicros(
+          isTypingUsd
+            ? amountValue
+            : satsToFiat(btcAmountSats, usdFiatStats) || 0,
+        ),
+        sourceUsdMicros,
       )
     : btcAmountSats;
 

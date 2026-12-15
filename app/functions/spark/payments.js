@@ -11,7 +11,6 @@ import {
   getSparkAddress,
   sendSparkTokens,
 } from '.';
-import { waitForSwapCompletion } from './waitForSwapCompletion';
 import {
   isSendingPayingEventEmiiter,
   SENDING_PAYMENT_EVENT_NAME,
@@ -21,7 +20,6 @@ import {
   calculateFlashnetAmountIn,
   dollarsToMicros,
   executeSwap,
-  getUserSwapHistory,
   microsToSats,
   payLightningWithToken,
   satsToDollars,
@@ -431,35 +429,28 @@ export const sparkPaymenWrapper = async ({
           });
         }
 
+        // A pending swap is still processing (funds are safe): the payment is
+        // not sent. executionResponse.error already carries that message.
         if (!executionResponse.didWork)
-          throw sendError(executionResponse, executionResponse.error);
+          throw sendError(
+            executionResponse.pending
+              ? { ...executionResponse, outcome: 'failed' }
+              : executionResponse,
+            executionResponse.error,
+          );
         fundsMoved = true;
 
         const outboundTransferId = executionResponse.swap.outboundTransferId;
         swapOutboundTransferId = outboundTransferId;
+        // executeSwap only resolves didWork once the payout has landed.
         linkTxs({
           groupId: outboundTransferId,
           kind: 'paySwap',
-          legs: [outboundTransferId],
+          legs: [
+            outboundTransferId,
+            executionResponse.swap.inboundTransferId,
+          ].filter(Boolean),
         });
-
-        const userSwaps = await getUserSwapHistory(mnemonic, 5);
-
-        if (userSwaps.didWork) {
-          const swap = userSwaps.swaps.find(
-            savedSwap => savedSwap.outboundTransferId === outboundTransferId,
-          );
-
-          if (swap) {
-            linkTxs({
-              groupId: outboundTransferId,
-              kind: 'paySwap',
-              legs: [swap.inboundTransferId],
-            });
-          }
-        }
-
-        await waitForSwapCompletion(mnemonic, outboundTransferId);
 
         isSwap = true;
       }
@@ -571,6 +562,11 @@ export const sparkPaymenWrapper = async ({
       };
 
       if (isSwap) {
+        // The swap that funded this send, for the details sheet and support.
+        // Not `swapId`: that key marks rows as swap-history entries.
+        tx.details.quoteId = executionResponse.swap.swapId;
+        tx.details.swapDepositTxId = executionResponse.swap.inboundTransferId;
+        tx.details.swapPayoutTxId = executionResponse.swap.outboundTransferId;
         if (usedUSDB) {
           tx.details.isLRC20Payment = true;
           tx.details.LRC20Token = USDB_TOKEN_ID;

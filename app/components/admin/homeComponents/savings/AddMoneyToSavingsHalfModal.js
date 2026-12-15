@@ -41,6 +41,7 @@ import {
   simulateSwap,
   USD_ASSET_ADDRESS,
 } from '../../../../functions/spark/flashnet';
+import { snapToFullUsdBalance } from '../../../../functions/spark/swapAmountUtils';
 import { sparkPaymenWrapper } from '../../../../functions/spark/payments';
 import { useSparkWallet } from '../../../../../context-store/sparkContext';
 import { useActiveCustodyAccount } from '../../../../../context-store/activeAccount';
@@ -187,9 +188,17 @@ export default function AddMoneyToSavingsHalfModal({
   // When paying from BTC: sats entered directly; fiat micros derived from price.
   // When paying from USD: fiat entered directly; convert to sats for sparkPaymenWrapper.
   // swapUSDPriceDollars is currentPriceAInB * 100, hence the / 100.
-  const fiatMicros = dollarsToMicros(
+  const roundedFiatMicros = dollarsToMicros(
     (satsToDollars(localSatAmount, swapUSDPriceDollars) / 100).toFixed(2),
   );
+  // Paying from USD: within a cent of the balance deposits all of it.
+  const fiatMicros =
+    selectedSource === 'dollar'
+      ? snapToFullUsdBalance(
+          roundedFiatMicros,
+          dollarsToMicros(dollarBalanceToken),
+        )
+      : roundedFiatMicros;
 
   // BTC-paying path needs a swap (BTC→USDB). Simulate upfront so fees are ready.
   const simulationPromiseRef = useRef(null);

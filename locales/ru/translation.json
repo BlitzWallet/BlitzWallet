@@ -3234,7 +3234,9 @@
         "rootstockSwapId": "ID обмена Rootstock",
         "rootstockSwapStatus": "Статус обмена Rootstock",
         "rootstockPaymentTxId": "Txid платежа Rootstock",
-        "bitrefillInvoiceId": "ID счёта Bitrefill"
+        "bitrefillInvoiceId": "ID счёта Bitrefill",
+        "swapDepositTxId": "ID депозита обмена",
+        "swapPayoutTxId": "ID выплаты обмена"
       },
       "viewAllTxPage": {
         "title": "Активность",
@@ -3505,6 +3507,7 @@
         "swapFutureRecovery": "\n\nСредства будут возвращены автоматически.",
         "swapSlippageError": "\n\nУвеличьте допустимое проскальзывание или дождитесь лучших рыночных условий.",
         "swapLiquidityError": "\n\nПопробуйте обменять меньшую сумму или дождитесь большей ликвидности.",
+        "swapPendingMessage": "Ваш обмен всё ещё обрабатывается. Ваши средства в безопасности, и он должен завершиться в ближайшее время.",
         "fullSwapError": "Во время обмена произошла непредвиденная ошибка. Попробуйте снова.",
         "checkSwapMessage": "Сильное влияние на цену",
         "COMMENT": "DO NOT TRANSLATE 'High price impact' key above if used for matching logic",
@@ -3536,6 +3539,8 @@
         "exchangeRate": "Курс обмена",
         "minBTCError": "Минимальная сумма BTC: {{min}}. Увеличьте сумму, чтобы продолжить.",
         "minUSDError": "Минимальная сумма USD: {{min}}. Увеличьте сумму, чтобы продолжить.",
+        "amountTooSmallError": "Эта сумма меньше минимального размера обмена. Увеличьте её.",
+        "amountTooLargeError": "Эта сумма превышает максимальный размер обмена. Уменьшите её.",
         "simulationError": "Сейчас не удалось рассчитать этот обмен. Попробуйте снова.",
         "swapInProgressError": "Обмен уже выполняется. Подождите.",
         "insufficientBalance": "Сумма превышает доступный баланс. Введите меньшую сумму.",

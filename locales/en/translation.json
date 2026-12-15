@@ -3204,7 +3204,9 @@
         "rootstockSwapId": "Rootstock Swap ID",
         "rootstockSwapStatus": "Rootstock Swap Status",
         "rootstockPaymentTxId": "Rootstock Payment Txid",
-        "bitrefillInvoiceId": "Bitrefill Invoice ID"
+        "bitrefillInvoiceId": "Bitrefill Invoice ID",
+        "swapDepositTxId": "Swap Deposit ID",
+        "swapPayoutTxId": "Swap Payout ID"
       },
       "viewAllTxPage": {
         "title": "Activity",
@@ -3457,6 +3459,7 @@
         "swapFutureRecovery": "\n\nYour funds will be automatically refunded.",
         "swapSlippageError": "\n\nTry increasing slippage tolerance or waiting for better market conditions.",
         "swapLiquidityError": "\n\nTry swapping a smaller amount or waiting for more liquidity.",
+        "swapPendingMessage": "Your swap is still processing. Your funds are safe and it should complete shortly.",
         "fullSwapError": "An unexpected error occurred during the swap. Please try again.",
         "checkSwapMessage": "High price impact",
         "COMMENT": "MAKE SURE check swap message matches the high price imact spelling and order exactly",
@@ -3488,6 +3491,8 @@
         "exchangeRate": "Exchange Rate",
         "minBTCError": "Minimum BTC amount is {{min}}. Please increase the amount to continue.",
         "minUSDError": "Minimum USD amount is {{min}}. Please increase the amount to continue.",
+        "amountTooSmallError": "This amount is below the minimum swap size. Please increase it.",
+        "amountTooLargeError": "This amount is above the maximum swap size. Please decrease it.",
         "simulationError": "We couldn’t calculate this swap right now. Please try again.",
         "swapInProgressError": "A swap is already in progress. Please wait.",
         "insufficientBalance": "The amount is greater than your available balance. Please enter a smaller amount.",

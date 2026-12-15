@@ -8,7 +8,7 @@ export const USD_ASSET_ADDRESS =
 export const FLASHNET_POOL_IDENTITY_KEY =
   '02894808873b896e21d29856a6d7bb346fb13c019739adb9bf0b6a8b7e28da53da';
 
-export const DEFAULT_SLIPPAGE_BPS = 100; // 1%
+export const DEFAULT_SLIPPAGE_BPS = 50; // 0.5%
 export const SEND_AMOUNT_INCREASE_BUFFER = 1.01; // 1%
 // Price-drift margin for swaps whose fee is added to the base amount
 // explicitly. The 1% above also absorbed the ~0.55% USDB-in fee (5 bps pool +
@@ -17,6 +17,8 @@ export const EXPLICIT_FEE_SEND_BUFFER = 1.0045;
 export const DEFAULT_MAX_SLIPPAGE_BPS = 300; // 3% for lightning payments
 export const INTEGRATOR_FEE = 0.005; // .5%
 export const INTEGRATOR_FEE_BPS = 50;
+// Padding for BTC->USDB receive swaps (the old pool's lpFeeBps + 100 bps).
+export const SWAP_FEE_BUFFER_BPS = INTEGRATOR_FEE_BPS + DEFAULT_SLIPPAGE_BPS;
 
 /**
  * Convert sats to dollars.
@@ -84,12 +86,30 @@ export function microsToSats(micros, currentPriceAInB) {
   return dollarsToSats(microsToDollars(micros), currentPriceAInB);
 }
 
+// A USD send within a cent of the whole USDB balance spends the whole
+// balance, so cent rounding doesn't strand sub-cent micros in the wallet.
+// `balance` (micros) defaults to the active wallet's; pass it when the send
+// spends another balance (e.g. a non-active account).
+export const FULL_BALANCE_SNAP_MICROS = 10_000; // 1¢
+export function snapToFullUsdBalance(
+  micros,
+  balance = getDollarBalanceToken(),
+) {
+  // An empty amount (0) never snaps: that would send dust nobody typed.
+  return micros > 0 &&
+    balance > 0 &&
+    Math.abs(balance - micros) < FULL_BALANCE_SNAP_MICROS
+    ? balance
+    : micros;
+}
+
 // The micro-dollars a USDB-to-USDB send moves (sendReviewScreen): the typed
-// dollars, else the sats at the pool price, to the cent.
+// dollars, else the sats at the pool price, to the cent (or the whole balance
+// when that's within a cent of it).
 export function usdbSendMicros({ typedUsdAmount, sats, priceAInB }) {
   const dollars =
     typedUsdAmount != null ? typedUsdAmount : satsToDollars(sats, priceAInB);
-  return dollarsToMicros(dollars.toFixed(2));
+  return snapToFullUsdBalance(dollarsToMicros(dollars.toFixed(2)));
 }
 
 /**
@@ -127,7 +147,7 @@ export function calculateFlashnetAmountIn({
         : maxBalance;
 
     const cappedDollars = Math.min(bufferedDollars, balanceDollars);
-    return Math.round(cappedDollars);
+    return snapToFullUsdBalance(Math.round(cappedDollars));
   }
   // BTC path: stay in sats
   const exactBitcoinBalance = getBitcoinBalance();

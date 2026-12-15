@@ -6,7 +6,6 @@ import {
 import { beginBulkGroup, listBulkItems, setBulkItemState } from './sendIntents';
 import {
   dollarsToSats,
-  getUserSwapHistory,
   swapBitcoinToToken,
   swapTokenToBitcoin,
   USD_ASSET_ADDRESS,
@@ -751,10 +750,7 @@ export async function swapUSDtoBTCForSplit(shortfallSats, mnemonic, poolInfo) {
       return { success: false, error: result?.error || 'Swap failed' };
     }
 
-    await hideSwapFromHomepage({
-      currentWalletMnemoinc: mnemonic,
-      outboundTransferId: result.swap.outboundTransferId,
-    });
+    hideSwapFromHomepage(result.swap);
     return { success: true };
   } catch (err) {
     console.log('swapUSDtoBTCForSplit error', err);
@@ -795,10 +791,7 @@ export async function swapBTCToUSDForSplit(
     if (!result?.didWork) {
       return { success: false, error: result?.error || 'Swap failed' };
     }
-    await hideSwapFromHomepage({
-      currentWalletMnemoinc: mnemonic,
-      outboundTransferId: result.swap.outboundTransferId,
-    });
+    hideSwapFromHomepage(result.swap);
     return { success: true };
   } catch (err) {
     console.log('swapBTCToUSDForSplit error', err);
@@ -806,19 +799,8 @@ export async function swapBTCToUSDForSplit(
   }
 }
 
-async function hideSwapFromHomepage({
-  currentWalletMnemoinc,
-  outboundTransferId,
-}) {
-  try {
-    const userSwaps = await getUserSwapHistory(currentWalletMnemoinc, 5);
-    const swap = userSwaps.swaps.find(
-      savedSwap => savedSwap.outboundTransferId === outboundTransferId,
-    );
-    // set incoming tx to swap as hidden
-    setFlashnetTransfer(swap.inboundTransferId);
-    setFlashnetTransfer(swap.outboundTransferId);
-  } catch (err) {
-    console.log('Error hiding swap from homepage', err);
-  }
+function hideSwapFromHomepage({ inboundTransferId, outboundTransferId }) {
+  // set incoming tx to swap as hidden
+  if (inboundTransferId) setFlashnetTransfer(inboundTransferId);
+  if (outboundTransferId) setFlashnetTransfer(outboundTransferId);
 }

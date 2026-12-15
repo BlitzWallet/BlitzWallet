@@ -15,7 +15,12 @@ jest.mock('../../../db/handleBackend', () => ({
   default: jest.fn(),
 }));
 
+jest.mock('../../../app/functions/spark/orchestraSwaps', () => ({
+  getSwap: jest.fn(),
+}));
+
 const fetchBackend = require('../../../db/handleBackend').default;
+const { getSwap } = require('../../../app/functions/spark/orchestraSwaps');
 const {
   checkFlashnetStablecoinStatusLogic,
 } = require('../../../app/functions/spark/restore');
@@ -42,5 +47,53 @@ describe('checkFlashnetStablecoinStatusLogic', () => {
     fetchBackend.mockResolvedValueOnce(false);
     const update = await checkFlashnetStablecoinStatusLogic(pendingRow(21));
     expect(isOrchestraSwapFailed(update)).toBe(true);
+  });
+
+  describe('rows started through the swap callables (swapId)', () => {
+    beforeEach(() => jest.clearAllMocks());
+
+    const swapRow = {
+      ...pendingRow(0),
+      details: { isFlashnetStablecoin: true, swapId: 'sw_1', runcount: 0 },
+    };
+
+    test('completed swap completes the row and never calls the old checker', async () => {
+      getSwap.mockResolvedValueOnce({
+        status: 'completed',
+        destinationTxId: 'dest',
+        amountOut: '3000000',
+        fee: { amount: '10' },
+      });
+      const update = await checkFlashnetStablecoinStatusLogic(swapRow);
+      expect(getSwap).toHaveBeenCalledWith({ swapId: 'sw_1' });
+      expect(fetchBackend).not.toHaveBeenCalled();
+      expect(update.paymentStatus).toBe('completed');
+      expect(update.details.orchestraCompleted).toBe(true);
+      expect(update.details).toMatchObject({
+        swapAmountOut: '3000000',
+        swapFee: '10',
+        destinationTxId: 'dest',
+      });
+    });
+
+    test('refunded swap fails the row and writes the refund row', async () => {
+      const {
+        bulkUpdateSparkTransactions,
+      } = require('../../../app/functions/spark/transactions');
+      getSwap.mockResolvedValueOnce({
+        status: 'refunded',
+        refundTxId: 'ref-1',
+      });
+      const update = await checkFlashnetStablecoinStatusLogic(swapRow);
+      expect(update.paymentStatus).toBe('failed');
+      expect(bulkUpdateSparkTransactions).toHaveBeenCalledWith([
+        expect.objectContaining({ id: 'ref-1' }),
+      ]);
+    });
+
+    test('a still-processing swap leaves the row pending (null update)', async () => {
+      getSwap.mockResolvedValueOnce({ status: 'processing' });
+      expect(await checkFlashnetStablecoinStatusLogic(swapRow)).toBeNull();
+    });
   });
 });

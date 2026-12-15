@@ -3200,7 +3200,9 @@
         "rootstockSwapId": "ID wecci Rootstock",
         "rootstockSwapStatus": "Taxawaayu wecci Rootstock",
         "rootstockPaymentTxId": "Txid fey Rootstock",
-        "bitrefillInvoiceId": "ID faktiir Bitrefill"
+        "bitrefillInvoiceId": "ID faktiir Bitrefill",
+        "swapDepositTxId": "ID dugal wecci",
+        "swapPayoutTxId": "ID fey wecci"
       },
       "viewAllTxPage": {
         "title": "Li xew",
@@ -3453,6 +3455,7 @@
         "swapFutureRecovery": "\n\nDinañu delloo sa xaalis boppam.",
         "swapSlippageError": "\n\nJéemal yokk slippage bi nga nangu walla xaar ba marse bi gën a baax.",
         "swapLiquidityError": "\n\nJéemal wecci lim bu gën a tuuti walla xaar ba liquidity bi yokku.",
+        "swapPendingMessage": "Sa wecci bi dafay dox ba noppi. Sa xaalis dafay wóor te dina jeex ci lu gaaw.",
         "fullSwapError": "Am na njuumte gu ñu séentuwul ci wecci bi. Jéemaatal.",
         "checkSwapMessage": "Coppitey njëg bu mag",
         "COMMENT": "MAKE SURE check swap message matches the high price imact spelling and order exactly",
@@ -3484,6 +3487,8 @@
         "exchangeRate": "Njëgu wecci",
         "minBTCError": "Lim bi gën a tuuti ci BTC mooy {{min}}. Yokkal lim bi ngir wéy.",
         "minUSDError": "Lim bi gën a tuuti ci USD mooy {{min}}. Yokkal lim bi ngir wéy.",
+        "amountTooSmallError": "Lim bii tuuti na lool ci wecci bi. Yokkal ko.",
+        "amountTooLargeError": "Lim bii ëpp na ci wecci bi. Wàññil ko.",
         "simulationError": "Mënunu waññ wecci bii léegi. Jéemaatal.",
         "swapInProgressError": "Am na wecci bu dox ba noppi. Xaaral.",
         "insufficientBalance": "Lim bi ëpp na xaalis bi nga am. Bindal lim bu gën a tuuti.",

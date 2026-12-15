@@ -3204,7 +3204,9 @@
         "rootstockSwapId": "ID da troca Rootstock",
         "rootstockSwapStatus": "Status da troca Rootstock",
         "rootstockPaymentTxId": "ID do pagamento Rootstock",
-        "bitrefillInvoiceId": "ID da fatura Bitrefill"
+        "bitrefillInvoiceId": "ID da fatura Bitrefill",
+        "swapDepositTxId": "ID do depósito da troca",
+        "swapPayoutTxId": "ID do pagamento da troca"
       },
       "viewAllTxPage": {
         "title": "Transações",
@@ -3457,6 +3459,7 @@
         "swapFutureRecovery": "\n\nSeus fundos serão reembolsados automaticamente.",
         "swapSlippageError": "\n\nTente aumentar a tolerância de slippage ou aguarde melhores condições de mercado.",
         "swapLiquidityError": "\n\nTente trocar um valor menor ou aguarde mais liquidez.",
+        "swapPendingMessage": "Sua troca ainda está sendo processada. Seus fundos estão seguros e ela deve ser concluída em breve.",
         "fullSwapError": "Ocorreu um erro inesperado durante a troca. Tente novamente.",
         "checkSwapMessage": "Alto impacto no preço",
         "swapConfimred": "Troca realizada com sucesso",
@@ -3487,6 +3490,8 @@
         "exchangeRate": "Cotação",
         "minBTCError": "O valor mínimo de BTC é {{min}}. Aumente o valor para continuar.",
         "minUSDError": "O valor mínimo de USD é {{min}}. Aumente o valor para continuar.",
+        "amountTooSmallError": "Este valor está abaixo do tamanho mínimo da troca. Aumente-o.",
+        "amountTooLargeError": "Este valor está acima do tamanho máximo da troca. Reduza-o.",
         "simulationError": "Não foi possível calcular esta troca no momento. Tente novamente.",
         "swapInProgressError": "Uma troca já está em andamento. Aguarde.",
         "insufficientBalance": "O valor é maior que o saldo disponível. Insira um valor menor.",

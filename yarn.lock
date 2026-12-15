@@ -2841,29 +2841,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@flashnet/sdk@npm:0.5.7":
-  version: 0.5.7
-  resolution: "@flashnet/sdk@npm:0.5.7"
-  dependencies:
-    bech32: "npm:^2.0.0"
-    fast-sha256: "npm:1.3.0"
-    light-bolt11-decoder: "npm:^3.2.0"
-  peerDependencies:
-    "@buildonspark/issuer-sdk": "*"
-    "@buildonspark/spark-sdk": "*"
-    react-native-get-random-values: ">=1.11.0"
-    typescript: ^5
-  peerDependenciesMeta:
-    "@buildonspark/issuer-sdk":
-      optional: true
-    "@buildonspark/spark-sdk":
-      optional: true
-    react-native-get-random-values:
-      optional: true
-  checksum: 10/c994bddb67cc6097397b89df9250fa1ecb13f77dec6d318c3588d327ba1463fb190b3a859db2dd7db1fce6d723366a3c61a84acbf86efad51c8d3474cab3f923
-  languageName: node
-  linkType: hard
-
 "@google-cloud/cloud-sql-connector@npm:^1.3.3":
   version: 1.13.1
   resolution: "@google-cloud/cloud-sql-connector@npm:1.13.1"
@@ -5358,7 +5335,6 @@ __metadata:
     "@craftzdog/react-native-buffer": "npm:6.1.2"
     "@expo/metro-runtime": "npm:~58.0.18"
     "@firebase/rules-unit-testing": "npm:^5.0.1"
-    "@flashnet/sdk": "npm:0.5.7"
     "@noble/curves": "npm:1.9.7"
     "@noble/hashes": "npm:1.8.0"
     "@noble/secp256k1": "npm:3.0.0"
@@ -9275,13 +9251,6 @@ __metadata:
   version: 2.0.6
   resolution: "fast-levenshtein@npm:2.0.6"
   checksum: 10/eb7e220ecf2bab5159d157350b81d01f75726a4382f5a9266f42b9150c4523b9795f7f5d9fbbbeaeac09a441b2369f05ee02db48ea938584205530fe5693cfe1
-  languageName: node
-  linkType: hard
-
-"fast-sha256@npm:1.3.0":
-  version: 1.3.0
-  resolution: "fast-sha256@npm:1.3.0"
-  checksum: 10/3bef0491f10a254348ec11dcddb26e4d951cfd3b4c0662ea5843ad1be3fe184ed74d640df68565fcc60f6437548cddf49e3ac886f88a69e05b5142e862840bf9
   languageName: node
   linkType: hard
 

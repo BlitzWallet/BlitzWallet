@@ -1,37 +1,25 @@
 // ============================================
-// IMPROVED FLASHNET SWAP & LIGHTNING PAYMENT FUNCTIONS
-// Based on Official Flashnet SDK Documentation v0.4.2+
+// FLASHNET SWAP & LIGHTNING PAYMENT FUNCTIONS
+// BTC <-> USDB swaps run through the Blitz backend (see orchestraSwaps.js).
 // ============================================
 
 import {
-  FlashnetError,
-  getErrorMetadata,
-  isFlashnetError,
-  isFlashnetErrorCode,
-} from '@flashnet/sdk';
-import {
-  getFlashnetClient,
   getSparkAddress,
   getSingleTxDetails,
   getSparkLightningPaymentStatus,
-  initializeFlashnet,
   sendSparkTokens,
 } from '.';
 import { getPublicKey } from 'nostr-tools';
 import i18next from 'i18next';
-import {
-  FLASHNET_ERROR_CODE_REGEX,
-  USDB_TOKEN_ID,
-} from '../../constants';
-import {
-  isFlashnetTransfer,
-  linkTxs,
-} from './handleFlashnetTransferIds';
+import { USDB_TOKEN_ID } from '../../constants';
+import { isFlashnetTransfer, linkTxs } from './handleFlashnetTransferIds';
 import { getLocalStorageItem, setLocalStorageItem } from '../localStorage';
 import {
   bulkUpdateSparkTransactions,
   getSparkTransactionBySparkId,
+  getSwapHistoryTransactions,
 } from './transactions';
+import { getSparkIdentityPublicKey } from '../gift/deriveGiftWallet';
 import { decode } from '../decodeBolt11';
 import fetchBackend from '../../../db/handleBackend';
 import { privateKeyFromSeedWords } from '../nostrCompatability';
@@ -41,6 +29,13 @@ import {
   mapOrchestraQuoteToLightningQuote,
   normalizeOrchestraBackendError,
 } from './orchestraLightning';
+import {
+  BTC_TO_USDB_ROUTE,
+  USDB_TO_BTC_ROUTE,
+  estimateSwap,
+  getSwapMarketPrice,
+  runSwap,
+} from './orchestraSwaps';
 
 // ============================================
 // CONSTANTS & PURE UTILITIES
@@ -54,6 +49,7 @@ import {
   DEFAULT_MAX_SLIPPAGE_BPS,
   INTEGRATOR_FEE,
   INTEGRATOR_FEE_BPS,
+  SWAP_FEE_BUFFER_BPS,
   satsToDollars,
   dollarsToSats,
   calculateFlashnetAmountIn,
@@ -72,6 +68,7 @@ export {
   DEFAULT_MAX_SLIPPAGE_BPS,
   INTEGRATOR_FEE,
   INTEGRATOR_FEE_BPS,
+  SWAP_FEE_BUFFER_BPS,
   satsToDollars,
   dollarsToSats,
   calculateFlashnetAmountIn,
@@ -82,496 +79,224 @@ export {
 };
 
 // ============================================
-// HELPER FUNCTIONS
+// SWAP SIMULATION & EXECUTION (backend / Orchestra)
 // ============================================
 
+const routeIdFor = (assetInAddress, assetOutAddress) => {
+  if (
+    assetInAddress === BTC_ASSET_ADDRESS &&
+    assetOutAddress === USD_ASSET_ADDRESS
+  )
+    return BTC_TO_USDB_ROUTE;
+  if (
+    assetInAddress === USD_ASSET_ADDRESS &&
+    assetOutAddress === BTC_ASSET_ADDRESS
+  )
+    return USDB_TO_BTC_ROUTE;
+  return null;
+};
+
+const SWAP_ERROR_KEYS = {
+  // amounts / liquidity
+  amount_too_small: 'amountTooSmallError',
+  amount_too_large: 'amountTooLargeError',
+  amount_exceeds_liquidity: 'noLiquidity',
+  insufficient_liquidity: 'noLiquidity',
+  slippage_exceeded: 'slippageError',
+  price_impact_too_high: 'slippageError',
+  // auth
+  not_authenticated: 'authenticationError',
+  unauthorized: 'authenticationError',
+  auth_required: 'authenticationError',
+  // temporary unavailability
+  backend_unreachable: 'serviceUnavailableDesc',
+  unavailable: 'serviceUnavailableDesc',
+  rate_limited: 'serviceUnavailableDesc',
+  service_unavailable: 'serviceUnavailableDesc',
+  internal_error: 'serviceUnavailableDesc',
+  flashnet_error: 'serviceUnavailableDesc',
+  estimate_unavailable: 'serviceUnavailableDesc',
+  quote_unavailable: 'serviceUnavailableDesc',
+  spot_unavailable: 'serviceUnavailableDesc',
+  route_disabled: 'serviceUnavailableDesc',
+  route_unavailable: 'serviceUnavailableDesc',
+  // bad / stale request
+  quote_expired: 'simulationError',
+  quote_preparation_expired: 'simulationError',
+  unsupported_route: 'simulationError',
+  invalid_request: 'simulationError',
+  invalid_recipient: 'simulationError',
+  idempotency_conflict: 'simulationError',
+  // order outcomes
+  refunded: 'swapFailedBackupError',
+  failed: 'swapFailedBackupError',
+  expired: 'swapFailedBackupError',
+  pending: 'swapPendingMessage',
+};
+
+// Backend messages are the raw code, so never show them: unknown codes (and
+// http_5xx) fall back to the generic text.
+const swapErrorMessage = code => {
+  const key =
+    SWAP_ERROR_KEYS[code] ||
+    (/^http_5\d\d$/.test(code) ? 'serviceUnavailableDesc' : 'fullSwapError');
+  const base = i18next.t(`screens.inAccount.swapsPage.${key}`);
+  return code === 'refunded'
+    ? `${base} ${i18next.t('screens.inAccount.swapsPage.automaticRecovery')}`
+    : base;
+};
+
 /**
- * Format error for logging
+ * Plain mapper from backend swap error codes to the existing i18n messages.
+ * Accepts `{ code, error, message }` (call sites spread result.details in).
  */
-const formatError = (error, operation) => {
-  if (isFlashnetError(error)) {
-    return {
-      operation,
-      errorCode: error.errorCode,
-      category: error.category,
-      message: error.userMessage,
-      userMessage: i18next.t(`flashnetUserMessages.${error.errorCode}`, {
-        defaultValue: error.userMessage,
-      }),
-      actionHint: error.actionHint,
-      requestId: error.requestId,
-      isRetryable: error.isRetryable,
-      recovery: error.recovery,
-      transferIds: error.transferIds,
-      clawbackAttempted: error.wasClawbackAttempted?.() || false,
-      fundsRecovered: error.wereAllTransfersRecovered?.() || false,
-    };
-  }
-
-  let parsedError;
-  if (typeof error === 'object') {
-    parsedError = error.message;
-  } else {
-    parsedError = error;
-  }
-
-  const match = parsedError.match(FLASHNET_ERROR_CODE_REGEX);
-  const errorCode = match?.[0] ?? null;
-
-  if (errorCode) {
-    const metadata = getErrorMetadata(errorCode);
-
-    return {
-      operation,
-      errorCode: errorCode,
-      category: metadata.category,
-      message: metadata.userMessage,
-      userMessage: i18next.t(`flashnetUserMessages.${errorCode}`, {
-        defaultValue: metadata.userMessage,
-      }),
-      actionHint: metadata.actionHint,
-      isRetryable: metadata.isRetryable,
-      recovery: metadata.recovery,
-      transferIds: metadata.transferIds,
-      clawbackAttempted: metadata.wasClawbackAttempted?.() || false,
-      fundsRecovered: metadata.wereAllTransfersRecovered?.() || false,
-    };
-  }
-
+export const handleFlashnetError = error => {
+  const code = error?.code;
+  const known = !!SWAP_ERROR_KEYS[code];
   return {
-    operation,
-    message: error?.message || String(error),
-    // Bare HTTP errors: which endpoint, and what it said.
-    status: error?.status,
-    url: error?.request?.url,
-    body: error?.response?.data,
+    isFlashnetError: known,
+    errorCode: code,
+    message: error?.error || error?.message,
+    userMessage: swapErrorMessage(code),
   };
 };
 
-/**
- * Calculate minimum output with slippage tolerance
- */
-export const calculateMinOutput = (expectedOutput, slippageBps) => {
-  const amount = BigInt(expectedOutput);
-  const slippageFactor = BigInt(10000 - slippageBps);
-  const minAmount = (amount * slippageFactor) / 10000n;
-  return minAmount.toString();
+// Orchestra fee (+ Blitz app fee when USDB is the input), in USDB micro-dollars.
+// BTC -> USDB callers add INTEGRATOR_FEE themselves.
+const swapFeeMicros = ({ routeId, amountIn, feeAmount, appFeeBps }) => {
+  const orchestra = Number(feeAmount || 0);
+  const app =
+    routeId === USDB_TO_BTC_ROUTE
+      ? Math.round((Number(amountIn) * Number(appFeeBps || 0)) / 10000)
+      : 0;
+  return orchestra + app;
 };
 
-// ============================================
-// POOL DISCOVERY & QUERYING
-// ============================================
-
-/**
- * Find the best pool for a given token pair
- * @param {string} mnemonic - Wallet mnemonic
- * @param {string} tokenAAddress - First asset address
- * @param {string} tokenBAddress - Second asset address
- * @param {object} options - Optional filters
- * @returns {Promise<object>} Pool details
- */
-export const findBestPool = async (
-  mnemonic,
-  tokenAAddress,
-  tokenBAddress,
-  options = {},
-) => {
-  try {
-    const client = getFlashnetClient(mnemonic);
-    console.log(client, tokenAAddress, tokenBAddress);
-
-    const pools = await client.listPools({
-      assetAAddress: tokenAAddress,
-      assetBAddress: tokenBAddress,
-      sort: 'TVL_DESC', // Prefer highest TVL (best liquidity)
-      minTvl: options.minTvl || 1000,
-      limit: options.limit || 10,
-    });
-    console.log(pools, 'test');
-
-    if (!pools.pools || pools.pools.length === 0) {
-      throw new Error(
-        i18next.t('screens.inAccount.swapsPage.noPoolsFoundError', {
-          tokenAAddress,
-          tokenBAddress,
-        }),
-      );
-    }
-
-    // Return the best pool (highest TVL)
-    return {
-      didWork: true,
-      pool: pools.pools[0],
-      totalAvailable: pools.totalCount,
-    };
-  } catch (error) {
-    const formatted = formatError(error, 'findBestPool');
-    console.warn('Find best pool error:', formatError(error, 'findBestPool'));
-    if (formatted.message === 'Flashnet client not initialized') {
-      initializeFlashnet(mnemonic);
-    }
-    return {
-      didWork: false,
-      error: error.message,
-      details: formatError(error, 'findBestPool'),
-    };
-  }
+// Micro-dollars per sat.
+const realizedPrice = (routeId, amountIn, amountOut) => {
+  const inN = Number(amountIn);
+  const outN = Number(amountOut);
+  if (!(inN > 0) || !(outN > 0)) return 0;
+  return routeId === BTC_TO_USDB_ROUTE ? outN / inN : inN / outN;
 };
 
-/**
- * Get detailed information about a specific pool
- * @param {string} mnemonic - Wallet mnemonic
- * @param {string} poolId - Pool's lpPublicKey
- * @returns {Promise<object>} Pool details
- */
-export const getPoolDetails = async (mnemonic, poolId) => {
-  try {
-    const client = getFlashnetClient(mnemonic);
-    const pool = await client.getPool(poolId);
+const swapFailure = (operation, code, message) => ({
+  didWork: false,
+  error: swapErrorMessage(code),
+  details: { operation, code, message },
+});
 
-    return {
-      didWork: true,
-      pool,
-      marketData: {
-        tvl: pool.tvlAssetB,
-        volume24h: pool.volume24hAssetB,
-        priceChange24h: pool.priceChangePercent24h,
-        currentPrice: pool.currentPriceAInB,
-        reserves: {
-          assetA: pool.assetAReserve,
-          assetB: pool.assetBReserve,
-        },
-      },
-    };
-  } catch (error) {
-    console.warn(
-      'Get pool details error:',
-      formatError(error, 'getPoolDetails'),
-    );
-    return {
-      didWork: false,
-      error: error.message,
-      details: formatError(error, 'getPoolDetails'),
-    };
-  }
-};
-
-/**
- * List all available pools with optional filters
- * @param {string} mnemonic - Wallet mnemonic
- * @param {object} filters - Optional filtering/sorting parameters
- * @returns {Promise<object>} List of pools
- */
-export const listAllPools = async (mnemonic, filters = {}) => {
-  try {
-    const client = getFlashnetClient(mnemonic);
-
-    const response = await client.listPools({
-      minTvl: filters.minTvl || 0,
-      minVolume24h: filters.minVolume24h || 0,
-      sort: filters.sort || 'TVL_DESC',
-      limit: filters.limit || 50,
-      offset: filters.offset || 0,
-      hostNames: filters.hostNames,
-      curveTypes: filters.curveTypes,
-    });
-
-    return {
-      didWork: true,
-      pools: response.pools,
-      totalCount: response.totalCount,
-    };
-  } catch (error) {
-    console.warn('List pools error:', formatError(error, 'listAllPools'));
-    return {
-      didWork: false,
-      error: error.message,
-      details: formatError(error, 'listAllPools'),
-    };
-  }
-};
-
-/**
- * Gets the minimum swap amounts for a given asset
- * @param {string} mnemonic - Wallet mnemonic
- * @param {object} filters - Asset hex
- * @returns {Promise<object>} List of pools
- */
-export const minFlashnetSwapAmounts = async (mnemonic, assetHex) => {
-  try {
-    const client = getFlashnetClient(mnemonic);
-    const minMap = await client.getMinAmountsMap();
-
-    const assetData = minMap.get(assetHex.toLowerCase());
-
-    return {
-      didWork: true,
-      assetData: assetData,
-    };
-  } catch (error) {
-    console.warn(
-      'List pools error:',
-      formatError(error, 'minFlashnetSwapAmounts'),
-    );
-    return {
-      didWork: false,
-      error: error.message,
-      details: formatError(error, 'minFlashnetSwapAmounts'),
-    };
-  }
-};
-
-// ============================================
-// SWAP SIMULATION & EXECUTION
-// ============================================
-
-/**
- * Simulate a swap to get expected output and price impact
- * @param {string} mnemonic - Wallet mnemonic
- * @param {object} params - Swap parameters
- * @returns {Promise<object>} Simulation results
- */
 export const simulateSwap = async (
   mnemonic,
-  {
-    poolId,
-    assetInAddress,
-    assetOutAddress,
-    amountIn,
-    integratorFeeRateBps = INTEGRATOR_FEE_BPS,
-  },
+  { assetInAddress, assetOutAddress, amountIn },
 ) => {
+  const routeId = routeIdFor(assetInAddress, assetOutAddress);
+  if (!routeId) return swapFailure('simulateSwap', 'unsupported_route');
   try {
-    const client = getFlashnetClient(mnemonic);
-
-    const simulation = await client.simulateSwap({
-      poolId,
-      assetInAddress,
-      assetOutAddress,
-      amountIn: amountIn.toString(),
-      integratorBps: integratorFeeRateBps,
+    const estimate = await estimateSwap({
+      routeId,
+      amountIn: String(Math.round(Number(amountIn))),
     });
-
+    if (estimate === false || estimate == null)
+      return swapFailure('simulateSwap', 'backend_unreachable');
+    if (estimate.error)
+      return swapFailure(
+        'simulateSwap',
+        estimate.error.code,
+        estimate.error.message,
+      );
     return {
       didWork: true,
       simulation: {
-        expectedOutput: simulation.amountOut,
-        executionPrice: simulation.executionPrice,
-        priceImpact: simulation.priceImpactPct,
-        poolId: simulation.poolId,
-        feePaidAssetIn: simulation.feePaidAssetIn,
+        expectedOutput: estimate.estimatedOut,
+        executionPrice: getSwapMarketPrice(),
+        priceImpact: '0',
+        poolId: routeId,
+        feePaidAssetIn: swapFeeMicros({
+          routeId,
+          amountIn,
+          feeAmount: estimate.fee?.amount,
+          appFeeBps: estimate.appFeeBps,
+        }),
       },
     };
   } catch (error) {
-    console.warn('Simulate swap error:', formatError(error, 'simulateSwap'));
-    return {
-      didWork: false,
-      error: error.message,
-      details: formatError(error, 'simulateSwap'),
-    };
+    console.warn('Simulate swap error:', error?.message);
+    return swapFailure('simulateSwap', 'backend_unreachable', error?.message);
   }
 };
 
-const SWAP_IN_FLIGHT_MS = 120000;
-let lastSwapStartedAt = 0;
-export const isSwapInFlight = () =>
-  Date.now() - lastSwapStartedAt < SWAP_IN_FLIGHT_MS;
-
 /**
- * Execute a token swap with slippage protection
- * @param {string} mnemonic - Wallet mnemonic
- * @param {object} params - Swap parameters
- * @returns {Promise<object>} Swap result
+ * Runs a swap and maps it to the shape the call sites already use.
+ * `pending: true` = the swap is still processing; funds are safe and the caller
+ * must not treat it as completed (nor as a failure).
  */
 export const executeSwap = async (
   mnemonic,
-  {
-    poolId,
-    assetInAddress,
-    assetOutAddress,
-    amountIn,
-    minAmountOut, // Optional - will be calculated if not provided
-    maxSlippageBps = DEFAULT_SLIPPAGE_BPS,
-    integratorFeeRateBps = INTEGRATOR_FEE_BPS,
-  },
+  { assetInAddress, assetOutAddress, amountIn, minAmountOut },
 ) => {
+  const routeId = routeIdFor(assetInAddress, assetOutAddress);
+  if (!routeId) return swapFailure('executeSwap', 'unsupported_route');
   try {
-    const client = getFlashnetClient(mnemonic);
-
-    // Simulate first if minAmountOut not provided
-    let calculatedMinOut = minAmountOut;
-    if (!calculatedMinOut) {
-      const simulation = await client.simulateSwap({
-        poolId,
-        assetInAddress,
-        assetOutAddress,
-        amountIn: amountIn.toString(),
-        integratorBps: integratorFeeRateBps,
-      });
-      calculatedMinOut = calculateMinOutput(
-        simulation.amountOut,
-        maxSlippageBps,
-      );
-    }
-
-    // Breez's startup reconcile claws back this identity's old transfers;
-    // the refund monitor stays out of the way while a swap is fresh.
-    lastSwapStartedAt = Date.now();
-
-    // Execute the swap
-    const swap = await client.executeSwap({
-      poolId,
-      assetInAddress,
-      assetOutAddress,
-      amountIn: amountIn.toString(),
-      minAmountOut: calculatedMinOut.toString(),
-      maxSlippageBps,
-      integratorFeeRateBps,
-      integratorPublicKey: process.env.BLITZ_SPARK_PUBLICKEY,
+    const result = await runSwap(mnemonic, {
+      routeId,
+      amountIn,
+      expectedOut: minAmountOut,
     });
-
+    if (!result.didWork) {
+      const code = result.pending ? 'pending' : result.reason;
+      return {
+        didWork: false,
+        error: swapErrorMessage(code),
+        ...(result.pending && { pending: true }),
+        ...(result.fundsMoved && { fundsMoved: true }),
+        ...(result.swapId && { swapId: result.swapId }),
+        ...(result.outcome && { outcome: result.outcome }),
+        details: { operation: 'executeSwap', code, reason: result.reason },
+      };
+    }
+    const s = result.swap;
     return {
       didWork: true,
       swap: {
-        amountOut: swap.amountOut,
-        executionPrice: swap.executionPrice,
-        feeAmount: swap.feeAmount,
-        flashnetRequestId: swap.flashnetRequestId,
-        outboundTransferId: swap.outboundTransferId,
-        poolId: swap.poolId,
+        amountIn: s.amountIn,
+        amountOut: s.amountOut,
+        executionPrice:
+          getSwapMarketPrice() ||
+          realizedPrice(routeId, s.amountIn, s.amountOut),
+        feeAmount: String(
+          swapFeeMicros({
+            routeId,
+            amountIn: s.amountIn,
+            feeAmount: s.fee?.amount,
+            appFeeBps: INTEGRATOR_FEE_BPS,
+          }),
+        ),
+        outboundTransferId: s.destinationTxId,
+        inboundTransferId: result.depositTxId,
+        swapId: result.swapId,
+        poolId: routeId,
       },
     };
   } catch (error) {
-    const errorDetails = formatError(error, 'executeSwap');
-    console.warn('Execute swap error:', errorDetails);
-
-    // Check for auto-clawback results
-    if (isFlashnetError(error) && error.wasClawbackAttempted()) {
-      errorDetails.clawbackSummary = {
-        attempted: true,
-        allRecovered: error.wereAllTransfersRecovered(),
-        partialRecovered: error.werePartialTransfersRecovered(),
-        recoveredCount: error.getRecoveredTransferCount?.() || 0,
-        recoveredIds: error.getRecoveredTransferIds?.() || [],
-        unrecoveredIds: error.getUnrecoveredTransferIds?.() || [],
-      };
-    }
-
-    return {
-      didWork: false,
-      error: error.message,
-      ...(error?.outcome && { outcome: error.outcome }),
-      ...(error?.intentId && { intentId: error.intentId }),
-      details: errorDetails,
-    };
+    console.warn('Execute swap error:', error?.message);
+    return swapFailure('executeSwap', 'unknown', error?.message);
   }
 };
 
-// ============================================
-// BITCOIN <-> TOKEN SWAPS (Convenience Functions)
-// ============================================
+export const swapBitcoinToToken = (mnemonic, { tokenAddress, amountSats }) =>
+  executeSwap(mnemonic, {
+    assetInAddress: BTC_ASSET_ADDRESS,
+    assetOutAddress: tokenAddress,
+    amountIn: amountSats,
+  });
 
-/**
- * Swap Bitcoin to Token
- * @param {string} mnemonic - Wallet mnemonic
- * @param {object} params - Swap parameters
- * @returns {Promise<object>} Swap result
- */
-export const swapBitcoinToToken = async (
-  mnemonic,
-  {
-    tokenAddress,
-    amountSats,
-    poolId = null,
-    maxSlippageBps = DEFAULT_SLIPPAGE_BPS,
-  },
-) => {
-  try {
-    // Find best pool if not provided
-    let targetPoolId = poolId;
-    if (!targetPoolId) {
-      const poolResult = await findBestPool(
-        mnemonic,
-        BTC_ASSET_ADDRESS,
-        tokenAddress,
-      );
-      if (!poolResult.didWork) {
-        throw new Error('No suitable pool found for BTC/' + tokenAddress);
-      }
-      targetPoolId = poolResult.pool.lpPublicKey;
-    }
-
-    return await executeSwap(mnemonic, {
-      poolId: targetPoolId,
-      assetInAddress: BTC_ASSET_ADDRESS,
-      assetOutAddress: tokenAddress,
-      amountIn: amountSats,
-      maxSlippageBps,
-    });
-  } catch (error) {
-    console.warn(
-      'Swap BTC to token error:',
-      formatError(error, 'swapBitcoinToToken'),
-    );
-    return {
-      didWork: false,
-      error: error.message,
-      details: formatError(error, 'swapBitcoinToToken'),
-    };
-  }
-};
-
-/**
- * Swap Token to Bitcoin
- * @param {string} mnemonic - Wallet mnemonic
- * @param {object} params - Swap parameters
- * @returns {Promise<object>} Swap result
- */
-export const swapTokenToBitcoin = async (
-  mnemonic,
-  {
-    tokenAddress,
-    tokenAmount,
-    poolId = null,
-    maxSlippageBps = DEFAULT_SLIPPAGE_BPS,
-  },
-) => {
-  try {
-    // Find best pool if not provided
-    let targetPoolId = poolId;
-    if (!targetPoolId) {
-      const poolResult = await findBestPool(
-        mnemonic,
-        tokenAddress,
-        BTC_ASSET_ADDRESS,
-      );
-      if (!poolResult.didWork) {
-        throw new Error('No suitable pool found for ' + tokenAddress + '/BTC');
-      }
-      targetPoolId = poolResult.pool.lpPublicKey;
-    }
-
-    return await executeSwap(mnemonic, {
-      poolId: targetPoolId,
-      assetInAddress: tokenAddress,
-      assetOutAddress: BTC_ASSET_ADDRESS,
-      amountIn: tokenAmount,
-      maxSlippageBps,
-    });
-  } catch (error) {
-    console.warn(
-      'Swap token to BTC error:',
-      formatError(error, 'swapTokenToBitcoin'),
-    );
-    return {
-      didWork: false,
-      error: error.message,
-      ...(error?.outcome && { outcome: error.outcome }),
-      ...(error?.intentId && { intentId: error.intentId }),
-      details: formatError(error, 'swapTokenToBitcoin'),
-    };
-  }
-};
+export const swapTokenToBitcoin = (mnemonic, { tokenAddress, tokenAmount }) =>
+  executeSwap(mnemonic, {
+    assetInAddress: tokenAddress,
+    assetOutAddress: BTC_ASSET_ADDRESS,
+    amountIn: tokenAmount,
+  });
 
 // ============================================
 // LIGHTNING PAYMENTS WITH TOKEN
@@ -796,40 +521,60 @@ export const payLightningWithToken = async (
 // SWAP HISTORY
 // ============================================
 
-/**
- * Get user's swap history
- * @param {string} mnemonic - Wallet mnemonic
- * @param {number} limit - Number of swaps to retrieve
- * @returns {Promise<object>} Swap history
- */
-export const getUserSwapHistory = async (mnemonic, limit = 50, offset) => {
+const mapSwapRowToHistory = row => {
+  const details =
+    typeof row.details === 'string' ? JSON.parse(row.details) : row.details;
+  const isBtcIn = details.routeId === BTC_TO_USDB_ROUTE;
+  return {
+    id: details.swapId,
+    swapId: details.swapId,
+    outboundTransferId: details.destinationTxId,
+    inboundTransferId: row.sparkID,
+    assetInAddress: isBtcIn ? BTC_ASSET_ADDRESS : USD_ASSET_ADDRESS,
+    assetOutAddress: isBtcIn ? USD_ASSET_ADDRESS : BTC_ASSET_ADDRESS,
+    amountIn: details.amount,
+    amountOut: details.swapAmountOut,
+    feePaid: Number(details.swapFee || 0),
+    price: realizedPrice(
+      details.routeId,
+      details.amount,
+      details.swapAmountOut,
+    ),
+    timestamp: details.time,
+    status: 'completed',
+  };
+};
+
+/** Completed swaps from the local transactions table, newest first. */
+export const getUserSwapHistory = async (mnemonic, limit = 50, offset = 0) => {
   try {
-    const client = getFlashnetClient(mnemonic);
-
-    let result;
-    if (offset) {
-      result = await client.getUserSwaps(undefined, { limit, offset });
-    } else {
-      result = await client.getUserSwaps(undefined, { limit });
+    const accountId = (await getSparkIdentityPublicKey(mnemonic))?.publicKeyHex;
+    // One extra row tells "load more" whether another page exists.
+    const rows = await getSwapHistoryTransactions(accountId, limit + 1, offset);
+    if (!rows) {
+      return {
+        didWork: false,
+        error: 'history_unavailable',
+        swaps: [],
+        details: {
+          operation: 'getUserSwapHistory',
+          code: 'history_unavailable',
+        },
+      };
     }
-
-    console.log('User swap history response:', result);
-
+    const swaps = rows.map(mapSwapRowToHistory);
     return {
       didWork: true,
-      swaps: result.swaps || [],
-      totalCount: result.totalCount || 0,
+      swaps: swaps.slice(0, limit),
+      totalCount: offset + swaps.length,
     };
   } catch (error) {
-    console.warn(
-      'Get swap history error:',
-      formatError(error, 'getUserSwapHistory'),
-    );
+    console.warn('Get swap history error:', error?.message);
     return {
       didWork: false,
       error: error.message,
       swaps: [],
-      details: formatError(error, 'getUserSwapHistory'),
+      details: { operation: 'getUserSwapHistory' },
     };
   }
 };
@@ -1233,108 +978,6 @@ export const retryPendingSwapConfirmations = async (mnemoinc, sparkInfoRef) => {
 // ============================================
 
 /**
- * Calculate expected output for a given input amount
- * @param {string} mnemonic - Wallet mnemonic
- * @param {object} params - Calculation parameters
- * @returns {Promise<object>} Expected output
- */
-export const calculateSwapOutput = async (
-  mnemonic,
-  { poolId, assetInAddress, assetOutAddress, amountIn },
-) => {
-  return await simulateSwap(mnemonic, {
-    poolId,
-    assetInAddress,
-    assetOutAddress,
-    amountIn,
-  });
-};
-
-/**
- * Check if a swap is viable (sufficient liquidity, reasonable price impact)
- * @param {string} mnemonic - Wallet mnemonic
- * @param {object} params - Swap parameters
- * @param {number} maxPriceImpactPct - Maximum acceptable price impact %
- * @returns {Promise<object>} Viability check result
- */
-export const checkSwapViability = async (
-  mnemonic,
-  params,
-  maxPriceImpactPct = 5,
-) => {
-  try {
-    const simulation = await simulateSwap(mnemonic, params);
-
-    if (!simulation.didWork) {
-      return {
-        viable: false,
-        reason: 'Simulation failed',
-        error: simulation.error,
-      };
-    }
-
-    const priceImpact = parseFloat(simulation.simulation.priceImpact);
-
-    if (priceImpact > maxPriceImpactPct) {
-      return {
-        viable: false,
-        reason: `Price impact too high: ${priceImpact.toFixed(
-          2,
-        )}% (max: ${maxPriceImpactPct}%)`,
-        priceImpact,
-        simulation: simulation.simulation,
-      };
-    }
-
-    return {
-      viable: true,
-      priceImpact,
-      simulation: simulation.simulation,
-    };
-  } catch (error) {
-    return {
-      viable: false,
-      reason: error.message,
-      error: formatError(error, 'checkSwapViability'),
-    };
-  }
-};
-
-/**
- * Get current price for a token pair
- * @param {string} mnemonic - Wallet mnemonic
- * @param {string} poolId - Pool ID
- * @returns {Promise<object>} Current price
- */
-export const getCurrentPrice = async (mnemonic, poolId) => {
-  try {
-    const poolResult = await getPoolDetails(mnemonic, poolId);
-
-    if (!poolResult.didWork) {
-      throw new Error('Failed to get pool details');
-    }
-
-    return {
-      didWork: true,
-      price: poolResult.marketData.currentPrice,
-      priceChange24h: poolResult.marketData.priceChange24h,
-      volume24h: poolResult.marketData.volume24h,
-      tvl: poolResult.marketData.tvl,
-    };
-  } catch (error) {
-    console.warn(
-      'Get current price error:',
-      formatError(error, 'getCurrentPrice'),
-    );
-    return {
-      didWork: false,
-      error: error.message,
-      details: formatError(error, 'getCurrentPrice'),
-    };
-  }
-};
-
-/**
  * Convert exchangeRate to fiat price
  * @param {string|number|bigint} currentPriceAinB - Price of Bitcoin in dollars
  * @returns {number} Amount in dollars
@@ -1359,217 +1002,8 @@ export function currentPriceAinBToPriceDollars(currentPriceAInB) {
   }
 }
 
-// ============================================
-// ERROR HANDLING UTILITIES
-// ============================================
-
-/**
- * Check if error is a Flashnet error and handle accordingly
- * @param {Error} error - The error to check
- * @returns {object} Error information
- */
-export const handleFlashnetError = error => {
-  if (!isFlashnetErrorCode(error.errorCode)) {
-    return {
-      isFlashnetError: false,
-      message: error.message,
-    };
-  }
-  const flashnetError = new FlashnetError(error.error, {
-    response: {
-      ...error,
-    },
-  });
-
-  const errorInfo = {
-    isFlashnetError: true,
-    errorCode: flashnetError.errorCode,
-    category: flashnetError.category,
-    message: flashnetError.userMessage,
-    userMessage: i18next.t(`flashnetUserMessages.${flashnetError.errorCode}`, {
-      defaultValue: flashnetError.userMessage,
-    }),
-    actionHint: flashnetError.actionHint,
-    isRetryable: flashnetError.isRetryable,
-    recovery: flashnetError.recovery,
-  };
-
-  // Check for specific error types
-  if (flashnetError.isSlippageError()) {
-    errorInfo.type = 'slippage';
-    errorInfo.userMessage = 'screens.inAccount.swapsPage.slippageError';
-  } else if (flashnetError.isInsufficientLiquidityError()) {
-    errorInfo.type = 'insufficient_liquidity';
-    errorInfo.userMessage = 'screens.inAccount.swapsPage.noLiquidity';
-  } else if (flashnetError.isAuthError()) {
-    errorInfo.type = 'authentication';
-    errorInfo.userMessage = 'screens.inAccount.swapsPage.authenticationError';
-  } else if (flashnetError.isPoolNotFoundError()) {
-    errorInfo.type = 'pool_not_found';
-    errorInfo.userMessage = 'screens.inAccount.swapsPage.noPoolError';
-  }
-  errorInfo.userMessage = i18next.t(errorInfo.userMessage);
-
-  // Check fund recovery status
-  // if (flashnetError.wasClawbackAttempted?.()) {
-  //   errorInfo.clawback = {
-  //     attempted: true,
-  //     allRecovered: flashnetError.wereAllTransfersRecovered?.() || false,
-  //     partialRecovered:
-  //       flashnetError.werePartialTransfersRecovered?.() || false,
-  //     recoveredCount: flashnetError.getRecoveredTransferCount?.() || 0,
-  //   };
-
-  //   if (errorInfo.clawback.allRecovered) {
-  //     errorInfo.userMessage =
-  //       i18next.t(errorInfo.userMessage) +
-  //       ' ' +
-  //       i18next.t('screens.inAccount.swapsPage.automaticRecovery');
-  //   } else if (errorInfo.clawback.partialRecovered) {
-  //     errorInfo.userMessage =
-  //       i18next.t(errorInfo.userMessage) +
-  //       ' ' +
-  //       i18next.t('screens.inAccount.swapsPage.semiRecovered');
-  //   }
-  // } else if (flashnetError.willAutoRefund?.()) {
-  //   errorInfo.autoRefund = true;
-  //   errorInfo.userMessage =
-  //     i18next.t(errorInfo.userMessage) +
-  //     ' ' +
-  //     i18next.t('screens.inAccount.swapsPage.willRecover');
-  // }
-
-  return errorInfo;
-};
-
-// ============================================
-// MANUAL CLAWBACK & RECOVERY
-// ============================================
-
-/**
- * Manually request clawback for a failed swap
- * @param {string} mnemonic - Wallet mnemonic
- * @param {string} sparkTransferId - Transfer ID to recover
- * @param {string} poolId - Pool ID where funds are stuck
- * @returns {Promise<object>} Clawback result
- */
-export const requestManualClawback = async (
-  mnemonic,
-  sparkTransferId,
-  poolId,
-) => {
-  try {
-    const client = getFlashnetClient(mnemonic);
-
-    console.log({
-      sparkTransferId,
-      poolId,
-    });
-    const result = await client.clawback({
-      sparkTransferId,
-      lpIdentityPublicKey: poolId,
-    });
-
-    if (!result || result.error) {
-      return {
-        didWork: false,
-        error: result?.error || 'Clawback request failed',
-      };
-    }
-
-    if (result.accepted) {
-      return {
-        didWork: true,
-        accepted: true,
-        message: 'Clawback request accepted',
-        internalRequestId: result.internalRequestId,
-      };
-    } else {
-      return {
-        didWork: false,
-        accepted: false,
-        error: result.error || 'Clawback request rejected by pool',
-      };
-    }
-  } catch (error) {
-    console.warn(
-      'Manual clawback error:',
-      formatError(error, 'requestManualClawback'),
-    );
-    return {
-      didWork: false,
-      error: error.message,
-      details: formatError(error, 'requestManualClawback'),
-    };
-  }
-};
-
-/**
- * Batch request clawback for multiple transfers
- * @param {string} mnemonic - Wallet mnemonic
- * @param {Array<{transferId: string, poolId: string}>} transfers - Transfers to recover
- * @returns {Promise<object>} Batch clawback results
- */
-export const requestBatchClawback = async (mnemonic, transferIds, poolId) => {
-  try {
-    const client = getFlashnetClient(mnemonic);
-    const result = await client.clawbackMultiple(transferIds, poolId);
-
-    return {
-      didWork: true,
-      result,
-    };
-  } catch (error) {
-    console.warn(
-      'Batch clawback error:',
-      formatError(error, 'requestBatchClawback'),
-    );
-    return {
-      didWork: false,
-      error: error.message,
-    };
-  }
-};
-
-/**
- * Batch request clawback for multiple transfers
- * @param {string} mnemonic - Wallet mnemonic
- * @param {Array<{transferId: string, poolId: string}>} transfers - Transfers to recover
- * @returns {Promise<object>} Batch clawback results
- */
-export const listClawbackableTransfers = async (
-  mnemonic,
-  limit = 100,
-  offset,
-) => {
-  try {
-    const client = getFlashnetClient(mnemonic);
-    const resposne = await client.listClawbackableTransfers({ limit });
-
-    return {
-      didWork: true,
-      resposne: resposne,
-    };
-  } catch (error) {
-    console.warn(
-      'Check clawback status error:',
-      formatError(error, 'checkClawbackStatus'),
-    );
-    return {
-      didWork: false,
-      error: error.message,
-      details: formatError(error, 'checkClawbackStatus'),
-    };
-  }
-};
-
 // Export all functions
 export default {
-  // Pool functions
-  findBestPool,
-  getPoolDetails,
-  listAllPools,
-
   // Swap functions
   simulateSwap,
   executeSwap,
@@ -1584,14 +1018,7 @@ export default {
   getUserSwapHistory,
 
   // Utility functions
-  // calculateSwapOutput,
-  // checkSwapViability,
-  // getCurrentPrice,
   handleFlashnetError,
   satsToDollars,
   dollarsToSats,
-
-  // Manual recovery functions
-  requestManualClawback,
-  requestBatchClawback,
 };

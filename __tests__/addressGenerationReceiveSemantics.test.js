@@ -37,6 +37,7 @@ jest.mock('../app/functions/spark', () => ({
 jest.mock('../app/functions/spark/flashnet', () => ({
   BTC_ASSET_ADDRESS: 'btc-asset',
   USD_ASSET_ADDRESS: 'usd-asset',
+  SWAP_FEE_BUFFER_BPS: 100,
   simulateSwap: (...args) => mockSimulateSwap(...args),
 }));
 
@@ -64,7 +65,6 @@ function createLightningInfo(overrides = {}) {
       sendWebViewRequest: jest.fn(),
       currentWalletMnemoinc: 'wallet-mnemonic',
       poolInfoRef: {
-        lpFeeBps: 0,
         lpPublicKey: 'pool-key',
       },
       sparkInformation: {},
