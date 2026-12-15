@@ -3456,6 +3456,7 @@
         "swapSlippageError": "\n\nJéemal yokk slippage bi nga nangu walla xaar ba marse bi gën a baax.",
         "swapLiquidityError": "\n\nJéemal wecci lim bu gën a tuuti walla xaar ba liquidity bi yokku.",
         "swapPendingMessage": "Sa wecci bi dafay dox ba noppi. Sa xaalis dafay wóor te dina jeex ci lu gaaw.",
+        "swapPendingPaymentNotSent": "Fey bi demul. Wecci bi waroon koo fey dafay dox ba noppi; sa xaalis dafay wóor te xaalis bi ñu wecci dina feeñ ci sa xaalis.",
         "fullSwapError": "Am na njuumte gu ñu séentuwul ci wecci bi. Jéemaatal.",
         "checkSwapMessage": "Coppitey njëg bu mag",
         "COMMENT": "MAKE SURE check swap message matches the high price imact spelling and order exactly",

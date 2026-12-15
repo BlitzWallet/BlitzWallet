@@ -32,6 +32,7 @@ const {
   getUserSwapHistory,
   BTC_ASSET_ADDRESS,
   USD_ASSET_ADDRESS,
+  orchestraFeeMicros,
 } = require('../../../app/functions/spark/flashnet');
 
 describe('simulateSwap', () => {
@@ -73,6 +74,33 @@ describe('simulateSwap', () => {
       amountIn: 5000,
     });
     expect(res.simulation.feePaidAssetIn).toBe(1500);
+  });
+
+  it('a BTC-denominated Orchestra fee is converted to micros', async () => {
+    orchestra.estimateSwap.mockResolvedValue({
+      estimatedOut: '3000000',
+      fee: { amount: '20', asset: 'BTC' },
+      appFeeBps: 50,
+    });
+    orchestra.getSwapMarketPrice.mockReturnValueOnce(700);
+    const res = await simulateSwap('m', {
+      assetInAddress: BTC_ASSET_ADDRESS,
+      assetOutAddress: USD_ASSET_ADDRESS,
+      amountIn: 5000,
+    });
+    expect(res.simulation.feePaidAssetIn).toBe(14000); // 20 sats * 700
+    expect(orchestraFeeMicros({ amount: '20', asset: 'BTC' }, 700)).toBe(14000);
+    expect(orchestraFeeMicros({ amount: '20', asset: 'sats' }, 700)).toBe(
+      14000,
+    );
+    expect(orchestraFeeMicros({ amount: '1500', asset: 'USDB' }, 700)).toBe(
+      1500,
+    );
+    expect(orchestraFeeMicros({ amount: '1500' }, 700)).toBe(1500);
+    // a token identifier is never read as BTC
+    expect(
+      orchestraFeeMicros({ amount: '1500', asset: 'btkn1satxyz' }, 700),
+    ).toBe(1500);
   });
 
   it('returns didWork:false with a code on failure', async () => {
@@ -132,6 +160,29 @@ describe('executeSwap', () => {
       swapId: 'sw_1',
       feeAmount: '1500',
     });
+  });
+});
+
+describe('executeSwap fee', () => {
+  it('USDB -> BTC: the quote fee already includes the app fee (no double count)', async () => {
+    orchestra.runSwap.mockResolvedValue({
+      didWork: true,
+      swapId: 'sw_2',
+      depositTxId: 'dep',
+      swap: {
+        amountIn: '2000000',
+        amountOut: '1990',
+        destinationTxId: 'dest',
+        fee: { amount: '10', asset: 'BTC' },
+      },
+    });
+    orchestra.getSwapMarketPrice.mockReturnValueOnce(1000);
+    const res = await executeSwap('m', {
+      assetInAddress: USD_ASSET_ADDRESS,
+      assetOutAddress: BTC_ASSET_ADDRESS,
+      amountIn: 2_000_000,
+    });
+    expect(res.swap.feeAmount).toBe('10000'); // 10 sats * 1000, nothing added
   });
 });
 

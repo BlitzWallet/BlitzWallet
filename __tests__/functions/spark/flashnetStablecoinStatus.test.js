@@ -17,10 +17,15 @@ jest.mock('../../../db/handleBackend', () => ({
 
 jest.mock('../../../app/functions/spark/orchestraSwaps', () => ({
   getSwap: jest.fn(),
+  submitSwapDeposit: jest.fn(),
+  resolveUnknownSwapDeposits: jest.fn(async () => {}),
 }));
 
 const fetchBackend = require('../../../db/handleBackend').default;
-const { getSwap } = require('../../../app/functions/spark/orchestraSwaps');
+const {
+  getSwap,
+  submitSwapDeposit,
+} = require('../../../app/functions/spark/orchestraSwaps');
 const {
   checkFlashnetStablecoinStatusLogic,
 } = require('../../../app/functions/spark/restore');
@@ -91,9 +96,76 @@ describe('checkFlashnetStablecoinStatusLogic', () => {
       ]);
     });
 
-    test('a still-processing swap leaves the row pending (null update)', async () => {
+    test('a still-processing swap stays pending and records the tick', async () => {
       getSwap.mockResolvedValueOnce({ status: 'processing' });
-      expect(await checkFlashnetStablecoinStatusLogic(swapRow)).toBeNull();
+      const update = await checkFlashnetStablecoinStatusLogic(swapRow);
+      expect(update.paymentStatus).toBe('pending');
+      expect(update.details.runcount).toBe(1);
+      expect(update.details.lastRunTimestamp).toBeGreaterThan(0);
+    });
+
+    test('after 10 ticks a swap row is polled at most every 5 min', async () => {
+      const row = {
+        ...swapRow,
+        details: {
+          ...swapRow.details,
+          runcount: 12,
+          lastRunTimestamp: Date.now() - 60_000,
+        },
+      };
+      expect(await checkFlashnetStablecoinStatusLogic(row)).toBeNull();
+      expect(getSwap).not.toHaveBeenCalled();
+    });
+
+    test('a swap row is not failed by errors before 7 days', async () => {
+      getSwap.mockResolvedValueOnce(false);
+      const row = {
+        ...swapRow,
+        details: {
+          ...swapRow.details,
+          runcount: 21,
+          createdAt: Date.now() - 60 * 60_000,
+        },
+      };
+      const update = await checkFlashnetStablecoinStatusLogic(row);
+      expect(update.paymentStatus).toBe('pending');
+    });
+
+    test('a swap row unresolved after 7 days is shown as failed', async () => {
+      getSwap.mockResolvedValueOnce({ status: 'processing' });
+      const row = {
+        ...swapRow,
+        details: {
+          ...swapRow.details,
+          createdAt: Date.now() - 8 * 24 * 60 * 60_000,
+        },
+      };
+      const update = await checkFlashnetStablecoinStatusLogic(row);
+      expect(update.paymentStatus).toBe('completed');
+      expect(isOrchestraSwapFailed(update)).toBe(true);
+    });
+
+    test('awaiting_deposit resubmits the sent deposit, throttled', async () => {
+      const row = {
+        ...swapRow,
+        sparkID: 'dep-x',
+        details: {
+          ...swapRow.details,
+          swapId: 'sw_resubmit',
+          sourceSparkAddress: 'sp1src',
+        },
+      };
+      getSwap.mockResolvedValue({ status: 'awaiting_deposit' });
+      submitSwapDeposit.mockResolvedValue({});
+      await checkFlashnetStablecoinStatusLogic(row);
+      await checkFlashnetStablecoinStatusLogic(row);
+      expect(submitSwapDeposit).toHaveBeenCalledTimes(1);
+      expect(submitSwapDeposit).toHaveBeenCalledWith({
+        swapId: 'sw_resubmit',
+        depositTxId: 'dep-x',
+        sourceAddress: 'sp1src',
+      });
+      getSwap.mockReset();
     });
   });
 });

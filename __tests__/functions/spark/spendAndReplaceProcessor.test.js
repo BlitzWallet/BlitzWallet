@@ -169,7 +169,7 @@ describe('processSpendAndReplaceIntents', () => {
     });
   });
 
-  it('marks intents skipped when the swap is skipped (no price)', async () => {
+  it('releases the claim (retry, not terminal) when there is no price yet', async () => {
     getEligiblePayments.mockResolvedValue([
       { payment_id: 'p1', amount_sats: 1000 },
     ]);
@@ -178,10 +178,8 @@ describe('processSpendAndReplaceIntents', () => {
     const result = await runPass({ poolInfoRef: {} });
 
     expect(result).toEqual({ processed: 1 });
-    expect(releaseIntents).not.toHaveBeenCalled();
-    expect(resolveIntents).toHaveBeenCalledWith(db, ACCOUNT, ['p1'], {
-      status: 'skipped',
-    });
+    expect(releaseIntents).toHaveBeenCalledWith(db, ACCOUNT, ['p1']);
+    expect(resolveIntents).not.toHaveBeenCalled();
   });
 
   it('marks intents failed (terminal) when the backend rejects the quote', async () => {

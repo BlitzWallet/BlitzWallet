@@ -28,6 +28,7 @@ import {
 import {
   BTC_TO_USDB_ROUTE,
   USDB_TO_BTC_ROUTE,
+  getSwap,
   getSwapRoutes,
   setSwapMarketPrice,
 } from '../app/functions/spark/orchestraSwaps';
@@ -46,6 +47,8 @@ import {
   isFlashnetTransfer,
 } from '../app/functions/spark/handleFlashnetTransferIds';
 import { useAuthContext } from './authContext';
+import { useNodeContext } from './nodeContext';
+import { isFreshRate, RATE_MAX_INPUT_AGE_MS } from '../app/functions/money';
 import { getLocalStorageItem, setLocalStorageItem } from '../app/functions';
 
 const FlashnetContext = createContext(null);
@@ -53,18 +56,65 @@ const MAX_SWAP_RETRIES = 10;
 
 // There is no pool any more: `poolInfo` keeps its old shape so ~30 consumers
 // don't change. lpPublicKey is a truthy placeholder; the price (micro-dollars
-// per sat) is the backend's USD rate / 100, so it never depends on the user's
+// per sat) is the USD rate / 100, so it never depends on the user's
 // display currency. Swaps are ready once a price exists.
 const ORCHESTRA_POOL_KEY = 'orchestra';
-const ROUTES_REFRESH_MS = 10 * 60_000;
+// Swap limits refresh/retry cadence.
+const ROUTES_REFRESH_MS = 60_000;
 const ROUTES_RETRY_MS = 30_000;
+
+// A request that already has a swap quote is never re-executed blindly: the
+// swap service says whether its deposit landed. Returns true only when a new
+// swap is safe (no deposit reached the service, or it was refunded).
+const DEPOSIT_GRACE_MS = 10 * 60_000;
+export const resolveRecordedAutoSwap = async (sparkID, details) => {
+  const swap = await getSwap({ swapId: details.autoSwapId });
+  if (!swap || swap.error) return false; // unknown: ask again next tick
+  const done = async () => {
+    await updateSparkTransactionDetails(sparkID, {
+      completedSwaptoUSD: true,
+      swapExecuting: false,
+    });
+    return false;
+  };
+  // completed, or failed (funds held by the service for recovery): never
+  // swap this payment again.
+  if (swap.status === 'completed' || swap.status === 'failed') return done();
+  const neverDeposited =
+    swap.status === 'expired' ||
+    (swap.status === 'awaiting_deposit' &&
+      !details.autoSwapDepositTxId &&
+      Date.now() > (details.autoSwapExpiresAt || 0) + DEPOSIT_GRACE_MS);
+  if (swap.status === 'refunded' || neverDeposited) {
+    await updateSparkTransactionDetails(sparkID, {
+      autoSwapId: null,
+      autoSwapExpiresAt: null,
+      autoSwapDepositTxId: null,
+      swapExecuting: false,
+    });
+    return true;
+  }
+  return false; // processing / refunding / deposit not seen yet: wait
+};
 
 export function FlashnetProvider({ children }) {
   const { currentWalletMnemoinc } = useActiveCustodyAccount();
   const { appState } = useAppStatus();
   const { sparkInformation, sparkInfoRef } = useSparkWallet();
   const { contactsPrivateKey, publicKey } = useKeysContext();
-  const [poolInfo, setPoolInfo] = useState({});
+  const { usdFiatStats } = useNodeContext();
+  // The swap price is the USD rate nodeContext already loads (and caches) for
+  // every user, so it never waits on the slower swap limits.
+  const poolInfo = useMemo(
+    () =>
+      isFreshRate(usdFiatStats, 'USD', Date.now(), RATE_MAX_INPUT_AGE_MS)
+        ? {
+            lpPublicKey: ORCHESTRA_POOL_KEY,
+            currentPriceAInB: usdFiatStats.value / 100,
+          }
+        : {},
+    [usdFiatStats],
+  );
   const [swapLimits, setSwapLimits] = useState({ usd: 1.03, bitcoin: 1030 });
   const swapLimitsRef = useRef(swapLimits);
   const limitsFreshRef = useRef(false);
@@ -109,26 +159,6 @@ export function FlashnetProvider({ children }) {
       })
       .catch(console.warn);
   }, []);
-
-  useEffect(() => {
-    async function loadSavedPoolInfo() {
-      const savedPoolInfo = JSON.parse(
-        await getLocalStorageItem('swapPoolInfo'),
-      );
-      console.log('saved pool info', savedPoolInfo);
-      if (savedPoolInfo?.currentPriceAInB) {
-        const saved = {
-          lpPublicKey: ORCHESTRA_POOL_KEY,
-          currentPriceAInB: savedPoolInfo.currentPriceAInB,
-        };
-        setSwapMarketPrice(saved.currentPriceAInB);
-        setPoolInfo(saved);
-      }
-    }
-    if (Object.keys(poolInfo).length) return;
-    if (appState !== 'active') return;
-    loadSavedPoolInfo();
-  }, [appState]);
 
   useEffect(() => {
     if (retryTimeoutRef.current) {
@@ -200,6 +230,17 @@ export function FlashnetProvider({ children }) {
 
       if (!lightningRequest) {
         console.error('Lightning request not found');
+        triggeredSwapsRef.current.delete(sparkRequestID);
+        await updateSparkTransactionDetails(sparkRequestID, {
+          swapExecuting: false,
+        });
+        return;
+      }
+
+      // A recorded quote may already hold this payment's deposit: only the
+      // monitor (which asks the swap service first) may act on it.
+      if (lightningRequest.details?.autoSwapId) {
+        console.warn('Auto-swap already quoted, leaving it to the monitor');
         triggeredSwapsRef.current.delete(sparkRequestID);
         await updateSparkTransactionDetails(sparkRequestID, {
           swapExecuting: false,
@@ -303,12 +344,24 @@ export function FlashnetProvider({ children }) {
         swapAmount: amountSats,
       });
 
-      // Execute the swap
+      // Execute the swap. The quote is recorded on the request before any
+      // funds move, so a restart never re-swaps a deposited payment.
       const result = await swapBitcoinToToken(
         currentWalletMnemoincRef.current,
         {
           tokenAddress: USD_ASSET_ADDRESS,
           amountSats: amountSats,
+          onQuote: async swap => {
+            const saved = await updateSparkTransactionDetails(sparkRequestID, {
+              autoSwapId: swap.swapId,
+              autoSwapExpiresAt: swap.expiresAt,
+            });
+            if (!saved) throw new Error('could not record auto-swap quote');
+          },
+          onDeposit: depositTxId =>
+            updateSparkTransactionDetails(sparkRequestID, {
+              autoSwapDepositTxId: depositTxId,
+            }),
         },
       );
 
@@ -359,9 +412,14 @@ export function FlashnetProvider({ children }) {
           removeActiveSwap(sparkRequestID);
         }
 
-        // Mark as failed but not executing, so it can be retried
+        // Not executing any more. With no deposit, forget the quote so the
+        // monitor retries; once funds moved (refunded/failed/expired), keep it:
+        // the monitor asks the swap service before any retry.
         await updateSparkTransactionDetails(sparkRequestID, {
           swapExecuting: false,
+          ...(result.fundsMoved
+            ? {}
+            : { autoSwapId: null, autoSwapExpiresAt: null }),
         });
 
         triggeredSwapsRef.current.delete(sparkRequestID);
@@ -423,6 +481,17 @@ export function FlashnetProvider({ children }) {
             `[Pending Swaps Monitor] Blocking already completed swaps`,
           );
           continue;
+        }
+
+        if (details.autoSwapId) {
+          let retry = false;
+          try {
+            retry = await resolveRecordedAutoSwap(sparkID, details);
+          } catch (err) {
+            console.warn('[Pending Swaps Monitor] resolve failed', err);
+          }
+          if (!retry) continue;
+          details.swapExecuting = false;
         }
 
         const currentRetries = details.swapRetryCount || 0;
@@ -565,7 +634,10 @@ export function FlashnetProvider({ children }) {
     return stopPendingSwapsMonitor;
   }, [appState, sparkInformation.didConnect, poolInfo?.currentPriceAInB]);
 
-  // Price and limits both come from getSwapRoutes (backend USD rate).
+  useEffect(() => {
+    setSwapMarketPrice(poolInfo.currentPriceAInB);
+  }, [poolInfo]);
+
   useEffect(() => {
     if (appState !== 'active' || !contactsPrivateKey || !publicKey) return;
     let cancelled = false;
@@ -575,18 +647,6 @@ export function FlashnetProvider({ children }) {
       if (cancelled) return;
       const ok = Array.isArray(response?.routes);
       if (ok) {
-        const usdPerBtc = Number(response.btcUsdPrice);
-        if (usdPerBtc > 0) {
-          const next = {
-            lpPublicKey: ORCHESTRA_POOL_KEY,
-            currentPriceAInB: usdPerBtc / 100,
-          };
-          setSwapMarketPrice(next.currentPriceAInB);
-          if (next.currentPriceAInB !== poolInfoRef.current?.currentPriceAInB) {
-            setLocalStorageItem('swapPoolInfo', JSON.stringify(next));
-            setPoolInfo(next);
-          }
-        }
         const usdRoute = response.routes.find(r => r.id === USDB_TO_BTC_ROUTE);
         const btcRoute = response.routes.find(r => r.id === BTC_TO_USDB_ROUTE);
         if (usdRoute && btcRoute) {

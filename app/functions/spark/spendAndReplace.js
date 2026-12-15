@@ -8,6 +8,7 @@ import {
   runSerializedSparkDbWrite,
 } from './transactions';
 import { linkTxs } from './handleFlashnetTransferIds';
+import { getSwapMarketPrice } from './orchestraSwaps';
 import fetchBackend from '../../../db/handleBackend';
 import { getPublicKey } from 'nostr-tools';
 import { privateKeyFromSeedWords } from '../nostrCompatability';
@@ -104,10 +105,11 @@ const writeReplacementLeg = async ({
 // The market rate is read only for its USDB↔BTC price (to size the USDB input); the
 // long-running swap itself runs on the backend.
 // Returns one of:
-//   { status: 'skipped', reason }   — no price, or combined < $1 (terminal)
+//   { status: 'skipped', reason }   — combined < $1 (terminal)
 //   { status: 'completed', swapRequestId, amountSwappedMicro } — order placed
-//   { status: 'retry', reason }     — transient/network failure before any funds
-//                                     moved; the caller releases the claim
+//   { status: 'retry', reason }     — transient/network failure or no price yet,
+//                                     before any funds moved; the caller
+//                                     releases the claim
 //   { status: 'failed', reason }    — backend rejection / non-retryable (terminal)
 // Never throws for these expected outcomes; an unexpected throw is classified by
 // the caller.
@@ -124,12 +126,13 @@ export const runSpendAndReplace = async ({
     return { status: 'retry', reason: 'account_changed_before_send' };
   }
 
-  // The price is the USD market rate (via FlashnetProvider); without it we
-  // can't size the USDB input.
-  if (!poolInfoRef?.currentPriceAInB) {
-    return { status: 'skipped', reason: 'no_price' };
+  // The live swap price first: callers may hold a poolInfo captured before the
+  // price loaded. Without any price we can't size the USDB input yet: retry.
+  const currentPriceAInB =
+    getSwapMarketPrice() || poolInfoRef?.currentPriceAInB;
+  if (!currentPriceAInB) {
+    return { status: 'retry', reason: 'no_price' };
   }
-  const { currentPriceAInB } = poolInfoRef;
   const dollarBalanceMicro = getDollarBalanceToken();
   const totalSats = paymentAmountsSats.reduce((a, b) => a + b, 0);
   const totalUSDNeededMicro = dollarsToMicros(

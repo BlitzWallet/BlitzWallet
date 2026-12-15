@@ -97,7 +97,7 @@ describe('runSpendAndReplace', () => {
     expect(sendSparkTokens).not.toHaveBeenCalled();
   });
 
-  it('returns skipped/no_price when there is no market price (no backend call)', async () => {
+  it('returns retry/no_price when there is no market price yet (no backend call)', async () => {
     const {
       runSpendAndReplace,
     } = require('../../../app/functions/spark/spendAndReplace');
@@ -107,8 +107,36 @@ describe('runSpendAndReplace', () => {
       poolInfoRef: {},
     });
 
-    expect(result).toEqual({ status: 'skipped', reason: 'no_price' });
+    // Not terminal: the claim is released and the payment retried later.
+    expect(result).toEqual({ status: 'retry', reason: 'no_price' });
     expect(fetchBackend).not.toHaveBeenCalled();
+  });
+
+  it('prefers the live swap price over a stale captured poolInfo', async () => {
+    const {
+      setSwapMarketPrice,
+    } = require('../../../app/functions/spark/orchestraSwaps');
+    const {
+      runSpendAndReplace,
+    } = require('../../../app/functions/spark/spendAndReplace');
+    setSwapMarketPrice(100_000_000);
+    try {
+      // A poolInfo captured before the price loaded (audit H3).
+      await runSpendAndReplace({
+        poolInfoRef: {},
+        paymentAmountsSats: [50_000],
+        mnemonic: 'test mnemonic',
+        sparkAddress: 'spark-addr-1',
+      });
+      expect(fetchBackend).toHaveBeenCalledWith(
+        'createSpendAndReplaceQuote',
+        expect.anything(),
+        expect.anything(),
+        expect.anything(),
+      );
+    } finally {
+      setSwapMarketPrice(0);
+    }
   });
 
   it('requests the quote with the USDB amount and the user Spark address as recipient + refund', async () => {

@@ -127,9 +127,11 @@ const SWAP_ERROR_KEYS = {
   invalid_request: 'simulationError',
   invalid_recipient: 'simulationError',
   idempotency_conflict: 'simulationError',
+  price_changed: 'simulationError',
+  persist_failed: 'fullSwapError',
   // order outcomes
   refunded: 'swapFailedBackupError',
-  failed: 'swapFailedBackupError',
+  failed: 'swapFailedFundsHeld', // the deposit may have left the wallet
   expired: 'swapFailedBackupError',
   pending: 'swapPendingMessage',
 };
@@ -161,23 +163,38 @@ export const handleFlashnetError = error => {
   };
 };
 
-// Orchestra fee (+ Blitz app fee when USDB is the input), in USDB micro-dollars.
-// BTC -> USDB callers add INTEGRATOR_FEE themselves.
-const swapFeeMicros = ({ routeId, amountIn, feeAmount, appFeeBps }) => {
-  const orchestra = Number(feeAmount || 0);
-  const app =
-    routeId === USDB_TO_BTC_ROUTE
-      ? Math.round((Number(amountIn) * Number(appFeeBps || 0)) / 10000)
-      : 0;
-  return orchestra + app;
-};
-
 // Micro-dollars per sat.
 const realizedPrice = (routeId, amountIn, amountOut) => {
   const inN = Number(amountIn);
   const outN = Number(amountOut);
   if (!(inN > 0) || !(outN > 0)) return 0;
   return routeId === BTC_TO_USDB_ROUTE ? outN / inN : inN / outN;
+};
+
+/**
+ * An Orchestra fee `{ amount, asset }` in USDB micro-dollars. A BTC fee is in
+ * sats and converts at `priceAInB` (micro-dollars per sat); any other asset is
+ * already micro-dollars.
+ */
+export const orchestraFeeMicros = (fee, priceAInB) => {
+  const amount = Number(fee?.amount || 0);
+  if (!(amount > 0)) return 0;
+  // Orchestra reports the fee in `feeAsset`: "USDB" (micros) on both Spark
+  // routes, checked live 2026-12-15 (audit H1). BTC/sats is still converted in
+  // case a route ever reports it.
+  return /^(btc|sats?)$/i.test(fee?.asset || '')
+    ? Math.round(amount * (priceAInB || 0))
+    : amount;
+};
+
+// Orchestra fee (+ Blitz app fee when USDB is the input), in USDB micro-dollars.
+// BTC -> USDB callers add INTEGRATOR_FEE themselves.
+const swapFeeMicros = ({ routeId, amountIn, fee, appFeeBps, priceAInB }) => {
+  const app =
+    routeId === USDB_TO_BTC_ROUTE
+      ? Math.round((Number(amountIn) * Number(appFeeBps || 0)) / 10000)
+      : 0;
+  return orchestraFeeMicros(fee, priceAInB) + app;
 };
 
 const swapFailure = (operation, code, message) => ({
@@ -205,18 +222,22 @@ export const simulateSwap = async (
         estimate.error.code,
         estimate.error.message,
       );
+    const marketPrice = getSwapMarketPrice();
     return {
       didWork: true,
       simulation: {
         expectedOutput: estimate.estimatedOut,
-        executionPrice: getSwapMarketPrice(),
+        executionPrice: marketPrice,
         priceImpact: '0',
         poolId: routeId,
         feePaidAssetIn: swapFeeMicros({
           routeId,
           amountIn,
-          feeAmount: estimate.fee?.amount,
+          fee: estimate.fee,
           appFeeBps: estimate.appFeeBps,
+          priceAInB:
+            marketPrice ||
+            realizedPrice(routeId, amountIn, estimate.estimatedOut),
         }),
       },
     };
@@ -230,10 +251,20 @@ export const simulateSwap = async (
  * Runs a swap and maps it to the shape the call sites already use.
  * `pending: true` = the swap is still processing; funds are safe and the caller
  * must not treat it as completed (nor as a failure).
+ * `requiredOut` / `maxAmountIn` / `onQuote` / `onDeposit`: see runSwap.
  */
 export const executeSwap = async (
   mnemonic,
-  { assetInAddress, assetOutAddress, amountIn, minAmountOut },
+  {
+    assetInAddress,
+    assetOutAddress,
+    amountIn,
+    minAmountOut,
+    requiredOut,
+    maxAmountIn,
+    onQuote,
+    onDeposit,
+  },
 ) => {
   const routeId = routeIdFor(assetInAddress, assetOutAddress);
   if (!routeId) return swapFailure('executeSwap', 'unsupported_route');
@@ -242,6 +273,10 @@ export const executeSwap = async (
       routeId,
       amountIn,
       expectedOut: minAmountOut,
+      requiredOut,
+      maxAmountIn,
+      onQuote,
+      onDeposit,
     });
     if (!result.didWork) {
       const code = result.pending ? 'pending' : result.reason;
@@ -256,20 +291,23 @@ export const executeSwap = async (
       };
     }
     const s = result.swap;
+    const executionPrice =
+      getSwapMarketPrice() || realizedPrice(routeId, s.amountIn, s.amountOut);
     return {
       didWork: true,
       swap: {
         amountIn: s.amountIn,
         amountOut: s.amountOut,
-        executionPrice:
-          getSwapMarketPrice() ||
-          realizedPrice(routeId, s.amountIn, s.amountOut),
+        executionPrice,
         feeAmount: String(
           swapFeeMicros({
             routeId,
             amountIn: s.amountIn,
-            feeAmount: s.fee?.amount,
-            appFeeBps: INTEGRATOR_FEE_BPS,
+            fee: s.fee,
+            // A quote's totalFeeAmount already includes the app (affiliate)
+            // fee; only /estimate omits it.
+            appFeeBps: 0,
+            priceAInB: executionPrice,
           }),
         ),
         outboundTransferId: s.destinationTxId,
@@ -284,15 +322,24 @@ export const executeSwap = async (
   }
 };
 
-export const swapBitcoinToToken = (mnemonic, { tokenAddress, amountSats }) =>
+// Extra options (requiredOut, maxAmountIn, onQuote, onDeposit) pass through.
+export const swapBitcoinToToken = (
+  mnemonic,
+  { tokenAddress, amountSats, poolId: _poolId, maxSlippageBps: _s, ...opts },
+) =>
   executeSwap(mnemonic, {
+    ...opts,
     assetInAddress: BTC_ASSET_ADDRESS,
     assetOutAddress: tokenAddress,
     amountIn: amountSats,
   });
 
-export const swapTokenToBitcoin = (mnemonic, { tokenAddress, tokenAmount }) =>
+export const swapTokenToBitcoin = (
+  mnemonic,
+  { tokenAddress, tokenAmount, poolId: _poolId, maxSlippageBps: _s, ...opts },
+) =>
   executeSwap(mnemonic, {
+    ...opts,
     assetInAddress: tokenAddress,
     assetOutAddress: BTC_ASSET_ADDRESS,
     amountIn: tokenAmount,
@@ -534,7 +581,10 @@ const mapSwapRowToHistory = row => {
     assetOutAddress: isBtcIn ? USD_ASSET_ADDRESS : BTC_ASSET_ADDRESS,
     amountIn: details.amount,
     amountOut: details.swapAmountOut,
-    feePaid: Number(details.swapFee || 0),
+    feePaid: orchestraFeeMicros(
+      { amount: details.swapFee, asset: details.swapFeeAsset },
+      realizedPrice(details.routeId, details.amount, details.swapAmountOut),
+    ),
     price: realizedPrice(
       details.routeId,
       details.amount,

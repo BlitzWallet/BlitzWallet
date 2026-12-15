@@ -3460,6 +3460,7 @@
         "swapSlippageError": "\n\nEssayez d’augmenter la tolérance au slippage ou attendez de meilleures conditions de marché.",
         "swapLiquidityError": "\n\nEssayez d’échanger un montant plus faible ou attendez plus de liquidité.",
         "swapPendingMessage": "Votre swap est toujours en cours de traitement. Vos fonds sont en sécurité et il devrait se terminer sous peu.",
+        "swapPendingPaymentNotSent": "Paiement non envoyé. Le swap qui devrait le financer est toujours en cours de traitement ; vos fonds sont en sécurité et le montant converti apparaîtra dans votre solde.",
         "fullSwapError": "Une erreur inattendue s’est produite lors du swap. Veuillez réessayer.",
         "checkSwapMessage": "Impact de prix élevé",
         "swapConfimred": "Swap réussi",

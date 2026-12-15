@@ -7,7 +7,18 @@ jest.mock('../../../app/functions/spark', () => ({
   getSparkAddress: jest.fn(),
   sendSparkPayment: jest.fn(),
   sendSparkTokens: jest.fn(),
+  checkSendIntentStatus: jest.fn(),
 }));
+jest.mock('../../../app/functions/localStorage', () => {
+  const store = {};
+  return {
+    __store: store,
+    getLocalStorageItem: jest.fn(async k => store[k] ?? null),
+    setLocalStorageItem: jest.fn(async (k, v) => {
+      store[k] = v;
+    }),
+  };
+});
 jest.mock('../../../app/functions/spark/waitForSwapCompletion', () => ({
   waitForSwapCompletion: jest.fn(),
 }));
@@ -78,6 +89,25 @@ describe('runSwap', () => {
     waitForSwapCompletion.mockResolvedValue(undefined);
   });
 
+  it('a completed order without a payout id waits for the payout by amount', async () => {
+    backend({
+      createSwap: quote(),
+      submitSwapDeposit: quote(),
+      getSwap: done({ destinationTxId: null }),
+    });
+    const res = await runSwap('m', {
+      routeId: BTC_TO_USDB_ROUTE,
+      amountIn: 5000,
+      ...FAST,
+    });
+    expect(res.didWork).toBe(true);
+    expect(waitForSwapCompletion).toHaveBeenCalledWith(
+      'm',
+      '',
+      expect.objectContaining({ amount: '3000000' }),
+    );
+  });
+
   it('BTC -> USDB: sends sats to the deposit address, writes the pending row, completes', async () => {
     backend({
       createSwap: quote(),
@@ -126,7 +156,11 @@ describe('runSwap', () => {
         destinationChain: 'spark',
       }),
     });
-    expect(waitForSwapCompletion).toHaveBeenCalledWith('m', 'dest-1');
+    expect(waitForSwapCompletion).toHaveBeenCalledWith(
+      'm',
+      'dest-1',
+      expect.objectContaining({ since: expect.any(Number) }),
+    );
     // the pending row is completed with runcount so the poller guard lets it through
     const finalRow = bulkUpdateSparkTransactions.mock.calls[1][0][0];
     expect(finalRow).toMatchObject({
@@ -322,5 +356,174 @@ describe('runSwap', () => {
       ...FAST,
     });
     expect(res).toMatchObject({ didWork: false, pending: true });
+  });
+});
+
+// ---- audit fixes ----
+describe('runSwap (audit fixes)', () => {
+  const { checkSendIntentStatus } = require('../../../app/functions/spark');
+  const localStorage = require('../../../app/functions/localStorage');
+  const {
+    resolveUnknownSwapDeposits,
+  } = require('../../../app/functions/spark/orchestraSwaps');
+  // getSwap returns only the order's live fields (no amountIn etc.).
+  const orderOnly = (over = {}) => ({
+    swapId: 'sw_1',
+    status: 'completed',
+    amountOut: '3000000',
+    destinationTxId: 'dest-1',
+    fee: { amount: '20', asset: 'BTC' },
+    ...over,
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    for (const k of Object.keys(localStorage.__store))
+      delete localStorage.__store[k];
+    setSwapAuthKeys({ contactsPrivateKey: 'priv', publicKey: 'pub' });
+    getSparkAddress.mockResolvedValue({ didWork: true, response: 'own-addr' });
+    sendSparkPayment.mockResolvedValue({
+      didWork: true,
+      response: { id: 'dep-btc' },
+    });
+    waitForSwapCompletion.mockResolvedValue(undefined);
+  });
+
+  it('the result keeps the quote amountIn when getSwap omits it', async () => {
+    backend({ createSwap: quote(), getSwap: orderOnly() });
+    const res = await runSwap('m', {
+      routeId: BTC_TO_USDB_ROUTE,
+      amountIn: 5000,
+      ...FAST,
+    });
+    expect(res.didWork).toBe(true);
+    expect(res.swap).toMatchObject({
+      amountIn: '5000',
+      amountOut: '3000000',
+      depositAddress: 'deposit-addr',
+      fee: { amount: '20', asset: 'BTC' },
+    });
+  });
+
+  it('requiredOut: a short quote is re-sized once, then deposits the new amount', async () => {
+    let n = 0;
+    backend({
+      createSwap: p =>
+        ++n === 1
+          ? quote({ amountIn: '5000', minAmountOut: '2900000' })
+          : quote({
+              swapId: 'sw_2',
+              amountIn: p.amountIn,
+              minAmountOut: '3010000',
+            }),
+      getSwap: orderOnly({ swapId: 'sw_2' }),
+    });
+    const res = await runSwap('m', {
+      routeId: BTC_TO_USDB_ROUTE,
+      amountIn: 5000,
+      requiredOut: 3_000_000,
+      maxAmountIn: 10_000,
+      ...FAST,
+    });
+    expect(res.didWork).toBe(true);
+    const resized = calls('createSwap')[1][1].amountIn;
+    // 5000 * 3_000_000 / 2_900_000 * 1.002 -> 5183
+    expect(resized).toBe('5183');
+    expect(sendSparkPayment).toHaveBeenCalledTimes(1);
+    expect(sendSparkPayment.mock.calls[0][0].amountSats).toBe(5183);
+  });
+
+  it('requiredOut: sends nothing when even the balance-capped quote falls short', async () => {
+    backend({
+      createSwap: p => quote({ amountIn: p.amountIn, minAmountOut: '2900000' }),
+    });
+    const res = await runSwap('m', {
+      routeId: BTC_TO_USDB_ROUTE,
+      amountIn: 5000,
+      requiredOut: 3_000_000,
+      maxAmountIn: 5100,
+      ...FAST,
+    });
+    expect(res).toMatchObject({ didWork: false, reason: 'price_changed' });
+    expect(sendSparkPayment).not.toHaveBeenCalled();
+  });
+
+  it('onQuote runs before the deposit; if it throws nothing is sent', async () => {
+    backend({ createSwap: quote() });
+    const res = await runSwap('m', {
+      routeId: BTC_TO_USDB_ROUTE,
+      amountIn: 5000,
+      onQuote: async () => {
+        throw new Error('db down');
+      },
+      ...FAST,
+    });
+    expect(res).toMatchObject({ didWork: false, reason: 'persist_failed' });
+    expect(sendSparkPayment).not.toHaveBeenCalled();
+  });
+
+  it('onDeposit receives the deposit tx id', async () => {
+    backend({ createSwap: quote(), getSwap: orderOnly() });
+    const onDeposit = jest.fn();
+    await runSwap('m', {
+      routeId: BTC_TO_USDB_ROUTE,
+      amountIn: 5000,
+      onDeposit,
+      ...FAST,
+    });
+    expect(onDeposit).toHaveBeenCalledWith('dep-btc');
+  });
+
+  it('unknown deposit is remembered, then its row is written once the intent resolves', async () => {
+    backend({ createSwap: quote() });
+    sendSparkPayment.mockResolvedValue({
+      didWork: false,
+      outcome: 'unknown',
+      intentId: 'intent-1',
+    });
+    const res = await runSwap('m', {
+      routeId: BTC_TO_USDB_ROUTE,
+      amountIn: 5000,
+      ...FAST,
+    });
+    expect(res).toMatchObject({ pending: true, reason: 'deposit_unknown' });
+    expect(bulkUpdateSparkTransactions).not.toHaveBeenCalled();
+
+    checkSendIntentStatus.mockResolvedValueOnce({ status: 'unknown' });
+    await resolveUnknownSwapDeposits('acct');
+    expect(bulkUpdateSparkTransactions).not.toHaveBeenCalled();
+
+    checkSendIntentStatus.mockResolvedValueOnce({
+      status: 'completed',
+      payment: { id: 'dep-late' },
+    });
+    await resolveUnknownSwapDeposits('acct');
+    const [row] = bulkUpdateSparkTransactions.mock.calls[0][0];
+    expect(row).toMatchObject({
+      id: 'dep-late',
+      paymentStatus: 'pending',
+      details: expect.objectContaining({
+        swapId: 'sw_1',
+        isFlashnetStablecoin: true,
+      }),
+    });
+    // Resolved entries are dropped.
+    await resolveUnknownSwapDeposits('acct');
+    expect(checkSendIntentStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it('unknown deposit whose send provably failed is dropped without a row', async () => {
+    backend({ createSwap: quote() });
+    sendSparkPayment.mockResolvedValue({
+      didWork: false,
+      outcome: 'unknown',
+      intentId: 'intent-2',
+    });
+    await runSwap('m', { routeId: BTC_TO_USDB_ROUTE, amountIn: 5000, ...FAST });
+    checkSendIntentStatus.mockResolvedValueOnce({ status: 'failed' });
+    await resolveUnknownSwapDeposits('acct');
+    await resolveUnknownSwapDeposits('acct');
+    expect(checkSendIntentStatus).toHaveBeenCalledTimes(1);
+    expect(bulkUpdateSparkTransactions).not.toHaveBeenCalled();
   });
 });

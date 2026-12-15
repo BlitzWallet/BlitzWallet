@@ -30,6 +30,8 @@ import {
   usdToBtcSwapAmountIn,
 } from './swapAmountUtils';
 import { linkTxs, unlinkTxs } from './handleFlashnetTransferIds';
+import { getBitcoinBalance, getDollarBalanceToken } from './balanceStore';
+import i18next from 'i18next';
 import {
   addSingleUnpaidSparkLightningTransaction,
   bulkUpdateSparkTransactions,
@@ -401,7 +403,7 @@ export const sparkPaymenWrapper = async ({
       if (needsSwap) {
         if (usablePaymentMethod === 'USD') {
           // Same amount the review screen estimated from (#1068).
-          const { amountIn: formatted } = usdToBtcSwapAmountIn({
+          const { amountIn: formatted, capped } = usdToBtcSwapAmountIn({
             swapPaymentQuote,
             currentPriceAInB: poolInfoRef.currentPriceAInB,
           });
@@ -410,31 +412,54 @@ export const sparkPaymenWrapper = async ({
             assetInAddress: swapPaymentQuote.assetInAddress,
             assetOutAddress: swapPaymentQuote.assetOutAddress,
             amountIn: formatted,
+            ...(!capped && {
+              requiredOut: amountSats,
+              maxAmountIn: getDollarBalanceToken(),
+            }),
           });
           usedUSDB = true;
         } else {
+          const baseAmountIn =
+            swapPaymentQuote.amountIn + swapPaymentQuote.satFee;
           const formatted = calculateFlashnetAmountIn({
             // satFee already holds the full 0.55% (pool + integrator), so only
             // a drift margin goes on top, same as the USD -> BTC path.
-            baseAmountIn: swapPaymentQuote.amountIn + swapPaymentQuote.satFee,
+            baseAmountIn,
             isUsdAssetIn: false,
             maxBalance: swapPaymentQuote.bitcoinBalance,
             bufferMultiplier: EXPLICIT_FEE_SEND_BUFFER,
           });
+          const capped =
+            formatted < Math.round(baseAmountIn * EXPLICIT_FEE_SEND_BUFFER);
           executionResponse = await executeSwap(mnemonic, {
             poolId: swapPaymentQuote.poolId,
             assetInAddress: swapPaymentQuote.assetInAddress,
             assetOutAddress: swapPaymentQuote.assetOutAddress,
             amountIn: formatted,
+            ...(!capped && {
+              // The USDB the send below delivers (same expression).
+              requiredOut: dollarsToMicros(
+                satsToDollars(amountSats, poolInfoRef.currentPriceAInB).toFixed(
+                  3,
+                ),
+              ),
+              maxAmountIn:
+                getBitcoinBalance() || swapPaymentQuote.bitcoinBalance,
+            }),
           });
         }
 
-        // A pending swap is still processing (funds are safe): the payment is
-        // not sent. executionResponse.error already carries that message.
+        // A pending swap is still processing (funds are safe) and the payment is not sent.
         if (!executionResponse.didWork)
           throw sendError(
             executionResponse.pending
-              ? { ...executionResponse, outcome: 'failed' }
+              ? {
+                  ...executionResponse,
+                  error: i18next.t(
+                    'screens.inAccount.swapsPage.swapPendingPaymentNotSent',
+                  ),
+                  outcome: 'failed',
+                }
               : executionResponse,
             executionResponse.error,
           );

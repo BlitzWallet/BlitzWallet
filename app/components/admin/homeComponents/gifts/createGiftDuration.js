@@ -539,6 +539,14 @@ export default function CreateGiftDuration(props) {
               : BTC_ASSET_ADDRESS,
           amountIn: totalAmountIn,
           maxSlippageBps: 50,
+          // Fail (or re-size) before any funds move if the quote can't cover
+          // every gift; the amountOut check below stays as a backstop.
+          requiredOut:
+            giftDenomination === 'BTC' ? totalSatAmount : totalFiatAmount,
+          maxAmountIn:
+            selectedPaymentMethod === 'BTC'
+              ? bitcoinBalance
+              : dollarsToMicros(dollarBalanceToken),
         });
 
         if (!executionResponse?.didWork)
