@@ -194,7 +194,6 @@ export default function ExpandedTx({
   const detailsHeightRef = useRef(0);
   const [isEditingMemo, setIsEditingMemo] = useState(false);
   const [memoText, setMemoText] = useState('');
-  const didCancelMemoRef = useRef(false);
   const didRunMemoSaveRef = useRef(false);
   const scrollRef = useRef(null);
 
@@ -265,16 +264,6 @@ export default function ExpandedTx({
     };
   }, []);
 
-  // A tall sheet can't fit above the keyboard, so keep the memo field and
-  // its Cancel / Save buttons in view.
-  useEffect(() => {
-    if (!isEditingMemo) return;
-    const subscription = Keyboard.addListener('keyboardDidShow', () =>
-      scrollRef.current?.scrollToEnd({ animated: true }),
-    );
-    return () => subscription.remove();
-  }, [isEditingMemo]);
-
   const localContact = useMemo(() => {
     if (!decodedAddedContacts) return undefined;
     return decodedAddedContacts?.find(
@@ -301,7 +290,7 @@ export default function ExpandedTx({
 
   // The value is stored in sats; fiat is sats x the rate saved with the tx,
   // so it always matches the amount shown above.
-  console.log(storedFiat);
+
   const storedValueText = () => {
     if (masterInfoObject.userBalanceDenomination !== 'sats') {
       return fiatText(txFiatAmount(transaction.details), storedFiat.currency);
@@ -380,27 +369,36 @@ export default function ExpandedTx({
     });
 
   // Memo editing: the pencil swaps the row for a field and the buttons for
-  // Cancel / Save. Blur still saves, like the old memo box.
+  // Cancel / Save. Only Save and the keyboard's enter key save.
   const runMemoSave = async () => {
     if (didRunMemoSaveRef.current) return;
     didRunMemoSaveRef.current = true;
-    if (!didCancelMemoRef.current) {
-      await handleSave(memoText);
-    }
+    await handleSave(memoText);
     setIsEditingMemo(false);
     Keyboard.dismiss();
   };
 
+  // Losing the keyboard with unsaved changes leaves Cancel / Save up.
+  const handleMemoBlur = () => {
+    if (memoText === description) setIsEditingMemo(false);
+  };
+
+  // A tall sheet can't fit above the keyboard, so keep the memo field and
+  // its Cancel / Save buttons in view. Runs on the resize itself: on some
+  // Android versions keyboardDidShow fires before the sheet has shrunk.
+  const keepMemoActionsVisible = () => {
+    if (!isEditingMemo) return;
+    scrollRef.current?.scrollToEnd({ animated: false });
+  };
+
   const handleEditMemo = () => {
     if (isEditingMemo) return;
-    didCancelMemoRef.current = false;
     didRunMemoSaveRef.current = false;
     setMemoText(description);
     setIsEditingMemo(true);
   };
 
   const handleCancelMemo = () => {
-    didCancelMemoRef.current = true;
     setMemoText(description);
     setIsEditingMemo(false);
     Keyboard.dismiss();
@@ -702,6 +700,8 @@ export default function ExpandedTx({
       ref={scrollRef}
       style={styles.scroll}
       keyboardShouldPersistTaps="handled"
+      onLayout={keepMemoActionsVisible}
+      onContentSizeChange={keepMemoActionsVisible}
     >
       <View
         onLayout={e => {
@@ -814,7 +814,8 @@ export default function ExpandedTx({
               maxLength={200}
               autoFocus={true}
               focusRing
-              onBlur={runMemoSave}
+              onBlur={handleMemoBlur}
+              onSubmitEditing={runMemoSave}
             />
           </View>
         ) : canEditMemo ? (
