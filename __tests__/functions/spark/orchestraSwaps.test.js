@@ -55,7 +55,7 @@ const quote = (over = {}) => ({
   status: 'awaiting_deposit',
   amountIn: '5000',
   estimatedOut: '3000000',
-  depositAddress: 'deposit-addr',
+  depositAddress: 'spark1qqqqqqqqqqqqqqqqqqqqqqqqdep',
   expiresAt: Date.now() + 120_000,
   ...over,
 });
@@ -95,12 +95,15 @@ describe('runSwap', () => {
       submitSwapDeposit: quote(),
       getSwap: done({ destinationTxId: null }),
     });
+    waitForSwapCompletion.mockResolvedValueOnce({ id: 'payout-hash:0' });
     const res = await runSwap('m', {
       routeId: BTC_TO_USDB_ROUTE,
       amountIn: 5000,
       ...FAST,
     });
     expect(res.didWork).toBe(true);
+    // The landed payment's id becomes the payout id (never null).
+    expect(res.swap.destinationTxId).toBe('payout-hash:0');
     expect(waitForSwapCompletion).toHaveBeenCalledWith(
       'm',
       '',
@@ -133,7 +136,7 @@ describe('runSwap', () => {
     });
     expect(sendSparkPayment).toHaveBeenCalledWith(
       expect.objectContaining({
-        receiverSparkAddress: 'deposit-addr',
+        receiverSparkAddress: 'spark1qqqqqqqqqqqqqqqqqqqqqqqqdep',
         amountSats: 5000,
       }),
     );
@@ -192,7 +195,7 @@ describe('runSwap', () => {
       expect.objectContaining({
         tokenIdentifier: 'usdb-token',
         tokenAmount: 2_000_000,
-        receiverSparkAddress: 'deposit-addr',
+        receiverSparkAddress: 'spark1qqqqqqqqqqqqqqqqqqqqqqqqdep',
       }),
     );
     expect(sendSparkPayment).not.toHaveBeenCalled();
@@ -265,6 +268,17 @@ describe('runSwap', () => {
       ...FAST,
     });
     expect(res).toMatchObject({ didWork: false, reason: 'quote_expired' });
+    expect(sendSparkPayment).not.toHaveBeenCalled();
+  });
+
+  it('rejects a quote whose deposit address is not a Spark address', async () => {
+    backend({ createSwap: quote({ depositAddress: 'bc1qattacker' }) });
+    const res = await runSwap('m', {
+      routeId: BTC_TO_USDB_ROUTE,
+      amountIn: 5000,
+      ...FAST,
+    });
+    expect(res).toMatchObject({ didWork: false, reason: 'invalid_quote' });
     expect(sendSparkPayment).not.toHaveBeenCalled();
   });
 
@@ -400,7 +414,7 @@ describe('runSwap (audit fixes)', () => {
     expect(res.swap).toMatchObject({
       amountIn: '5000',
       amountOut: '3000000',
-      depositAddress: 'deposit-addr',
+      depositAddress: 'spark1qqqqqqqqqqqqqqqqqqqqqqqqdep',
       fee: { amount: '20', asset: 'BTC' },
     });
   });

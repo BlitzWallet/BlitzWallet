@@ -401,6 +401,8 @@ export function FlashnetProvider({ children }) {
         // would swap the same funds twice: stop retrying this payment (the
         // deposit row is finalized by the swap status poller).
         console.warn('Auto-swap still processing, not retrying');
+        // Link the receive to the swap once the poller records it completed.
+        await savePendingSwapConfirmation(sparkRequestID, null, result.swapId);
         await updateSparkTransactionDetails(sparkRequestID, {
           completedSwaptoUSD: true,
           swapExecuting: false,
@@ -451,6 +453,12 @@ export function FlashnetProvider({ children }) {
       if (!poolInfoRef.current?.currentPriceAInB) return;
 
       console.log('[Pending Swaps Monitor] Checking for stuck swaps...');
+
+      // Link receives whose swap finished since the last tick (no-op when none).
+      await retryPendingSwapConfirmations(
+        currentWalletMnemoincRef.current,
+        sparkInfoRef,
+      );
 
       const pendingSwaps = await getPendingAutoSwaps();
 

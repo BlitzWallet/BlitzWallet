@@ -3459,6 +3459,7 @@
         "swapFutureRecovery": "\n\nIhr Guthaben wird automatisch zurückerstattet.",
         "swapSlippageError": "\n\nVersuchen Sie, die Preisabweichungstoleranz zu erhöhen oder auf bessere Marktbedingungen zu warten.",
         "swapLiquidityError": "\n\nVersuchen Sie, einen kleineren Betrag zu tauschen, oder warten Sie auf mehr Liquidität.",
+        "swapFailedFundsHeld": "Swap fehlgeschlagen. Falls Guthaben Ihr Wallet bereits verlassen hat und nicht zurückkommt, wenden Sie sich an den Support, damit es wiederhergestellt werden kann.",
         "swapPendingMessage": "Ihr Swap wird noch verarbeitet. Ihr Guthaben ist sicher und der Vorgang sollte in Kürze abgeschlossen sein.",
         "swapPendingPaymentNotSent": "Zahlung nicht gesendet. Der Swap, der sie finanzieren soll, wird noch verarbeitet; Ihr Guthaben ist sicher und der umgewandelte Betrag wird Ihrem Guthaben gutgeschrieben.",
         "fullSwapError": "Während des Swaps ist ein unerwarteter Fehler aufgetreten. Bitte versuchen Sie es erneut.",

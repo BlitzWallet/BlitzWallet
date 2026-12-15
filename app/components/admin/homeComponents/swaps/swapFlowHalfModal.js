@@ -60,6 +60,9 @@ const STEP_HEIGHTS = {
   confirmation: 520,
 };
 
+// How long the sheet waits for a swap price before offering retry.
+const PRICE_WAIT_MS = 10_000;
+
 export default function SwapFlowHalfModal({
   initialFromAsset,
   setContentHeight,
@@ -215,6 +218,17 @@ export default function SwapFlowHalfModal({
     setIsLoadingPool(false);
   }, [globalPoolInfo]);
   useEffect(syncPoolInfo, [globalPoolInfo?.currentPriceAInB]);
+  // No price yet: after a short wait show the service-unavailable state (with
+  // retry) instead of an endless skeleton. A price arriving later still syncs.
+  useEffect(() => {
+    if (!isLoadingPool) return;
+    const timer = setTimeout(() => setIsLoadingPool(false), PRICE_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [isLoadingPool]);
+  const retryPoolInfo = useCallback(() => {
+    if (globalPoolInfo?.currentPriceAInB) syncPoolInfo();
+    else setIsLoadingPool(true);
+  }, [globalPoolInfo, syncPoolInfo]);
 
   const clearPageStates = () => {
     setFromAmount('');
@@ -901,7 +915,7 @@ export default function SwapFlowHalfModal({
         <SwapChooseCurrency
           isLoadingPool={isLoadingPool}
           poolInfo={poolInfo}
-          onRetry={syncPoolInfo}
+          onRetry={retryPoolInfo}
           onSelect={asset => {
             handleSelectFromAsset(asset);
             navigateToStep('amountInput', 'forward');

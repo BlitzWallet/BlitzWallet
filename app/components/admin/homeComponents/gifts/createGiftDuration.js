@@ -549,8 +549,14 @@ export default function CreateGiftDuration(props) {
               : dollarsToMicros(dollarBalanceToken),
         });
 
+        // Pending: funds are safe and the converted amount lands in the
+        // balance, but no gift is created.
         if (!executionResponse?.didWork)
-          throw new Error(executionResponse?.error || 'Swap failed');
+          throw new Error(
+            executionResponse?.pending
+              ? t('screens.inAccount.swapsPage.swapPendingPaymentNotSent')
+              : executionResponse?.error || 'Swap failed',
+          );
 
         // executeSwap only resolves didWork once the payout has landed.
         const { outboundTransferId, inboundTransferId } =

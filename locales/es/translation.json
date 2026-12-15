@@ -3459,6 +3459,7 @@
         "swapFutureRecovery": "\n\nTus fondos serán reembolsados automáticamente.",
         "swapSlippageError": "\n\nIntenta aumentar la tolerancia de slippage o espera mejores condiciones de mercado.",
         "swapLiquidityError": "\n\nIntenta intercambiar una cantidad menor o espera más liquidez.",
+        "swapFailedFundsHeld": "El swap falló. Si los fondos ya salieron de tu billetera y no regresan, contacta con soporte para que puedan recuperarse.",
         "swapPendingMessage": "Tu swap todavía se está procesando. Tus fondos están seguros y debería completarse en breve.",
         "swapPendingPaymentNotSent": "Pago no enviado. El swap que lo financiaría todavía se está procesando; tus fondos están seguros y el monto convertido aparecerá en tu saldo.",
         "fullSwapError": "Ocurrió un error inesperado durante el swap. Por favor, inténtalo de nuevo.",

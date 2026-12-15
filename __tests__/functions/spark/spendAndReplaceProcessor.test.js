@@ -90,7 +90,7 @@ describe('processSpendAndReplaceIntents', () => {
       if (method === 'createSpendAndReplaceQuote') {
         return {
           quoteId: 'quote-1',
-          depositAddress: 'deposit-addr-1',
+          depositAddress: 'spark1qqqqqqqqqqqqqqqqqqqqqqqqdep2',
           amountIn: 5_000_000,
         };
       }

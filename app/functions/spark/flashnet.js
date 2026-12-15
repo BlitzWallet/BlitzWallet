@@ -34,6 +34,7 @@ import {
   USDB_TO_BTC_ROUTE,
   estimateSwap,
   getSwapMarketPrice,
+  isSparkDepositAddress,
   runSwap,
 } from './orchestraSwaps';
 
@@ -426,6 +427,21 @@ export const getLightningPaymentQuote = async (
   }
 };
 
+// ponytail: fixed fee allowance (5% + $1.0 over the market value, which also
+// absorbs a ≤15 min old price); tighten once real Orchestra LN fees are known.
+const LN_MAX_DEBIT_RATIO = 1.05;
+const LN_MAX_DEBIT_FIXED_MICROS = 1_000_000;
+// Most USDB (micros) a Lightning payment of `invoiceSats` may debit; 0 (pay
+// nothing) without a price or an amount.
+export const maxLightningTokenDebit = invoiceSats => {
+  const price = getSwapMarketPrice();
+  const sats = Number(invoiceSats);
+  if (!price || !(sats > 0)) return 0;
+  return Math.ceil(
+    sats * price * LN_MAX_DEBIT_RATIO + LN_MAX_DEBIT_FIXED_MICROS,
+  );
+};
+
 /**
  * Pay a Lightning invoice using tokens
  * @param {string} mnemonic - Wallet mnemonic
@@ -489,6 +505,17 @@ export const payLightningWithToken = async (
     const tokenAmount = Number(paymentQuote.tokenAmountRequired);
     if (!Number.isFinite(tokenAmount) || tokenAmount <= 0) {
       throw new Error('Invalid Orchestra token amount');
+    }
+    // Never debit more USDB than the invoice is worth plus a fee allowance,
+    // and only to a Spark address. Nothing has moved yet.
+    const maxDebit = maxLightningTokenDebit(
+      paymentQuote.invoiceAmountSats ?? amountSats,
+    );
+    if (
+      !(tokenAmount <= maxDebit) ||
+      !isSparkDepositAddress(paymentQuote.depositAddress)
+    ) {
+      throw new Error(swapErrorMessage('price_changed'));
     }
 
     const tokenPayment = await sendSparkTokens({
@@ -685,12 +712,14 @@ const PENDING_SWAP_CONFIRMATIONS_KEY = 'pendingSwapConfirmations';
 /**
  * Saves an active swap to be checked later if not completed
  * @param {string} sparkRequestID - Lightning spark request ID
- * @param {string} outboundTransferId - Outbound transfer id of an execution resposne
+ * @param {string|null} outboundTransferId - Outbound transfer id of an execution resposne
+ * @param {string} [swapId] - Swap id, for a swap still processing (payout id not known yet)
  * @returns {Promise<undefined>}
  */
 export const savePendingSwapConfirmation = async (
   sparkRequestID,
   outboundTransferId,
+  swapId,
 ) => {
   try {
     const existing = await getLocalStorageItem(PENDING_SWAP_CONFIRMATIONS_KEY);
@@ -698,6 +727,7 @@ export const savePendingSwapConfirmation = async (
 
     pending[sparkRequestID] = {
       outboundTransferId,
+      ...(swapId && { swapId }),
       timestamp: Date.now(),
       lastChecked: null,
     };
@@ -775,6 +805,8 @@ export const completeSwapConfirmation = async (
       '[Swap Confirmation] Starting confirmation for:',
       sparkRequestID,
     );
+    // Without a payout id there is no row to lead the group.
+    if (!outboundTransferId) return false;
 
     const realFeeAmount = Math.round(
       microsToSats(result.swap.feeAmount, result.swap.executionPrice),
@@ -875,7 +907,7 @@ export const retryPendingSwapConfirmations = async (mnemoinc, sparkInfoRef) => {
     );
 
     for (const sparkRequestID of sparkRequestIDs) {
-      const { outboundTransferId, timestamp, lastChecked } =
+      const { outboundTransferId, swapId, timestamp, lastChecked } =
         pending[sparkRequestID];
 
       // Only remove if too old AND has been checked at least once
@@ -918,8 +950,11 @@ export const retryPendingSwapConfirmations = async (mnemoinc, sparkInfoRef) => {
             break;
           }
 
-          swap = userSwaps.swaps.find(
-            s => s.outboundTransferId === outboundTransferId,
+          // A swap saved while still processing is found by its swap id.
+          swap = userSwaps.swaps.find(s =>
+            outboundTransferId
+              ? s.outboundTransferId === outboundTransferId
+              : !!swapId && s.swapId === swapId,
           );
 
           if (!swap) {
@@ -931,6 +966,10 @@ export const retryPendingSwapConfirmations = async (mnemoinc, sparkInfoRef) => {
           console.error(
             '[Swap Retry] Swap not found in history after checking up to 50 swaps',
           );
+          continue;
+        }
+        if (!swap.outboundTransferId) {
+          console.warn('[Swap Retry] Swap payout id not known yet');
           continue;
         }
 
@@ -993,7 +1032,7 @@ export const retryPendingSwapConfirmations = async (mnemoinc, sparkInfoRef) => {
 
         const success = await completeSwapConfirmation(
           sparkRequestID,
-          outboundTransferId,
+          swap.outboundTransferId,
           lightningRequest,
           txDetails,
           result,

@@ -3459,6 +3459,7 @@
         "swapFutureRecovery": "\n\nDina medel kommer att återbetalas automatiskt.",
         "swapSlippageError": "\n\nFörsök att öka slippage-toleransen eller vänta på bättre marknadsförhållanden.",
         "swapLiquidityError": "\n\nFörsök att byta ett mindre belopp eller vänta på mer likviditet.",
+        "swapFailedFundsHeld": "Swappen misslyckades. Om medel redan har lämnat din plånbok och inte kommer tillbaka, kontakta supporten så att de kan återställas.",
         "swapPendingMessage": "Din swap behandlas fortfarande. Dina medel är säkra och den bör slutföras inom kort.",
         "swapPendingPaymentNotSent": "Betalningen har inte skickats. Swappen som skulle finansiera den behandlas fortfarande; dina medel är säkra och det konverterade beloppet visas i ditt saldo.",
         "fullSwapError": "Ett oväntat fel uppstod under bytet. Försök igen.",

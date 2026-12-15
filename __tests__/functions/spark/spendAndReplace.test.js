@@ -63,13 +63,16 @@ describe('runSpendAndReplace', () => {
     jest.clearAllMocks();
     getDollarBalanceToken.mockReturnValue(10_000_000); // $10.00 in microdollars
     satsToDollars.mockReturnValue(5.0); // default: $5.00 needed
-    sendSparkTokens.mockResolvedValue({ didWork: true, response: 'spark-tx-1' });
+    sendSparkTokens.mockResolvedValue({
+      didWork: true,
+      response: 'spark-tx-1',
+    });
     // Quote echoes the requested USDB amount; submit accepts the order.
     fetchBackend.mockImplementation(async method => {
       if (method === 'createSpendAndReplaceQuote') {
         return {
           quoteId: 'quote-1',
-          depositAddress: 'deposit-addr-1',
+          depositAddress: 'spark1qqqqqqqqqqqqqqqqqqqqqqqqdep2',
           amountIn: 5_000_000,
         };
       }
@@ -94,6 +97,32 @@ describe('runSpendAndReplace', () => {
 
     expect(result).toEqual({ status: 'skipped', reason: 'amount_too_small' });
     expect(fetchBackend).not.toHaveBeenCalled();
+    expect(sendSparkTokens).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an inflated amountIn', { amountIn: 50_000_000 }],
+    ['a non-Spark deposit address', { depositAddress: 'bc1qattacker' }],
+  ])('rejects a quote with %s and sends nothing', async (_, override) => {
+    fetchBackend.mockImplementation(async method =>
+      method === 'createSpendAndReplaceQuote'
+        ? {
+            quoteId: 'quote-1',
+            depositAddress: 'spark1qqqqqqqqqqqqqqqqqqqqqqqqdep2',
+            amountIn: 5_000_000,
+            ...override,
+          }
+        : {},
+    );
+    const {
+      runSpendAndReplace,
+    } = require('../../../app/functions/spark/spendAndReplace');
+    const result = await runSpendAndReplace({
+      poolInfoRef: { currentPriceAInB: 100_000_000 },
+      paymentAmountsSats: [50_000],
+      mnemonic: 'test mnemonic',
+    });
+    expect(result).toEqual({ status: 'failed', reason: 'invalid_quote' });
     expect(sendSparkTokens).not.toHaveBeenCalled();
   });
 
@@ -203,7 +232,7 @@ describe('runSpendAndReplace', () => {
     expect(sendSparkTokens).toHaveBeenCalledWith({
       tokenIdentifier: 'usdb-token-id',
       tokenAmount: 5_000_000,
-      receiverSparkAddress: 'deposit-addr-1',
+      receiverSparkAddress: 'spark1qqqqqqqqqqqqqqqqqqqqqqqqdep2',
       mnemonic: 'test mnemonic',
     });
     expect(fetchBackend).toHaveBeenCalledWith(
@@ -230,7 +259,7 @@ describe('runSpendAndReplace', () => {
         isActiveAccount = false;
         return {
           quoteId: 'quote-1',
-          depositAddress: 'deposit-addr-1',
+          depositAddress: 'spark1qqqqqqqqqqqqqqqqqqqqqqqqdep2',
           amountIn: 5_000_000,
         };
       }
@@ -363,7 +392,10 @@ describe('runSpendAndReplace', () => {
       sparkAddress: 'spark-addr-1',
     });
 
-    expect(result).toEqual({ status: 'failed', reason: 'insufficient balance' });
+    expect(result).toEqual({
+      status: 'failed',
+      reason: 'insufficient balance',
+    });
     expect(fetchBackend).not.toHaveBeenCalledWith(
       'submitFlashnetStablecoinOrder',
       expect.anything(),
@@ -406,7 +438,7 @@ describe('runSpendAndReplace', () => {
       if (method === 'createSpendAndReplaceQuote') {
         return {
           quoteId: 'quote-1',
-          depositAddress: 'deposit-addr-1',
+          depositAddress: 'spark1qqqqqqqqqqqqqqqqqqqqqqqqdep2',
           amountIn: 5_000_000,
         };
       }

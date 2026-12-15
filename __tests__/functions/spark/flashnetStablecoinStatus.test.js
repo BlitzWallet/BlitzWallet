@@ -81,6 +81,30 @@ describe('checkFlashnetStablecoinStatusLogic', () => {
       });
     });
 
+    test('a completed swap with no payout id records the locally found payout', async () => {
+      getSwap.mockResolvedValueOnce({
+        status: 'completed',
+        destinationTxId: null,
+        amountOut: '3000000',
+      });
+      const findPayout = jest.fn(async () => ({ id: 'payout-hash:0' }));
+      const row = {
+        ...swapRow,
+        details: { ...swapRow.details, createdAt: 1_000 },
+      };
+      const update = await checkFlashnetStablecoinStatusLogic(
+        row,
+        undefined,
+        undefined,
+        findPayout,
+      );
+      expect(findPayout).toHaveBeenCalledWith({
+        amount: '3000000',
+        since: 1_000,
+      });
+      expect(update.details.destinationTxId).toBe('payout-hash:0');
+    });
+
     test('refunded swap fails the row and writes the refund row', async () => {
       const {
         bulkUpdateSparkTransactions,

@@ -8,7 +8,7 @@ import {
   runSerializedSparkDbWrite,
 } from './transactions';
 import { linkTxs } from './handleFlashnetTransferIds';
-import { getSwapMarketPrice } from './orchestraSwaps';
+import { getSwapMarketPrice, isSparkDepositAddress } from './orchestraSwaps';
 import fetchBackend from '../../../db/handleBackend';
 import { getPublicKey } from 'nostr-tools';
 import { privateKeyFromSeedWords } from '../nostrCompatability';
@@ -179,6 +179,14 @@ export const runSpendAndReplace = async ({
       status: 'failed',
       reason: quote.error?.message || 'invalid_quote',
     };
+  }
+  // The quote is exact-in: never send more than was asked for, and only to a
+  // Spark address. Nothing has moved yet.
+  if (
+    Number(quote.amountIn) !== amountIn ||
+    !isSparkDepositAddress(quote.depositAddress)
+  ) {
+    return { status: 'failed', reason: 'invalid_quote' };
   }
 
   if (!isSameActiveAccount()) {

@@ -1,5 +1,6 @@
 import { querySparkHodlLightningPayments } from '.';
 import { acquire } from './walletRuntime';
+import { findSwapPayout } from './waitForSwapCompletion';
 import {
   isStuckPendingLightning,
   markFullPassDone,
@@ -154,6 +155,7 @@ export async function checkFlashnetStablecoinStatusLogic(
   tx,
   contactsPrivateKey,
   publicKey,
+  findPayout,
 ) {
   try {
     const details =
@@ -207,7 +209,16 @@ export async function checkFlashnetStablecoinStatusLogic(
                   : ['refunded', 'failed', 'expired'].includes(swap.status)
                   ? 'failed'
                   : swap.status,
-              sparkTxHash: swap.destinationTxId,
+              sparkTxHash:
+                swap.destinationTxId ||
+                (swap.status === 'completed' && findPayout
+                  ? (
+                      await findPayout({
+                        amount: swap.amountOut,
+                        since: swapStartedAt,
+                      }).catch(() => null)
+                    )?.id
+                  : null),
               refundTxHash: swap.refundTxId,
               swapAmountOut: swap.amountOut ?? null,
               swapFee: swap.fee?.amount ?? null,
@@ -390,6 +401,8 @@ export const updateSparkTxStatus = async (
           row,
           contactsPrivateKey,
           publicKey,
+          // The order may report no payout id: find the payout locally.
+          expected => findSwapPayout(mnemoninc, expected),
         );
         if (update) flashnetUpdates.push(update);
       }

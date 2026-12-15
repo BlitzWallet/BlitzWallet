@@ -4,10 +4,10 @@ import { acquire } from './walletRuntime';
 const SWAP_WAIT_MS = 60000;
 const POLL_MS = 1500;
 
-// Waits for the swap's outbound transfer to land. Spark transfer ids resolve
-// through getPayment; token transfers arrive as a bare tx hash and are matched
-// against recent received payments by details.txHash (or the payment id,
-// "{txHash}:{vout}").
+// Waits for the swap's outbound transfer to land and returns its payment.
+// Spark transfer ids resolve through getPayment; token transfers arrive as a
+// bare tx hash and are matched against recent received payments by
+// details.txHash (or the payment id, "{txHash}:{vout}").
 // `expected` ({ amount, since }) is a fallback for an id in a format neither
 // lookup recognizes (Orchestra documents only the BTC one): a received payment
 // of exactly `amount` (smallest unit) since `since` (ms) counts as landed.
@@ -56,11 +56,31 @@ export const waitForSwapCompletion = async (
   while (Date.now() < deadline) {
     const payment = await find();
 
-    if (payment?.status === 'completed') return;
+    if (payment?.status === 'completed') return payment;
     if (payment?.status === 'failed') throw new Error('Swap failed');
 
     await new Promise(res => setTimeout(res, POLL_MS));
   }
 
   throw new Error('Swap completion timeout');
+};
+
+// A completed swap's payout when the order reported no id: the received
+// payment of exactly `amount` (smallest unit) since `since` (ms).
+export const findSwapPayout = async (mnemonic, { amount, since }) => {
+  if (amount == null || !since) return null;
+  const handle = await acquire(mnemonic, { mode: 'client', borrow: true });
+  const sinceSec = Math.floor(since / 1000) - 5;
+  const recent = await handle.listPayments({
+    typeFilter: ['receive'],
+    fromTimestamp: sinceSec,
+  });
+  return (
+    recent.find(
+      p =>
+        p.status === 'completed' &&
+        String(p.amount) === String(amount) &&
+        p.timestamp >= sinceSec,
+    ) || null
+  );
 };

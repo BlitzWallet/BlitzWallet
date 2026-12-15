@@ -45,6 +45,12 @@ export const setSwapMarketPrice = priceAInB => {
 };
 export const getSwapMarketPrice = () => swapMarketPrice;
 
+// Mainnet Spark address (same shape the backend enforces). Every deposit the
+// device sends goes to an address the backend supplied, so check its form.
+const SPARK_ADDR_RE = /^(spark1|sp1)[02-9ac-hj-np-z]{20,}$/;
+export const isSparkDepositAddress = address =>
+  typeof address === 'string' && SPARK_ADDR_RE.test(address);
+
 // ── Backend callables ─────────────────────────────────────────────────────────
 
 // fetchBackend resolves to the decrypted result, or false on transport failure.
@@ -260,7 +266,7 @@ const quoteSwap = async ({
   if (
     swap.status !== 'awaiting_deposit' ||
     !swap.swapId ||
-    !swap.depositAddress ||
+    !isSparkDepositAddress(swap.depositAddress) ||
     String(swap.amountIn) !== amountInStr
   ) {
     return failure('invalid_quote', { swapId: swap.swapId });
@@ -451,11 +457,16 @@ export const runSwap = async (
       if (!current.destinationTxId && !current.amountOut) {
         return pendingResult(swap.swapId, { reason: 'destination_unknown' });
       }
+      let payout;
       try {
-        await waitForSwapCompletion(mnemonic, current.destinationTxId || '', {
-          amount: current.amountOut,
-          since: depositedAt,
-        });
+        payout = await waitForSwapCompletion(
+          mnemonic,
+          current.destinationTxId || '',
+          {
+            amount: current.amountOut,
+            since: depositedAt,
+          },
+        );
       } catch (err) {
         return pendingResult(swap.swapId, {
           reason: 'incoming_pending',
@@ -464,7 +475,14 @@ export const runSwap = async (
       }
       // getSwap carries only the order's live fields: keep the quote's
       // amountIn/estimatedOut/depositAddress (and its fee until the order's).
-      const done = { ...swap, ...current, fee: current.fee ?? swap.fee };
+      // The landed payment's id is the one local rows use (the order may
+      // carry none, or a bare token hash where the payment id is hash:vout).
+      const done = {
+        ...swap,
+        ...current,
+        destinationTxId: payout?.id || current.destinationTxId,
+        fee: current.fee ?? swap.fee,
+      };
       await completeDepositLeg({ accountId, depositTxId, swap: done });
       return {
         didWork: true,

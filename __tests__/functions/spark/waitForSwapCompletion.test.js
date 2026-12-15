@@ -29,12 +29,16 @@ describe('waitForSwapCompletion', () => {
 
   test('token payout matched by txHash', async () => {
     wallet([pay()]);
-    await expect(waitForSwapCompletion('m', 'abc')).resolves.toBeUndefined();
+    await expect(waitForSwapCompletion('m', 'abc')).resolves.toMatchObject({
+      id: 'abc:0',
+    });
   });
 
   test('token payout matched by payment id "{hash}:{vout}"', async () => {
     wallet([pay({ details: {} })]);
-    await expect(waitForSwapCompletion('m', 'abc:0')).resolves.toBeUndefined();
+    await expect(waitForSwapCompletion('m', 'abc:0')).resolves.toMatchObject({
+      id: 'abc:0',
+    });
   });
 
   test('unknown id format falls back to the exact amount since the deposit', async () => {
@@ -44,7 +48,7 @@ describe('waitForSwapCompletion', () => {
         amount: '5000000',
         since: Date.now() - 1000,
       }),
-    ).resolves.toBeUndefined();
+    ).resolves.toMatchObject({ id: 'zzz:0' });
   });
 
   test('a UUID payout that getPayment cannot find also falls back', async () => {
@@ -56,7 +60,7 @@ describe('waitForSwapCompletion', () => {
         amount: '5000000',
         since: Date.now() - 1000,
       }),
-    ).resolves.toBeUndefined();
+    ).resolves.toMatchObject({ id: 'zzz:0' });
   });
 
   test('no payout id at all still matches by amount', async () => {
@@ -66,7 +70,7 @@ describe('waitForSwapCompletion', () => {
         amount: '5000000',
         since: Date.now() - 1000,
       }),
-    ).resolves.toBeUndefined();
+    ).resolves.toMatchObject({ id: 'zzz:0' });
   });
 
   test('a payment before the deposit or of another amount never matches', async () => {

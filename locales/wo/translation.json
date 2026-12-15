@@ -3455,6 +3455,7 @@
         "swapFutureRecovery": "\n\nDinañu delloo sa xaalis boppam.",
         "swapSlippageError": "\n\nJéemal yokk slippage bi nga nangu walla xaar ba marse bi gën a baax.",
         "swapLiquidityError": "\n\nJéemal wecci lim bu gën a tuuti walla xaar ba liquidity bi yokku.",
+        "swapFailedFundsHeld": "Wecci bi antuwul. Su xaalis génnee na sa portefeuille te dellusiwul, jokkool ak support ngir ñu man koo delloo.",
         "swapPendingMessage": "Sa wecci bi dafay dox ba noppi. Sa xaalis dafay wóor te dina jeex ci lu gaaw.",
         "swapPendingPaymentNotSent": "Fey bi demul. Wecci bi waroon koo fey dafay dox ba noppi; sa xaalis dafay wóor te xaalis bi ñu wecci dina feeñ ci sa xaalis.",
         "fullSwapError": "Am na njuumte gu ñu séentuwul ci wecci bi. Jéemaatal.",
