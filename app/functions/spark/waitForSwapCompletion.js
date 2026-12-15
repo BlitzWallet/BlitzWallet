@@ -2,7 +2,10 @@ import { IS_SPARK_ID } from '../../constants';
 import { acquire } from './walletRuntime';
 
 const SWAP_WAIT_MS = 60000;
+const INITIAL_DELAY_MS = 4000; // swaps rarely land before this
 const POLL_MS = 1500;
+const SLOW_AFTER_MS = 30000; // still pending after this: back off
+const SLOW_POLL_MS = 5000;
 
 // Waits for the swap's outbound transfer to land and returns its payment.
 // Spark transfer ids resolve through getPayment; token transfers arrive as a
@@ -53,13 +56,17 @@ export const waitForSwapCompletion = async (
     );
   };
 
+  const start = Date.now();
+  await new Promise(res => setTimeout(res, INITIAL_DELAY_MS));
+
   while (Date.now() < deadline) {
     const payment = await find();
 
     if (payment?.status === 'completed') return payment;
     if (payment?.status === 'failed') throw new Error('Swap failed');
 
-    await new Promise(res => setTimeout(res, POLL_MS));
+    const slow = Date.now() - start >= SLOW_AFTER_MS;
+    await new Promise(res => setTimeout(res, slow ? SLOW_POLL_MS : POLL_MS));
   }
 
   throw new Error('Swap completion timeout');
