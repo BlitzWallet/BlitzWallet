@@ -124,7 +124,7 @@ function DetailRow({
   onPress,
   icon,
   onIconPress,
-  lines = 1,
+  lines,
   useList = false,
 }) {
   const { tokens } = useGlobalThemeContext();
@@ -137,14 +137,10 @@ function DetailRow({
       <ThemeText
         CustomNumberOfLines={2}
         content={label}
-        styles={[
-          styles.rowLabel,
-          mono && styles.rowLabelMono,
-          { color: tokens.muted },
-        ]}
+        styles={[styles.rowLabel, { color: tokens.muted }]}
       />
       <ThemeText
-        CustomNumberOfLines={lines}
+        CustomNumberOfLines={mono ? 1 : lines}
         CustomEllipsizeMode={mono ? 'middle' : 'tail'}
         content={value}
         styles={[
@@ -769,7 +765,6 @@ export default function ExpandedTx({
           label={t('screens.inAccount.expandedTxPage.status')}
           value={statusLabel}
           valueColor={statusColor}
-          lines={2}
         />
 
         <DetailRow
@@ -981,24 +976,18 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   rowLabel: {
-    flex: 1,
+    flexShrink: 0,
+    maxWidth: '60%',
     ...TYPE.body,
     includeFontPadding: false,
   },
   rowValue: {
-    maxWidth: '65%',
+    flex: 1,
     textAlign: 'right',
     ...TYPE.body,
     includeFontPadding: false,
   },
-  rowLabelMono: {
-    flex: 0,
-    flexShrink: 1,
-    maxWidth: '45%',
-  },
   rowValueMono: {
-    flex: 1,
-    minWidth: 0,
     maxWidth: '35%',
     fontFamily: FONT.mono,
     ...TYPE.hint,
@@ -1011,7 +1000,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  successActionText: { flex: 1, maxWidth: '100%', textAlign: 'left' },
+  successActionText: { textAlign: 'left' },
   sectionLabel: {
     marginTop: 12,
     marginBottom: 4,
