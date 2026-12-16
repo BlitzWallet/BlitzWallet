@@ -74,7 +74,7 @@ describe('getCachedTokenImages', () => {
     // only re-runs when the token count changes, so a dropped id is never
     // retried and the token silently renders without its image.
     expect(Object.keys(result)).toHaveLength(500);
-    expect(result.tkn499).toBe('/mockCacheDir/tokenImages/tkn499.jpg');
+    expect(result.tkn499).toBe('/mockCacheDir/tokenImages/tkn499.png');
   });
 
   it('shares one in-flight lookup between concurrent callers', async () => {
@@ -87,20 +87,30 @@ describe('getCachedTokenImages', () => {
     const { downloads } = fs.__metrics.stats();
 
     expect(downloads).toBe(1);
-    expect(a.btknOK).toBe('/mockCacheDir/tokenImages/btknOK.jpg');
+    expect(a.btknOK).toBe('/mockCacheDir/tokenImages/btknOK.png');
     expect(b.btknOK).toBe(a.btknOK);
   });
 
   it('maps found images to local uris and misses to null', async () => {
     const result = await getCachedTokenImages(['btknOK', 'btknMissing']);
 
-    expect(result.btknOK).toBe('/mockCacheDir/tokenImages/btknOK.jpg');
+    expect(result.btknOK).toBe('/mockCacheDir/tokenImages/btknOK.png');
     expect(result.btknMissing).toBeNull();
+  });
+
+  it('falls back to the bucket root for older uploads', async () => {
+    global.fetch = jest.fn(async url => ({
+      ok: url === 'https://tokens.sparkscan.io/btknOld.jpg',
+    }));
+
+    const result = await getCachedTokenImages(['btknOld']);
+
+    expect(result.btknOld).toBe('/mockCacheDir/tokenImages/btknOld.jpg');
   });
 
   it('does not cache a miss when the lookup failed on the network', async () => {
     // A negative entry suppresses retries for days; only a clean 404 on every
-    // extension earns it, never an offline/timeout error.
+    // path earns it, never an offline/timeout error.
     global.fetch = jest.fn(async () => {
       throw new Error('Network request failed');
     });
