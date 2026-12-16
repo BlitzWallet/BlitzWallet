@@ -25,6 +25,9 @@ const MIN_QUOTE_LIFETIME_MS = 15_000;
 const PRICE_TOLERANCE = 0.99;
 // Headroom when re-sizing a quote that can't cover `requiredOut`.
 const RESIZE_PAD = 1.002;
+// A re-size never deposits more than this multiple of the approved amount, so
+// an anomalous quote (floor near 0) can't escalate the deposit to the balance.
+const MAX_RESIZE = 1.03;
 const TERMINAL_FAILURES = new Set(['refunded', 'failed', 'expired']);
 
 // ── Auth + price (set by KeysContext / FlashnetProvider) ──────────────────────
@@ -286,7 +289,7 @@ const quoteFloor = swap => Number(swap.minAmountOut ?? swap.estimatedOut);
  * is `pending`, never a failure.
  * `requiredOut`: the output the caller must deliver onward (swap-then-pay). A
  * quote whose guaranteed minimum misses it is re-sized once (up to
- * `maxAmountIn`); if it still misses, nothing is sent (`price_changed`).
+ * 3% more and `maxAmountIn`); if it still misses, nothing is sent (`price_changed`).
  * `onQuote(swap)` runs before the deposit; if it throws, nothing is sent.
  * `onDeposit(depositTxId)` runs once the deposit left (best-effort).
  * @returns {Promise<
@@ -347,6 +350,7 @@ export const runSwap = async (
         (Number(amountInStr) * need * RESIZE_PAD) /
           Math.max(quoteFloor(swap), 1),
       ),
+      Math.floor(Number(amountInStr) * MAX_RESIZE),
       maxAmountIn != null ? Math.floor(Number(maxAmountIn)) : Infinity,
     );
     if (resized > Number(amountInStr)) {

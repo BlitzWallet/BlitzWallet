@@ -424,7 +424,7 @@ describe('runSwap (audit fixes)', () => {
     backend({
       createSwap: p =>
         ++n === 1
-          ? quote({ amountIn: '5000', minAmountOut: '2900000' })
+          ? quote({ amountIn: '5000', minAmountOut: '2950000' })
           : quote({
               swapId: 'sw_2',
               amountIn: p.amountIn,
@@ -441,10 +441,35 @@ describe('runSwap (audit fixes)', () => {
     });
     expect(res.didWork).toBe(true);
     const resized = calls('createSwap')[1][1].amountIn;
-    // 5000 * 3_000_000 / 2_900_000 * 1.002 -> 5183
-    expect(resized).toBe('5183');
+    // 5000 * 3_000_000 / 2_950_000 * 1.002 -> 5095
+    expect(resized).toBe('5095');
     expect(sendSparkPayment).toHaveBeenCalledTimes(1);
-    expect(sendSparkPayment.mock.calls[0][0].amountSats).toBe(5183);
+    expect(sendSparkPayment.mock.calls[0][0].amountSats).toBe(5095);
+  });
+
+  it('requiredOut: an anomalous quote floor never re-sizes past 3% of the approved amount', async () => {
+    let n = 0;
+    backend({
+      createSwap: p =>
+        ++n === 1
+          ? quote({ amountIn: '5000', minAmountOut: '1' })
+          : quote({
+              swapId: 'sw_2',
+              amountIn: p.amountIn,
+              minAmountOut: '3010000',
+            }),
+      getSwap: orderOnly({ swapId: 'sw_2' }),
+    });
+    const res = await runSwap('m', {
+      routeId: BTC_TO_USDB_ROUTE,
+      amountIn: 5000,
+      requiredOut: 3_000_000,
+      maxAmountIn: 1_000_000,
+      ...FAST,
+    });
+    expect(res.didWork).toBe(true);
+    expect(calls('createSwap')[1][1].amountIn).toBe('5150');
+    expect(sendSparkPayment.mock.calls[0][0].amountSats).toBe(5150);
   });
 
   it('requiredOut: sends nothing when even the balance-capped quote falls short', async () => {
