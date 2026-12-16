@@ -10,12 +10,14 @@ import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
 import Disc from '../../../../functions/CustomElements/redesign/Disc';
 import FormattedSatText from '../../../../functions/CustomElements/satTextDisplay';
 import formatTokensNumber from '../../../../functions/lrc20/formatTokensBalance';
-import { satsToDollars } from '../../../../functions/spark/flashnet';
+import {
+  satsToDollars,
+  SWAP_FEE_BUFFER_BPS,
+} from '../../../../functions/spark/flashnet';
 import { isOrchestraSwapFailed } from '../../../../functions/spark/orchestraLightning';
 import { getStableTx } from '../../../../functions/spark/enrichedTxCache';
 import { crashlyticsLogReport } from '../../../../functions/crashlyticsLogs';
 import formatDate from '../../../../functions/formatDate';
-import { txStoredRateStats } from '../../../../functions/txFiatValue';
 import { SkeletonRow } from '../../../../functions/CustomElements/redesign/Skeleton';
 import {
   isDisplayableRow,
@@ -184,7 +186,7 @@ export default memo(function ActivityRow({
             frontText={APPROXIMATE_SYMBOL}
             balance={
               satsToDollars(details.amount, poolInfoRef.currentPriceAInB) *
-              (1 - (poolInfoRef.lpFeeBps / 100 + 1) / 100)
+              (1 - SWAP_FEE_BUFFER_BPS / 10000)
             }
             useCustomLabel={true}
             customLabel={token?.tokenTicker || 'USDB'}
@@ -210,7 +212,6 @@ export default memo(function ActivityRow({
             useCustomLabel={isLRC20Payment}
             customLabel={token?.tokenTicker}
             useMillionDenomination={true}
-            forceFiatStats={txStoredRateStats(details)}
           />
         )
       }

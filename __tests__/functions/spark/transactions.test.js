@@ -246,6 +246,15 @@ describe('tx_links', () => {
     link.run('poolLeg', 'auto', 'autoConvert', 'leg');
     tx.run('usdLead', 'completed', { showSwapLabel: true, ln_funding_id: 'x' });
     tx.run('poolLeg', 'completed');
+    // pay-with-swap: the Orchestra deposit leg carries showSwapLabel but is a
+    // payment-action leg -> hidden
+    link.run('payLead', 'pay', 'paySwap', 'lead');
+    link.run('payDepositLeg', 'pay', 'paySwap', 'leg');
+    tx.run('payLead', 'completed');
+    tx.run('payDepositLeg', 'completed', {
+      showSwapLabel: true,
+      direction: 'OUTGOING',
+    });
 
     const ids = db
       .prepare(SUPPRESSED_IDS_SQL)
@@ -253,7 +262,14 @@ describe('tx_links', () => {
       .map(r => r.sparkID)
       .sort();
 
-    expect(ids).toEqual(['flightLeg', 'okLeg', 'oldLeg', 'pendLeg', 'poolLeg']);
+    expect(ids).toEqual([
+      'flightLeg',
+      'okLeg',
+      'oldLeg',
+      'payDepositLeg',
+      'pendLeg',
+      'poolLeg',
+    ]);
   });
 
   it('Swaps filter also matches link leads', () => {

@@ -13,9 +13,7 @@ import {
 } from './sendIntents';
 import { classifyBreezError } from './breezErrors';
 import { legacyLightningSend, legacyTransfer } from './breezNormalize';
-import { createBreezFlashnetWallet } from './breezFlashnetWallet';
 import { decode as decodeBolt11 } from '../decodeBolt11';
-import { FlashnetClient } from '@flashnet/sdk';
 import { getAllSparkTransactions } from './transactions';
 import {
   mergeTokensWithCache,
@@ -34,8 +32,6 @@ import { DEFAULT_PAYMENT_EXPIRY_SEC, USDB_TOKEN_ID } from '../../constants';
 // Breez is the only Spark backend. Every function takes the mnemonic and
 // resolves its wallet through walletRuntime. The main wallet is held by
 // sparkContext (mode 'client'); this file never releases it.
-
-const flashnetClients = {};
 
 // Hash cache to avoid recalculating hashes
 const mnemonicHashCache = new Map();
@@ -137,20 +133,11 @@ const legacyRequest = p =>
         : undefined,
   };
 
-export const getFlashnetClient = mnemonic => {
-  const client = flashnetClients[getMnemonicHash(mnemonic)];
-  if (!client) {
-    throw new Error('Flashnet client not initialized');
-  }
-  return client;
-};
-
 // Clear cache when needed (call this on logout/cleanup)
 export const clearMnemonicCache = () => {
   const mnemonics = [...mnemonicHashCache.keys()];
   mnemonicHashCache.clear();
   clearSparkIdentityPublicKeyCache();
-  Object.keys(flashnetClients).forEach(key => delete flashnetClients[key]);
   return Promise.allSettled(mnemonics.map(m => disposeIdentity(m)));
 };
 
@@ -163,7 +150,6 @@ export const clearMnemonicCache = () => {
  */
 export const disposeSparkWallet = async (mnemonic, options = {}) => {
   try {
-    delete flashnetClients[getMnemonicHash(mnemonic)];
     mnemonicHashCache.delete(mnemonic);
     await disposeIdentity(mnemonic, { wipe: !!options.wipe });
     return { didWork: true };
@@ -251,23 +237,6 @@ export const initializeSparkWallet = async (
       if (shouldCancel?.()) return { isConnected: false, cancelled: true };
       await new Promise(res => setTimeout(res, retryDelay));
     }
-  }
-};
-
-export const initializeFlashnet = async mnemonic => {
-  try {
-    const h = await handleFor(mnemonic);
-    const client = new FlashnetClient(createBreezFlashnetWallet(h), {
-      autoAuthenticate: true,
-      sparkNetworkType: 'MAINNET',
-      clientConfig: 'mainnet',
-    });
-    await client.initialize();
-    flashnetClients[getMnemonicHash(mnemonic)] = client;
-    return true;
-  } catch (err) {
-    console.log('Error initializing flashnet', err);
-    return false;
   }
 };
 

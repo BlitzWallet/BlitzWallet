@@ -10,7 +10,6 @@ jest.mock('../../../app/functions/spark/spendAndReplaceStorage', () => ({
 }));
 
 jest.mock('../../../app/functions/spark/flashnet', () => ({
-  findBestPool: jest.fn(),
   satsToDollars: jest.fn(),
   USD_ASSET_ADDRESS: 'usd-addr',
   BTC_ASSET_ADDRESS: 'btc-addr',
@@ -52,10 +51,7 @@ const {
   resolveIntents,
   releaseIntents,
 } = require('../../../app/functions/spark/spendAndReplaceStorage');
-const {
-  findBestPool,
-  satsToDollars,
-} = require('../../../app/functions/spark/flashnet');
+const { satsToDollars } = require('../../../app/functions/spark/flashnet');
 const {
   getDollarBalanceToken,
 } = require('../../../app/functions/spark/balanceStore');
@@ -72,8 +68,7 @@ const ACCOUNT = 'acct-1';
 const quoteCalls = () =>
   fetchBackend.mock.calls.filter(c => c[0] === 'createSpendAndReplaceQuote');
 
-// poolInfoRef defaults to empty so the pool price comes from the findBestPool
-// mock (the in-context value path is exercised separately by overriding it).
+// poolInfoRef carries the market price; override it to exercise 'no_price'.
 const runPass = (overrides = {}) =>
   processSpendAndReplaceIntents({
     db,
@@ -81,17 +76,13 @@ const runPass = (overrides = {}) =>
     mnemonic: 'test mnemonic',
     sparkAddress: 'spark-addr-1',
     t: k => k,
-    poolInfoRef: {},
+    poolInfoRef: { currentPriceAInB: 100_000_000 },
     ...overrides,
   });
 
 describe('processSpendAndReplaceIntents', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    findBestPool.mockResolvedValue({
-      didWork: true,
-      pool: { currentPriceAInB: 100_000_000 },
-    });
     getDollarBalanceToken.mockReturnValue(10_000_000); // $10
     satsToDollars.mockReturnValue(5.0); // $5 needed → 5_000_000 micro
     sendSparkTokens.mockResolvedValue({ didWork: true, response: 'spark-tx-1' });
@@ -99,7 +90,7 @@ describe('processSpendAndReplaceIntents', () => {
       if (method === 'createSpendAndReplaceQuote') {
         return {
           quoteId: 'quote-1',
-          depositAddress: 'deposit-addr-1',
+          depositAddress: 'spark1qqqqqqqqqqqqqqqqqqqqqqqqdep2',
           amountIn: 5_000_000,
         };
       }
@@ -178,20 +169,17 @@ describe('processSpendAndReplaceIntents', () => {
     });
   });
 
-  it('marks intents skipped when the swap is skipped (no pool)', async () => {
-    findBestPool.mockResolvedValue({ didWork: false });
+  it('releases the claim (retry, not terminal) when there is no price yet', async () => {
     getEligiblePayments.mockResolvedValue([
       { payment_id: 'p1', amount_sats: 1000 },
     ]);
     claimIntents.mockResolvedValue([{ payment_id: 'p1', amount_sats: 1000 }]);
 
-    const result = await runPass();
+    const result = await runPass({ poolInfoRef: {} });
 
     expect(result).toEqual({ processed: 1 });
-    expect(releaseIntents).not.toHaveBeenCalled();
-    expect(resolveIntents).toHaveBeenCalledWith(db, ACCOUNT, ['p1'], {
-      status: 'skipped',
-    });
+    expect(releaseIntents).toHaveBeenCalledWith(db, ACCOUNT, ['p1']);
+    expect(resolveIntents).not.toHaveBeenCalled();
   });
 
   it('marks intents failed (terminal) when the backend rejects the quote', async () => {

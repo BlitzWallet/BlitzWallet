@@ -692,6 +692,24 @@ describe('AccountTransferHalfModal step flow', () => {
     );
   });
 
+  test('USD amount within a cent of the source balance moves all of it', async () => {
+    mockCustodyAccounts = [{ uuid: 'active-uuid', name: 'Active' }];
+    mockActiveDollarBalance = 1.504321; // typed 1.50 is 0.43¢ short
+    const renderer = await renderModal();
+    await selectAccount(renderer, 'active-uuid');
+    await switchToUsd(renderer);
+    await enterAmount(renderer);
+    await confirmTransfer(renderer);
+
+    expect(mockExecuteAccountTransfer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        asset: 'USD',
+        amountSats: 1504321,
+        fromBalance: 1504321,
+      }),
+    );
+  });
+
   test('gate blocks a BTC transfer when amount + fee exceed the source balance', async () => {
     mockCustodyAccounts = [{ uuid: 'active-uuid', name: 'Active' }];
     mockActiveAccountBalance = 500; // 1000 + 10 fee > 500

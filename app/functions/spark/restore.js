@@ -1,5 +1,6 @@
 import { querySparkHodlLightningPayments } from '.';
 import { acquire } from './walletRuntime';
+import { findSwapPayout } from './waitForSwapCompletion';
 import {
   isStuckPendingLightning,
   markFullPassDone,
@@ -14,6 +15,11 @@ import {
   getAllUnpaidHoldInvoicesFromTxs,
 } from './transactions';
 import fetchBackend from '../../../db/handleBackend';
+import {
+  getSwap,
+  resolveUnknownSwapDeposits,
+  submitSwapDeposit,
+} from './orchestraSwaps';
 import i18next from 'i18next';
 
 const PAGE_SIZE = 100;
@@ -118,6 +124,18 @@ async function runFullRestoreSparkState({
   }
 }
 
+// Swap rows (runSwap) stay pending until the swap is terminal: a held or slow
+// swap must not read as failed, and its refund must still be recorded. After
+// the first minutes they're polled every 5 min, for up to 7 days.
+const SWAP_POLL_MS = 5 * 60_000;
+const SWAP_TRACK_MS = 7 * 24 * 60 * 60 * 1000;
+const SWAP_RESUBMIT_MS = 5 * 60_000;
+const lastSwapResubmit = new Map(); // swapId -> ms; in-memory is enough
+function shouldRunSwapTick(runcount, lastRunTimestamp) {
+  if (runcount < 10 || !lastRunTimestamp) return true;
+  return Date.now() - lastRunTimestamp >= SWAP_POLL_MS;
+}
+
 function shouldRunOnThisTick(runcount, lastRunTimestamp) {
   if (runcount < 10) return true; // first 10 calls: let the 10s interval handle it naturally
   if (runcount > 22) return false; // after 21 calls, stop backoff and check every tick to avoid infinite backoff
@@ -137,43 +155,104 @@ export async function checkFlashnetStablecoinStatusLogic(
   tx,
   contactsPrivateKey,
   publicKey,
+  findPayout,
 ) {
   try {
     const details =
       typeof tx.details === 'string' ? JSON.parse(tx.details) : tx.details;
-    if (!details?.isFlashnetStablecoin || !details?.quoteId) return null;
+    if (!details?.isFlashnetStablecoin) return null;
+    if (!details.swapId && !details.quoteId) return null;
 
     const runcount = details.runcount || 0;
+    const isSwapRow = !!details.swapId;
+    // Swap rows: give up (timeout marker) only after SWAP_TRACK_MS.
+    const swapStartedAt = details.createdAt || details.time;
+    const timedOut = isSwapRow
+      ? !!swapStartedAt && Date.now() - swapStartedAt > SWAP_TRACK_MS
+      : details.runcount === 21;
+    // isOrchestraSwapFailed reads runcount > 20 as the timeout marker.
+    const nextRuncount = timedOut ? Math.max(runcount + 1, 21) : runcount + 1;
 
     // Skip this tick if we haven't waited long enough
-    if (!shouldRunOnThisTick(runcount, details.lastRunTimestamp)) return null;
+    if (
+      isSwapRow
+        ? !shouldRunSwapTick(runcount, details.lastRunTimestamp)
+        : !shouldRunOnThisTick(runcount, details.lastRunTimestamp)
+    )
+      return null;
 
-    const statusResult = await fetchBackend(
-      'checkFlashnetStablecoinStatus',
-      {
-        quoteId: details.quoteId,
-        sourceSparkAddress: details.sourceSparkAddress,
-        sparkTxHash: tx.sparkID,
-      },
-      contactsPrivateKey,
-      publicKey,
-    );
+    let statusResult;
+    if (details.swapId) {
+      // Swaps started through runSwap: map the backend swap onto the quote
+      // status shape so the finalize/refund-row logic below is shared.
+      const swap = await getSwap({ swapId: details.swapId });
+      // Deposit sent but no order yet: resubmit it (idempotent per tx).
+      if (
+        swap?.status === 'awaiting_deposit' &&
+        details.sourceSparkAddress &&
+        Date.now() - (lastSwapResubmit.get(details.swapId) || 0) >=
+          SWAP_RESUBMIT_MS
+      ) {
+        lastSwapResubmit.set(details.swapId, Date.now());
+        submitSwapDeposit({
+          swapId: details.swapId,
+          depositTxId: tx.sparkID,
+          sourceAddress: details.sourceSparkAddress,
+        }).catch(() => {});
+      }
+      statusResult =
+        swap && !swap.error
+          ? {
+              status:
+                swap.status === 'completed'
+                  ? 'completed'
+                  : ['refunded', 'failed', 'expired'].includes(swap.status)
+                  ? 'failed'
+                  : swap.status,
+              sparkTxHash:
+                swap.destinationTxId ||
+                (swap.status === 'completed' && findPayout
+                  ? (
+                      await findPayout({
+                        amount: swap.amountOut,
+                        since: swapStartedAt,
+                      }).catch(() => null)
+                    )?.id
+                  : null),
+              refundTxHash: swap.refundTxId,
+              swapAmountOut: swap.amountOut ?? null,
+              swapFee: swap.fee?.amount ?? null,
+              swapFeeAsset: swap.fee?.asset ?? null,
+            }
+          : swap;
+    } else {
+      statusResult = await fetchBackend(
+        'checkFlashnetStablecoinStatus',
+        {
+          quoteId: details.quoteId,
+          sourceSparkAddress: details.sourceSparkAddress,
+          sparkTxHash: tx.sparkID,
+        },
+        contactsPrivateKey,
+        publicKey,
+      );
+    }
 
     if (!statusResult || statusResult.error)
       return {
         id: tx.sparkID,
-        paymentStatus: details.runcount === 21 ? 'completed' : 'pending',
+        paymentStatus: timedOut ? 'completed' : 'pending',
         paymentType: tx.paymentType,
         accountId: tx.accountId,
         details: {
           ...details,
-          runcount: runcount + 1,
+          runcount: nextRuncount,
           lastRunTimestamp: Date.now(), // <-- persist when we last fetched
         },
       };
 
     const newStatus =
-      statusResult.status === 'completed' || details.runcount === 21
+      statusResult.status === 'completed' || timedOut
         ? 'completed'
         : ['refunded', 'failed'].includes(statusResult.status)
         ? 'failed'
@@ -199,7 +278,21 @@ export async function checkFlashnetStablecoinStatusLogic(
       );
     }
 
-    if (!newStatus) return null;
+    // Swap rows record the tick so shouldRunSwapTick backs off to 5 min.
+    if (!newStatus)
+      return isSwapRow
+        ? {
+            id: tx.sparkID,
+            paymentStatus: 'pending',
+            paymentType: tx.paymentType,
+            accountId: tx.accountId,
+            details: {
+              ...details,
+              runcount: nextRuncount,
+              lastRunTimestamp: Date.now(),
+            },
+          }
+        : null;
 
     // Only on a real backend 'completed': the runcount-21 timeout marker must
     // not fabricate a settled incoming row.
@@ -234,12 +327,20 @@ export async function checkFlashnetStablecoinStatusLogic(
       accountId: tx.accountId,
       details: {
         ...details,
-        runcount: runcount + 1,
+        runcount: nextRuncount,
         lastRunTimestamp: Date.now(), // <-- persist when we last fetched
         // A real backend completion must never read as the runcount timeout
         // marker (isOrchestraSwapFailed).
         ...(statusResult.status === 'completed'
           ? { orchestraCompleted: true }
+          : {}),
+        ...(details.swapId && statusResult.status === 'completed'
+          ? {
+              swapAmountOut: statusResult.swapAmountOut,
+              swapFee: statusResult.swapFee,
+              swapFeeAsset: statusResult.swapFeeAsset ?? null,
+              destinationTxId: statusResult.sparkTxHash ?? null,
+            }
           : {}),
       },
     };
@@ -286,6 +387,12 @@ export const updateSparkTxStatus = async (
     }));
     const flashnetUpdates = [];
 
+    // Swap deposits whose send outcome was unknown: write their swap row once
+    // the send resolves, so the checker below can track them.
+    await resolveUnknownSwapDeposits(accountId).catch(err =>
+      console.log('resolve unknown swap deposits error', err),
+    );
+
     // Stablecoin sends via Flashnet orchestration have their own checker.
     if (contactsPrivateKey && publicKey) {
       for (const { row, details } of rows) {
@@ -294,6 +401,8 @@ export const updateSparkTxStatus = async (
           row,
           contactsPrivateKey,
           publicKey,
+          // The order may report no payout id: find the payout locally.
+          expected => findSwapPayout(mnemoninc, expected),
         );
         if (update) flashnetUpdates.push(update);
       }

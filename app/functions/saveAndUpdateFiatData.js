@@ -64,7 +64,15 @@ export default async function loadNewFiatData(
 
     if (!fiatRateResponse) throw new Error('error loading fiat rates');
 
-    const fetchedAt = new Date().getTime();
+    // The server reports how old its quote is; date the rate from the quote,
+    // not from receipt, or a cached server price reads as brand new.
+    const ageMs = Number(fiatRateResponse.ageMs);
+    const fetchedAt =
+      Date.now() - (Number.isFinite(ageMs) && ageMs > 0 ? ageMs : 0);
+    fiatRateResponse = {
+      coin: fiatRateResponse.coin,
+      value: fiatRateResponse.value,
+    };
     await setLocalStorageItem(
       cacheKey,
       JSON.stringify({

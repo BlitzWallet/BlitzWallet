@@ -46,7 +46,7 @@ import { getNormalizedWebsiteUrl } from '../../functions/getNormalizedWebsiteUrl
 import ContactAvatar from '../../components/admin/homeComponents/contacts/internalComponents/contactAvatar';
 import { getTokenIcon } from '../../functions/lrc20/utils';
 import formatDate from '../../functions/formatDate';
-import { txFiatAmount, txStoredRateStats } from '../../functions/txFiatValue';
+import { txFiatAmount } from '../../functions/txFiatValue';
 
 // Sheet chrome around the content: grab area (10 + 5 + 5) + 34 bottom padding.
 const SHEET_CHROME = 54;
@@ -69,8 +69,17 @@ function getTechnicalRows(transaction, t) {
         [label('destinationChain'), details.destinationChain],
       ];
     }
-    if (details.isLRC20Payment) return [[label('txHash'), sparkID]];
-    return [[label('paymentId'), sparkID]];
+    const idRow = details.isLRC20Payment
+      ? [label('txHash'), sparkID]
+      : [label('paymentId'), sparkID];
+    // A send funded by a BTC<->USD swap keeps that swap's ids (payments.js).
+    if (!details.quoteId) return [idRow];
+    return [
+      idRow,
+      [label('quoteId'), details.quoteId],
+      [label('swapDepositTxId'), details.swapDepositTxId],
+      [label('swapPayoutTxId'), details.swapPayoutTxId],
+    ];
   }
 
   if (transaction.paymentType === 'lightning') {
@@ -185,7 +194,6 @@ export default function ExpandedTx({
   const detailsHeightRef = useRef(0);
   const [isEditingMemo, setIsEditingMemo] = useState(false);
   const [memoText, setMemoText] = useState('');
-  const didCancelMemoRef = useRef(false);
   const didRunMemoSaveRef = useRef(false);
   const scrollRef = useRef(null);
 
@@ -256,16 +264,6 @@ export default function ExpandedTx({
     };
   }, []);
 
-  // A tall sheet can't fit above the keyboard, so keep the memo field and
-  // its Cancel / Save buttons in view.
-  useEffect(() => {
-    if (!isEditingMemo) return;
-    const subscription = Keyboard.addListener('keyboardDidShow', () =>
-      scrollRef.current?.scrollToEnd({ animated: true }),
-    );
-    return () => subscription.remove();
-  }, [isEditingMemo]);
-
   const localContact = useMemo(() => {
     if (!decodedAddedContacts) return undefined;
     return decodedAddedContacts?.find(
@@ -292,6 +290,7 @@ export default function ExpandedTx({
 
   // The value is stored in sats; fiat is sats x the rate saved with the tx,
   // so it always matches the amount shown above.
+
   const storedValueText = () => {
     if (masterInfoObject.userBalanceDenomination !== 'sats') {
       return fiatText(txFiatAmount(transaction.details), storedFiat.currency);
@@ -370,27 +369,36 @@ export default function ExpandedTx({
     });
 
   // Memo editing: the pencil swaps the row for a field and the buttons for
-  // Cancel / Save. Blur still saves, like the old memo box.
+  // Cancel / Save. Only Save and the keyboard's enter key save.
   const runMemoSave = async () => {
     if (didRunMemoSaveRef.current) return;
     didRunMemoSaveRef.current = true;
-    if (!didCancelMemoRef.current) {
-      await handleSave(memoText);
-    }
+    await handleSave(memoText);
     setIsEditingMemo(false);
     Keyboard.dismiss();
   };
 
+  // Losing the keyboard with unsaved changes leaves Cancel / Save up.
+  const handleMemoBlur = () => {
+    if (memoText === description) setIsEditingMemo(false);
+  };
+
+  // A tall sheet can't fit above the keyboard, so keep the memo field and
+  // its Cancel / Save buttons in view. Runs on the resize itself: on some
+  // Android versions keyboardDidShow fires before the sheet has shrunk.
+  const keepMemoActionsVisible = () => {
+    if (!isEditingMemo) return;
+    scrollRef.current?.scrollToEnd({ animated: false });
+  };
+
   const handleEditMemo = () => {
     if (isEditingMemo) return;
-    didCancelMemoRef.current = false;
     didRunMemoSaveRef.current = false;
     setMemoText(description);
     setIsEditingMemo(true);
   };
 
   const handleCancelMemo = () => {
-    didCancelMemoRef.current = true;
     setMemoText(description);
     setIsEditingMemo(false);
     Keyboard.dismiss();
@@ -692,6 +700,8 @@ export default function ExpandedTx({
       ref={scrollRef}
       style={styles.scroll}
       keyboardShouldPersistTaps="handled"
+      onLayout={keepMemoActionsVisible}
+      onContentSizeChange={keepMemoActionsVisible}
     >
       <View
         onLayout={e => {
@@ -720,7 +730,6 @@ export default function ExpandedTx({
           balance={isLRC20Payment ? formattedTokensBalance : amount}
           useCustomLabel={isLRC20Payment}
           customLabel={selectedToken?.tokenMetadata?.tokenTicker}
-          forceFiatStats={txStoredRateStats(transaction.details)}
           autoAdjustFontSize
         />
 
@@ -735,7 +744,6 @@ export default function ExpandedTx({
             }
             styles={{ ...styles.secondaryAmount, color: tokens.muted }}
             balance={amount}
-            forceFiatStats={txStoredRateStats(transaction.details)}
           />
         )}
 
@@ -806,7 +814,8 @@ export default function ExpandedTx({
               maxLength={200}
               autoFocus={true}
               focusRing
-              onBlur={runMemoSave}
+              onBlur={handleMemoBlur}
+              onSubmitEditing={runMemoSave}
             />
           </View>
         ) : canEditMemo ? (

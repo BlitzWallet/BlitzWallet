@@ -1,34 +1,4 @@
-import {
-  MAX_ADDRESSES_PER_OPTION_FREE,
-  MAX_ADDRESSES_PER_OPTION_PREMIUM,
-  getAccumulationAddressLimit,
-  getPairKey,
-} from '../../app/constants/accumulationAddresses';
-
-describe('getAccumulationAddressLimit', () => {
-  it('returns 2 for undefined', () => {
-    expect(getAccumulationAddressLimit(undefined)).toBe(2);
-  });
-
-  it('returns 2 for an empty object', () => {
-    expect(getAccumulationAddressLimit({})).toBe(2);
-  });
-
-  it('returns 2 when isPremium is false', () => {
-    expect(getAccumulationAddressLimit({ isPremium: false })).toBe(2);
-  });
-
-  it('returns 20 when isPremium is true', () => {
-    expect(getAccumulationAddressLimit({ isPremium: true })).toBe(20);
-  });
-});
-
-describe('address cap constants', () => {
-  it('exposes the free and premium caps', () => {
-    expect(MAX_ADDRESSES_PER_OPTION_FREE).toBe(2);
-    expect(MAX_ADDRESSES_PER_OPTION_PREMIUM).toBe(20);
-  });
-});
+import { getPairKey } from '../../app/constants/accumulationAddresses';
 
 describe('getPairKey', () => {
   it('builds a stable key from sourceChain, sourceAsset, destinationAsset', () => {

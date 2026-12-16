@@ -161,7 +161,8 @@ export default function useSendPaymentDetails({
   const sendingAmount = paymentInfo?.sendAmount || 0;
   const canEditAmount = paymentInfo?.canEditPayment === true;
   const receiverExpectsCurrency = paymentInfo?.data?.expectedReceive || 'sats';
-  const flashnetReady = sparkInformation?.didConnectToFlashnet;
+  // Swaps are ready once the backend swap price is known.
+  const flashnetReady = !!poolInfoRef?.currentPriceAInB;
 
   const isBTCOnlyPayment =
     isBitcoinPayment ||

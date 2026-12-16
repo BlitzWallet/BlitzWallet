@@ -61,7 +61,7 @@ function validate(overrides) {
         fiatStats: RATE,
         primaryDisplay: { denomination: 'fiat', forceCurrency: 'USD' },
         conversionFiatStats: RATE,
-        sparkInformation: { didConnect: true, didConnectToFlashnet: true },
+        sparkInformation: { didConnect: true },
         ...overrides,
       }),
     );
@@ -282,5 +282,52 @@ describe('issue #1068: dollar-funded checks compare exact dollars', () => {
       poolInfoRef: {},
     });
     expect(r.primaryError).toBe('INSUFFICIENT_BALANCE');
+  });
+});
+
+describe('USD sends within a cent of the balance send the whole balance', () => {
+  const {
+    setDollarBalanceToken,
+  } = require('../../app/functions/spark/balanceStore');
+  const {
+    calculateFlashnetAmountIn,
+  } = require('../../app/functions/spark/swapAmountUtils');
+  afterEach(() => setDollarBalanceToken(0));
+
+  it('USDB send of the rounded balance takes the sub-cent micros too', () => {
+    setDollarBalanceToken(2609999); // $2.609999 shows as $2.61
+    expect(usdbSendMicros({ typedUsdAmount: 2.61, sats: 0 })).toBe(2609999);
+    expect(usdbSendMicros({ typedUsdAmount: 2.6, sats: 0 })).toBe(2609999);
+    expect(usdbSendMicros({ typedUsdAmount: 2.59, sats: 0 })).toBe(2590000);
+  });
+
+  it('snaps against an explicit balance (non-active account) when given', () => {
+    const {
+      snapToFullUsdBalance,
+    } = require('../../app/functions/spark/swapAmountUtils');
+    setDollarBalanceToken(9000000); // active wallet: ignored
+    expect(snapToFullUsdBalance(1500000, 1504321)).toBe(1504321);
+    expect(snapToFullUsdBalance(1510000, 1504321)).toBe(1504321);
+    expect(snapToFullUsdBalance(1490000, 1504321)).toBe(1490000); // 1.4¢ off
+    expect(snapToFullUsdBalance(1500000, 0)).toBe(1500000);
+    expect(snapToFullUsdBalance(0, 4000)).toBe(0); // nothing typed
+  });
+
+  it('USD-funded swap near the balance swaps all of it', () => {
+    setDollarBalanceToken(5004321);
+    expect(
+      calculateFlashnetAmountIn({
+        baseAmountIn: 5000000,
+        isUsdAssetIn: true,
+        bufferMultiplier: 1,
+      }),
+    ).toBe(5004321);
+    expect(
+      calculateFlashnetAmountIn({
+        baseAmountIn: 4000000,
+        isUsdAssetIn: true,
+        bufferMultiplier: 1,
+      }),
+    ).toBe(4000000);
   });
 });

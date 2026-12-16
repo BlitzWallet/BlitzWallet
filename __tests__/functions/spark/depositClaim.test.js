@@ -10,7 +10,6 @@ const mockGetChainAmount = jest.fn();
 
 // Stub the native SDK/storage bundles so the real getSparkPaymentStatus
 // mapping (imported via requireActual) can run under Jest.
-jest.mock('@flashnet/sdk', () => ({ FlashnetClient: class {} }));
 jest.mock('expo-sqlite', () => ({ openDatabaseAsync: jest.fn() }));
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn(),
