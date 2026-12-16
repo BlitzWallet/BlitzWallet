@@ -11,16 +11,55 @@ import {
   bulkUpdateSparkTransactions,
   deleteUnpaidSparkLightningTransaction,
   getAllPendingSparkPayments,
+  getBulkSparkTransactions,
   getAllUnpaidSparkLightningInvoices,
   getAllUnpaidHoldInvoicesFromTxs,
 } from './transactions';
 import fetchBackend from '../../../db/handleBackend';
 import {
+  BTC_TO_USDB_ROUTE,
   getSwap,
   resolveUnknownSwapDeposits,
   submitSwapDeposit,
 } from './orchestraSwaps';
+import { sparkIdFor } from './paymentMapper';
+import { baseId } from './handleFlashnetTransferIds';
 import i18next from 'i18next';
+
+// Orchestra order states that end the order without delivering. None of them
+// says where the funds are: only a verified refund row does.
+const ORDER_FAILED_STATES = ['refunded', 'failed', 'expired'];
+
+const parseDetails = d => {
+  try {
+    return typeof d === 'string' ? JSON.parse(d || '{}') : d || {};
+  } catch {
+    return {};
+  }
+};
+
+// A backend refund id only labels a row the wallet itself holds: an incoming
+// transfer (token ids may be stored as the bare hash). Swap rows also need the
+// deposit's asset and at most the deposited amount (both in the source unit,
+// as writeDepositLeg stores them); legacy quote rows don't carry that unit.
+export async function findVerifiedRefundRow(refundTxId, deposit, accountId) {
+  if (!refundTxId || typeof refundTxId !== 'string') return null;
+  const ids = [...new Set([refundTxId, baseId(refundTxId)])];
+  const rows = await getBulkSparkTransactions(ids, accountId);
+  for (const id of ids) {
+    const row = rows?.get?.(id);
+    if (!row) continue;
+    const d = parseDetails(row.details);
+    if (d.direction !== 'INCOMING') continue;
+    if (deposit.swapId) {
+      if (!!d.isLRC20Payment !== !!deposit.isLRC20Payment) continue;
+      const amount = Number(d.amount);
+      if (!(amount > 0) || amount > Number(deposit.amount)) continue;
+    }
+    return row;
+  }
+  return null;
+}
 
 const PAGE_SIZE = 100;
 // Breather between pages so a big history doesn't flood the SDK and SQLite.
@@ -200,25 +239,22 @@ export async function checkFlashnetStablecoinStatusLogic(
           sourceAddress: details.sourceSparkAddress,
         }).catch(() => {});
       }
+      // The local row id of an id-less payout (sparkIdFor: bare hash for the
+      // USDB token payout), so it merges with the ingested row.
+      const payout =
+        !swap?.destinationTxId && swap?.status === 'completed' && findPayout
+          ? await findPayout({
+              amount: swap.amountOut,
+              since: swapStartedAt,
+              token: details.routeId === BTC_TO_USDB_ROUTE,
+            }).catch(() => null)
+          : null;
       statusResult =
         swap && !swap.error
           ? {
-              status:
-                swap.status === 'completed'
-                  ? 'completed'
-                  : ['refunded', 'failed', 'expired'].includes(swap.status)
-                  ? 'failed'
-                  : swap.status,
+              status: swap.status,
               sparkTxHash:
-                swap.destinationTxId ||
-                (swap.status === 'completed' && findPayout
-                  ? (
-                      await findPayout({
-                        amount: swap.amountOut,
-                        since: swapStartedAt,
-                      }).catch(() => null)
-                    )?.id
-                  : null),
+                swap.destinationTxId || (payout ? sparkIdFor(payout) : null),
               refundTxHash: swap.refundTxId,
               swapAmountOut: swap.amountOut ?? null,
               swapFee: swap.fee?.amount ?? null,
@@ -251,36 +287,47 @@ export async function checkFlashnetStablecoinStatusLogic(
         },
       };
 
-    const newStatus =
+    // swapId and quoteId rows share one mapping: refunded / failed / expired
+    // end the order. A refund id is only labeled once its row is verified
+    // locally; until then the row stays pending (bounded by the timeout).
+    let newStatus =
       statusResult.status === 'completed' || timedOut
         ? 'completed'
-        : ['refunded', 'failed'].includes(statusResult.status)
+        : ORDER_FAILED_STATES.includes(statusResult.status)
         ? 'failed'
         : null;
 
-    if (
-      newStatus === 'failed' &&
-      statusResult.refundTxHash &&
-      statusResult.refundTxHash !== tx.sparkID
-    ) {
-      bulkUpdateSparkTransactions([
-        {
-          id: statusResult.refundTxHash,
-          paymentStatus: 'completed',
-          paymentType: 'unknown',
-          accountId: tx.accountId,
-          details: {
-            description: i18next.t('constants.stablecoinRefundReceived'),
+    const refundId = statusResult.refundTxHash;
+    if (newStatus === 'failed' && refundId && refundId !== tx.sparkID) {
+      const refundRow = await findVerifiedRefundRow(
+        refundId,
+        details,
+        tx.accountId,
+      ).catch(() => null);
+      if (refundRow) {
+        await bulkUpdateSparkTransactions([
+          {
+            id: refundRow.sparkID,
+            paymentStatus: refundRow.paymentStatus,
+            paymentType: refundRow.paymentType,
+            accountId: refundRow.accountId,
+            updateOnly: true,
+            details: {
+              description: i18next.t('constants.stablecoinRefundReceived'),
+            },
           },
-        },
-      ]).catch(err =>
-        console.error('Error updating refund tx description:', err),
-      );
+        ]).catch(err =>
+          console.error('Error updating refund tx description:', err),
+        );
+      } else {
+        newStatus = null; // refund not landed yet: keep tracking
+      }
     }
 
-    // Swap rows record the tick so shouldRunSwapTick backs off to 5 min.
+    // Swap rows (and quote rows waiting on a refund) record the tick so the
+    // backoff applies.
     if (!newStatus)
-      return isSwapRow
+      return isSwapRow || refundId
         ? {
             id: tx.sparkID,
             paymentStatus: 'pending',
@@ -367,6 +414,15 @@ export const updateSparkTxStatus = async (
       return { shouldCheck: false };
     }
     isUpdatingSparkTxStatus = true;
+
+    // Swap deposits not yet backed by a row (unknown send outcome, or a crash
+    // between the send and the row write): write their row once the send
+    // resolves, so the checker below can track them. Runs before the
+    // empty-pending return: such a deposit has no pending row of its own yet.
+    await resolveUnknownSwapDeposits(accountId).catch(err =>
+      console.log('resolve unknown swap deposits error', err),
+    );
+
     const { didWork, response } = await getAllPendingSparkPayments(accountId);
 
     // sparkIDs the DB currently reports as pending, threaded back so callers can
@@ -386,12 +442,6 @@ export const updateSparkTxStatus = async (
       details: JSON.parse(row.details || '{}'),
     }));
     const flashnetUpdates = [];
-
-    // Swap deposits whose send outcome was unknown: write their swap row once
-    // the send resolves, so the checker below can track them.
-    await resolveUnknownSwapDeposits(accountId).catch(err =>
-      console.log('resolve unknown swap deposits error', err),
-    );
 
     // Stablecoin sends via Flashnet orchestration have their own checker.
     if (contactsPrivateKey && publicKey) {

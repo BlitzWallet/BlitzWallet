@@ -11,9 +11,10 @@ const SLOW_POLL_MS = 5000;
 // Spark transfer ids resolve through getPayment; token transfers arrive as a
 // bare tx hash and are matched against recent received payments by
 // details.txHash (or the payment id, "{txHash}:{vout}").
-// `expected` ({ amount, since }) is a fallback for an id in a format neither
-// lookup recognizes (Orchestra documents only the BTC one): a received payment
-// of exactly `amount` (smallest unit) since `since` (ms) counts as landed.
+// `expected` ({ amount, since, token }) is a fallback for an id in a format
+// neither lookup recognizes (Orchestra documents only the BTC one): a received
+// payment of exactly `amount` (smallest unit) since `since` (ms), in the
+// expected asset (`token`: a token payment, else sats), counts as landed.
 // ponytail: two swaps paying the identical amount at once could match each
 // other's payout; each still lands, only the order of "done" can swap.
 export const waitForSwapCompletion = async (
@@ -51,7 +52,10 @@ export const waitForSwapCompletion = async (
       ) ||
       (wantAmount !== undefined &&
         recent.find(
-          p => String(p.amount) === wantAmount && p.timestamp >= sinceSec,
+          p =>
+            String(p.amount) === wantAmount &&
+            p.timestamp >= sinceSec &&
+            isExpectedAsset(p, expected?.token),
         ))
     );
   };
@@ -72,9 +76,14 @@ export const waitForSwapCompletion = async (
   throw new Error('Swap completion timeout');
 };
 
+// Amount matches only count in the swap's output asset (`token` undefined:
+// legacy callers, any asset).
+const isExpectedAsset = (payment, token) =>
+  token === undefined || (payment.method === 'token') === !!token;
+
 // A completed swap's payout when the order reported no id: the received
 // payment of exactly `amount` (smallest unit) since `since` (ms).
-export const findSwapPayout = async (mnemonic, { amount, since }) => {
+export const findSwapPayout = async (mnemonic, { amount, since, token }) => {
   if (amount == null || !since) return null;
   const handle = await acquire(mnemonic, { mode: 'client', borrow: true });
   const sinceSec = Math.floor(since / 1000) - 5;
@@ -87,7 +96,8 @@ export const findSwapPayout = async (mnemonic, { amount, since }) => {
       p =>
         p.status === 'completed' &&
         String(p.amount) === String(amount) &&
-        p.timestamp >= sinceSec,
+        p.timestamp >= sinceSec &&
+        isExpectedAsset(p, token),
     ) || null
   );
 };
