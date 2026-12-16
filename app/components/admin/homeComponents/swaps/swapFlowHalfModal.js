@@ -45,7 +45,6 @@ import AnimatedStep, {
   useStepSheetHeight,
 } from '../../../../functions/CustomElements/redesign/AnimatedStep';
 import SwapChooseCurrency from './SwapChooseCurrency';
-import SwapHistory from './SwapHistory';
 import SwapAmount from './SwapAmount';
 import SwapReview from './SwapReview';
 import SwapSuccess from './SwapSuccess';
@@ -53,8 +52,7 @@ import SwapSuccess from './SwapSuccess';
 // Sheet heights from Swap.dc.html. History keeps one height while it loads
 // (a resize during a step slide-in leaves its buttons dead on iOS).
 const STEP_HEIGHTS = {
-  routeSelection: 480,
-  historyExpanded: 600,
+  routeSelection: 420,
   amountInput: 790,
   review: 640,
   confirmation: 520,
@@ -160,10 +158,6 @@ export default function SwapFlowHalfModal({
   // Android hardware back press — intercepts step-level navigation
   const handleBackPressAndroid = useCallback(() => {
     if (isSwappingRef.current) return true;
-    if (currentStep === 'historyExpanded') {
-      navigateToStep('routeSelection', 'backward');
-      return true;
-    }
     if (currentStep === 'amountInput') {
       if (initialFromAsset) handleBackPressFunction();
       else navigateToStep('routeSelection', 'backward');
@@ -916,17 +910,8 @@ export default function SwapFlowHalfModal({
             handleSelectFromAsset(asset);
             navigateToStep('amountInput', 'forward');
           }}
-          onHistory={() => navigateToStep('historyExpanded', 'forward')}
           onClose={() => handleBackPressFunction()}
         />
-      </AnimatedStep>
-
-      <AnimatedStep
-        active={currentStep === 'historyExpanded'}
-        direction={stepDirection}
-        exitsBack={stepDirection === -1}
-      >
-        <SwapHistory onBack={goBack} />
       </AnimatedStep>
 
       <AnimatedStep
