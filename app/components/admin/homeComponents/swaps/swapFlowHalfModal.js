@@ -109,6 +109,8 @@ export default function SwapFlowHalfModal({
   const [activePercentage, setActivePercentage] = useState(null);
   const currentRequetId = useRef(null);
   const lastSimulatedAmount = useRef(null);
+  // Translated error from the last debounced simulation, shown on Review.
+  const simulationErrorRef = useRef(null);
   const isPillPressRef = useRef(false);
   const isSwappingRef = useRef(false);
 
@@ -243,9 +245,11 @@ export default function SwapFlowHalfModal({
         if (lastSimulatedAmount.current === fromAmount && !!toAmount.length)
           return;
         lastSimulatedAmount.current = fromAmount;
+        simulationErrorRef.current = null;
         setIsSimulating(true);
         simulateSwapAmount(fromAmount, 'from', uuid);
       } else {
+        simulationErrorRef.current = null;
         setToAmount('');
         setSimulationResult(null);
         setPriceImpact(null);
@@ -255,9 +259,11 @@ export default function SwapFlowHalfModal({
       if (toAmount.length && !isNaN(toAmount) && parseFloat(toAmount) > 0) {
         if (lastSimulatedAmount.current === toAmount && fromAmount) return;
         lastSimulatedAmount.current = toAmount;
+        simulationErrorRef.current = null;
         setIsSimulating(true);
         simulateSwapAmount(toAmount, 'to', uuid);
       } else {
+        simulationErrorRef.current = null;
         setFromAmount('');
         setSimulationResult(null);
         setPriceImpact(null);
@@ -303,6 +309,7 @@ export default function SwapFlowHalfModal({
         assetOutAddress,
         amountIn: amountInSmallestUnits,
       });
+      console.log(result);
 
       if (uuid !== currentRequetId.current) {
         console.log('New request created, blocking...');
@@ -334,6 +341,9 @@ export default function SwapFlowHalfModal({
           });
         }
       } else {
+        simulationErrorRef.current = result.error;
+        setSimulationResult(null);
+        setPriceImpact(null);
         if (isForwardDirection) {
           setToAmount('0');
         } else {
@@ -342,6 +352,9 @@ export default function SwapFlowHalfModal({
       }
     } catch (err) {
       console.warn('Simulate swap error:', err);
+      if (uuid !== currentRequetId.current) return;
+      setSimulationResult(null);
+      setPriceImpact(null);
       if (direction === 'from') {
         setToAmount('0');
       } else {
@@ -430,6 +443,14 @@ export default function SwapFlowHalfModal({
       navigateToStep('routeSelection', 'backward');
       return;
     }
+    // A failed reverse quote leaves fromAmount at '0': show why, not
+    // "invalid amount".
+    if (lastEditedField === 'to' && simulationErrorRef.current) {
+      navigate.navigate('ErrorScreen', {
+        errorMessage: simulationErrorRef.current,
+      });
+      return;
+    }
     if (!poolInfo || !fromAmount || parseFloat(fromAmount) <= 0) {
       navigate.navigate('ErrorScreen', {
         errorMessage: t('screens.inAccount.swapsPage.invalidAmount'),
@@ -475,7 +496,9 @@ export default function SwapFlowHalfModal({
 
     if (!simulationResult || !Object.keys(simulationResult).length) {
       navigate.navigate('ErrorScreen', {
-        errorMessage: t('screens.inAccount.swapsPage.simulationError'),
+        errorMessage:
+          simulationErrorRef.current ||
+          t('screens.inAccount.swapsPage.simulationError'),
       });
       return;
     }
