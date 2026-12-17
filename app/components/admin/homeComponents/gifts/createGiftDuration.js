@@ -499,6 +499,8 @@ export default function CreateGiftDuration(props) {
       let tx = {};
       // ── Block 1: Execute ONE swap for the total gift amount ───────────────────────
       if (needsSwap) {
+        // Before the swap, or its incoming payout shows a payment toast.
+        isSendingPayingEventEmiiter.emit(SENDING_PAYMENT_EVENT_NAME, true);
         // Cap to available balance so we never submit more than we have.
         // If fees push amountIn over the balance, the swap output will fall short
         // and the amountOut guard below will catch it with a clean error.
@@ -583,6 +585,7 @@ export default function CreateGiftDuration(props) {
 
       // ── Block 2: Bulk payment ─────────────────
       // Hide per-child rows from ingest until the group record is written.
+      // After a swap this is a re-emit: it restarts the flag's safety timeout.
       isSendingPayingEventEmiiter.emit(SENDING_PAYMENT_EVENT_NAME, true);
       if (giftDenomination === 'BTC') {
         // Durable rows + per-item idempotency keys, then sequential address sends.
