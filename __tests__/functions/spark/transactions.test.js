@@ -9,6 +9,8 @@ jest.mock('../../../app/functions/handleEventEmitters', () => ({
 import {
   buildFilterQuery,
   DELETE_LEADLESS_SWAP_GROUPS_SQL,
+  DELETE_TOKEN_ID_DUPLICATE_SQL,
+  MERGE_TOKEN_ID_DUPLICATE_SQL,
   SPARK_TRANSACTIONS_TABLE_NAME,
   TOKEN_ID_DUPLICATES_SQL,
   SUPPRESSED_IDS_SQL,
@@ -326,7 +328,66 @@ describe('tx_links', () => {
     row('h4:0', { showSwapLabel: true });
 
     expect(db.prepare(TOKEN_ID_DUPLICATES_SQL).all()).toEqual([
-      { dupId: 'h1:0', bareId: 'h1' },
+      { dupId: 'h1:0', bareId: 'h1', accountId: ACC },
+    ]);
+  });
+
+  it('merges a token id duplicate without touching the same hash in another account', () => {
+    const { DatabaseSync } = require('node:sqlite');
+    const db = new DatabaseSync(':memory:');
+    db.exec(
+      `CREATE TABLE ${SPARK_TRANSACTIONS_TABLE_NAME} (sparkID TEXT, accountId TEXT, details TEXT);`,
+    );
+    const insert = db.prepare(
+      `INSERT INTO ${SPARK_TRANSACTIONS_TABLE_NAME} VALUES (?, ?, ?)`,
+    );
+    const row = (id, acc, details) =>
+      insert.run(id, acc, JSON.stringify(details));
+    // Own-account transfer: both accounts hold the bare hash; MAIN also has
+    // an old app-written "hash:vout" copy.
+    row('h', 'SAVINGS', { direction: 'OUTGOING', breezPaymentId: 'h:1' });
+    row('h', 'MAIN', { direction: 'INCOMING', breezPaymentId: 'h:0' });
+    row('h:0', 'MAIN', { direction: 'INCOMING', showSwapLabel: true });
+    row('h:0', 'SAVINGS', { direction: 'OUTGOING', note: 'unrelated' });
+
+    for (const { dupId, bareId, accountId } of db
+      .prepare(TOKEN_ID_DUPLICATES_SQL)
+      .all()) {
+      db.prepare(MERGE_TOKEN_ID_DUPLICATE_SQL).run(
+        dupId,
+        accountId,
+        bareId,
+        accountId,
+      );
+      db.prepare(DELETE_TOKEN_ID_DUPLICATE_SQL).run(dupId, accountId);
+    }
+
+    const all = db
+      .prepare(
+        `SELECT sparkID, accountId, details FROM ${SPARK_TRANSACTIONS_TABLE_NAME} ORDER BY accountId, sparkID`,
+      )
+      .all()
+      .map(r => ({ ...r, details: JSON.parse(r.details) }));
+    expect(all).toEqual([
+      {
+        sparkID: 'h',
+        accountId: 'MAIN',
+        details: {
+          direction: 'INCOMING',
+          breezPaymentId: 'h:0',
+          showSwapLabel: true,
+        },
+      },
+      {
+        sparkID: 'h',
+        accountId: 'SAVINGS',
+        details: { direction: 'OUTGOING', breezPaymentId: 'h:1' },
+      },
+      {
+        sparkID: 'h:0',
+        accountId: 'SAVINGS',
+        details: { direction: 'OUTGOING', note: 'unrelated' },
+      },
     ]);
   });
 

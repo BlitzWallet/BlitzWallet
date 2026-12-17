@@ -20,6 +20,7 @@ import {
 } from './transactions';
 import { getLocalStorageItem, setLocalStorageItem } from '../localStorage';
 import { sparkIdFor } from './paymentMapper';
+import { RATE_MAX_INPUT_AGE_MS } from '../money';
 
 export const BTC_TO_USDB_ROUTE = 'spark:BTC->spark:USDB';
 export const USDB_TO_BTC_ROUTE = 'spark:USDB->spark:BTC';
@@ -27,6 +28,10 @@ export const USDB_TO_BTC_ROUTE = 'spark:USDB->spark:BTC';
 const CREATE_ATTEMPTS = 3;
 const MIN_QUOTE_LIFETIME_MS = 15_000;
 const PRICE_TOLERANCE = 0.99;
+// marketGuard (auto-convert, no reviewed estimate): the quote's guaranteed
+// output must be at least 97% of the fresh market rate. Tunable: if Orchestra
+// fees on small amounts exceed ~2%, auto-converts fail safe (funds stay BTC).
+const MARKET_TOLERANCE_PCT = 97;
 // Headroom when re-sizing a quote that can't cover `requiredOut`.
 const RESIZE_PAD = 1.002;
 // A re-size never deposits more than this multiple of the approved amount, so
@@ -45,12 +50,23 @@ export const setSwapAuthKeys = ({ contactsPrivateKey, publicKey }) => {
 };
 
 // Micro-dollars per sat (same unit as the old pool's currentPriceAInB).
+// `fetchedAt` is the rate's quote time: without it the rate is never used as
+// a price reference (marketGuard).
 let swapMarketPrice = 0;
-export const setSwapMarketPrice = priceAInB => {
+let swapMarketPriceAt = 0;
+export const setSwapMarketPrice = (priceAInB, fetchedAt) => {
   const price = Number(priceAInB);
   swapMarketPrice = Number.isFinite(price) && price > 0 ? price : 0;
+  const at = Number(fetchedAt);
+  swapMarketPriceAt = swapMarketPrice && at > 0 ? at : 0;
 };
 export const getSwapMarketPrice = () => swapMarketPrice;
+const freshSwapMarketPrice = () =>
+  swapMarketPrice &&
+  swapMarketPriceAt &&
+  Date.now() - swapMarketPriceAt <= RATE_MAX_INPUT_AGE_MS
+    ? swapMarketPrice
+    : 0;
 
 // Mainnet Spark address (same shape the backend enforces). Every deposit the
 // device sends goes to an address the backend supplied, so check its form.
@@ -328,6 +344,7 @@ export const runSwap = async (
     expectedOut,
     requiredOut,
     maxAmountIn,
+    marketGuard = false,
     onQuote,
     onDeposit,
     waitMs = 90_000,
@@ -388,6 +405,20 @@ export const runSwap = async (
       swap = quoted.swap;
     }
     if (quoteFloor(swap) < need) {
+      return failure('price_changed', { swapId: swap.swapId });
+    }
+  }
+  if (marketGuard) {
+    const price = freshSwapMarketPrice();
+    if (!price) return failure('price_unavailable', { swapId: swap.swapId });
+    // BTC->USDB: sats x micros/sat; USDB->BTC: micros / (micros/sat). Floored.
+    const amount = Number(amountInStr);
+    const floor = Math.floor(
+      isUsdbSource
+        ? (amount * MARKET_TOLERANCE_PCT) / (price * 100)
+        : (amount * price * MARKET_TOLERANCE_PCT) / 100,
+    );
+    if (quoteFloor(swap) < floor) {
       return failure('price_changed', { swapId: swap.swapId });
     }
   }

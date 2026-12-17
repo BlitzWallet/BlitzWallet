@@ -427,6 +427,8 @@ export function FlashnetProvider({ children }) {
         {
           tokenAddress: USD_ASSET_ADDRESS,
           amountSats: amountSats,
+          // No user reviewed this quote: bind it to the fresh market rate.
+          marketGuard: true,
           onQuote: async (swap, { depositIntentId } = {}) => {
             const saved = await updateSparkTransactionDetails(sparkRequestID, {
               autoSwapId: swap.swapId,
@@ -725,7 +727,7 @@ export function FlashnetProvider({ children }) {
   }, [appState, sparkInformation.didConnect, poolInfo?.currentPriceAInB]);
 
   useEffect(() => {
-    setSwapMarketPrice(poolInfo.currentPriceAInB);
+    setSwapMarketPrice(poolInfo.currentPriceAInB, poolInfo.fetchedAt);
   }, [poolInfo]);
 
   useEffect(() => {

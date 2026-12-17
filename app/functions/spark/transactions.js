@@ -2240,7 +2240,7 @@ export const deleteLeadlessSwapGroups = async () =>
 // the unlabeled copy. Folds the app row's details into the Breez row and drops
 // it. Only rows the Breez row itself points at (breezPaymentId) are merged;
 // a "hash:vout" row ingest kept for a second output has its own breezPaymentId.
-export const TOKEN_ID_DUPLICATES_SQL = `SELECT a.sparkID AS dupId, b.sparkID AS bareId
+export const TOKEN_ID_DUPLICATES_SQL = `SELECT a.sparkID AS dupId, b.sparkID AS bareId, a.accountId AS accountId
   FROM ${SPARK_TRANSACTIONS_TABLE_NAME} a
   JOIN ${SPARK_TRANSACTIONS_TABLE_NAME} b
     ON b.sparkID = substr(a.sparkID, 1, instr(a.sparkID, ':') - 1)
@@ -2250,28 +2250,37 @@ export const TOKEN_ID_DUPLICATES_SQL = `SELECT a.sparkID AS dupId, b.sparkID AS 
     AND json_extract(a.details, '$.breezPaymentId') IS NULL
     AND json_extract(b.details, '$.breezPaymentId') = a.sparkID`;
 
+// sparkID is only unique per account (the same token tx hash is a row in both
+// accounts of an own-account transfer), so every write is account-scoped.
+// Params: [dupId, accountId, bareId, accountId].
+export const MERGE_TOKEN_ID_DUPLICATE_SQL = `UPDATE ${SPARK_TRANSACTIONS_TABLE_NAME}
+  SET details = json_patch(details,
+    (SELECT details FROM ${SPARK_TRANSACTIONS_TABLE_NAME} WHERE sparkID = ? AND accountId = ?))
+  WHERE sparkID = ? AND accountId = ?`;
+// Params: [dupId, accountId].
+export const DELETE_TOKEN_ID_DUPLICATE_SQL = `DELETE FROM ${SPARK_TRANSACTIONS_TABLE_NAME}
+  WHERE sparkID = ? AND accountId = ?`;
+
 export const mergeTokenIdDuplicates = async () =>
   runSerializedSparkDbWrite(async () => {
     try {
       await ensureSparkDatabaseReady();
-      const rows =
-        (await sqlLiteDB.getAllAsync(TOKEN_ID_DUPLICATES_SQL)) || [];
+      const rows = (await sqlLiteDB.getAllAsync(TOKEN_ID_DUPLICATES_SQL)) || [];
       if (!rows.length) return 0;
 
       await sqlLiteDB.execAsync('BEGIN TRANSACTION');
       try {
-        for (const { dupId, bareId } of rows) {
-          await sqlLiteDB.runAsync(
-            `UPDATE ${SPARK_TRANSACTIONS_TABLE_NAME}
-               SET details = json_patch(details,
-                 (SELECT details FROM ${SPARK_TRANSACTIONS_TABLE_NAME} WHERE sparkID = ?))
-             WHERE sparkID = ?`,
-            [dupId, bareId],
-          );
-          await sqlLiteDB.runAsync(
-            `DELETE FROM ${SPARK_TRANSACTIONS_TABLE_NAME} WHERE sparkID = ?`,
-            [dupId],
-          );
+        for (const { dupId, bareId, accountId } of rows) {
+          await sqlLiteDB.runAsync(MERGE_TOKEN_ID_DUPLICATE_SQL, [
+            dupId,
+            accountId,
+            bareId,
+            accountId,
+          ]);
+          await sqlLiteDB.runAsync(DELETE_TOKEN_ID_DUPLICATE_SQL, [
+            dupId,
+            accountId,
+          ]);
         }
         await sqlLiteDB.execAsync('COMMIT');
       } catch (error) {

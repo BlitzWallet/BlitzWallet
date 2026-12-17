@@ -264,6 +264,7 @@ export const executeSwap = async (
     minAmountOut,
     requiredOut,
     maxAmountIn,
+    marketGuard,
     onQuote,
     onDeposit,
   },
@@ -281,6 +282,7 @@ export const executeSwap = async (
       expectedOut: minAmountOut,
       requiredOut,
       maxAmountIn,
+      marketGuard,
       onQuote,
       onDeposit,
     });

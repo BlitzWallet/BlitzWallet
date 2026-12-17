@@ -309,7 +309,6 @@ export default function SwapFlowHalfModal({
         assetOutAddress,
         amountIn: amountInSmallestUnits,
       });
-      console.log(result);
 
       if (uuid !== currentRequetId.current) {
         console.log('New request created, blocking...');

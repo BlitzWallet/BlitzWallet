@@ -23,6 +23,14 @@ jest.mock(
     ({ iconName }) =>
       `ICON_${iconName}`,
 );
+jest.mock(
+  '../../../app/functions/CustomElements/redesign/EmptyState',
+  () =>
+    ({ icon, title, sub }) => {
+      const { Text } = require('react-native');
+      return <Text>{`ICON_${icon} ${title} ${sub}`}</Text>;
+    },
+);
 jest.mock('../../../app/constants', () => ({ FONT: {}, TYPE: {} }));
 
 const SwapSuccess =
