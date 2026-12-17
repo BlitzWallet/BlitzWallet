@@ -123,6 +123,8 @@
 	<string>Allow $(PRODUCT_NAME) to use your location</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Allow $(PRODUCT_NAME) to use your location</string>
+	<key>NSMotionUsageDescription</key>
+	<string>Blitz Wallet uses motion data to detect device orientation so the camera displays correctly when scanning QR codes.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Blitz Wallet needs photo library access to select contact images and read payment QR codes.</string>
 	<key>RCTNewArchEnabled</key>
