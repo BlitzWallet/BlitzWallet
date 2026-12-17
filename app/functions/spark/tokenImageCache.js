@@ -12,8 +12,13 @@ import { getLocalStorageItem, setLocalStorageItem } from '../localStorage';
 // context-store/imageCache.js).
 const isWeb = () => Platform.OS === 'web';
 const getFileDir = () => cacheDirectory + 'tokenImages/';
-const CACHE_KEY = tokenId => `BLITZ_TOKEN_IMG/${tokenId}`;
-const EXTENSIONS = ['jpg', 'png'];
+const CACHE_KEY = tokenId => `BLITZ_TOKEN_IMG_V2/${tokenId}`;
+const IMAGE_PATHS = [
+  { dir: 'MAINNET/', ext: 'png' },
+  { dir: 'MAINNET/', ext: 'jpg' },
+  { dir: '', ext: 'jpg' },
+  { dir: '', ext: 'png' },
+];
 // How long to trust a "no image exists" result before re-checking the network.
 const NEGATIVE_TTL = 7 * 24 * 60 * 60 * 1000; // 7 days
 // Bounds batch lookups so a huge tokenId list (e.g. from a crafted token
@@ -57,8 +62,8 @@ async function loadTokenImage(tokenId) {
     }
 
     let hadError = false;
-    for (const ext of EXTENSIONS) {
-      const url = `https://tokens.sparkscan.io/${tokenId}.${ext}`;
+    for (const { dir, ext } of IMAGE_PATHS) {
+      const url = `https://tokens.sparkscan.io/${dir}${tokenId}.${ext}`;
       try {
         const response = await fetch(url, { method: 'HEAD' });
         if (!response.ok) continue;
@@ -66,7 +71,11 @@ async function loadTokenImage(tokenId) {
         if (isWeb()) {
           await setLocalStorageItem(
             key,
-            JSON.stringify({ localUri: url, exists: true, checkedAt: Date.now() }),
+            JSON.stringify({
+              localUri: url,
+              exists: true,
+              checkedAt: Date.now(),
+            }),
           );
           return url;
         }
@@ -87,7 +96,7 @@ async function loadTokenImage(tokenId) {
       }
     }
 
-    // Only a clean "not found" on every extension earns the negative TTL; a
+    // Only a clean "not found" on every path earns the negative TTL; a
     // network error must not suppress retries for days.
     if (hadError) return null;
     await setLocalStorageItem(

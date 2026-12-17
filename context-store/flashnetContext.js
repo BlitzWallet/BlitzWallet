@@ -22,6 +22,7 @@ import { useAppStatus } from './appStatus';
 import { useSparkWallet } from './sparkContext';
 import { useActiveCustodyAccount } from './activeAccount';
 import {
+  checkSendIntentStatus,
   getSingleTxDetails,
   getSparkPaymentStatus,
 } from '../app/functions/spark';
@@ -36,6 +37,7 @@ import { useKeysContext } from './keys';
 import {
   bulkUpdateSparkTransactions,
   deleteUnpaidSparkLightningTransaction,
+  getBulkSparkTransactions,
   flashnetAutoSwapsEventListener,
   getPendingAutoSwaps,
   getSingleSparkLightningRequest,
@@ -58,10 +60,38 @@ const MAX_SWAP_RETRIES = 10;
 const ROUTES_REFRESH_MS = 60_000;
 const ROUTES_RETRY_MS = 30_000;
 
-// A request that already has a swap quote is never re-executed blindly: the
-// swap service says whether its deposit landed. Returns true only when a new
-// swap is safe (no deposit reached the service, or it was refunded).
 const DEPOSIT_GRACE_MS = 10 * 60_000;
+const AUTO_SWAP_TRACK_MS = 7 * 24 * 60 * 60 * 1000;
+const REFUND_CLOCK_SKEW_MS = 60_000;
+
+const verifiedRefundRow = async (swap, details) => {
+  const refundId = swap.refundTxId;
+  if (!refundId || typeof refundId !== 'string') return null;
+  if ((details.autoSwapRefundIds || []).includes(refundId)) return null;
+  const deposited = Number(details.autoSwapAmountIn);
+  if (!(deposited > 0) || !details.autoSwapQuotedAt) return null;
+  const row = (await getBulkSparkTransactions([refundId]))?.get?.(refundId);
+  if (!row || row.paymentStatus !== 'completed') return null;
+  let d;
+  try {
+    d = JSON.parse(row.details || '{}');
+  } catch {
+    return null;
+  }
+  const amount = Number(d.amount);
+  if (
+    d.direction !== 'INCOMING' ||
+    d.isLRC20Payment ||
+    !(amount > 0) ||
+    amount > deposited ||
+    !(Number(d.time) >= details.autoSwapQuotedAt - REFUND_CLOCK_SKEW_MS) ||
+    (d.autoSwapRefundFor && d.autoSwapRefundFor !== details.autoSwapId)
+  ) {
+    return null;
+  }
+  return row;
+};
+
 export const resolveRecordedAutoSwap = async (sparkID, details) => {
   const swap = await getSwap({ swapId: details.autoSwapId });
   if (!swap || swap.error) return false; // unknown: ask again next tick
@@ -72,24 +102,73 @@ export const resolveRecordedAutoSwap = async (sparkID, details) => {
     });
     return false;
   };
-  // completed, or failed (funds held by the service for recovery): never
-  // swap this payment again.
-  if (swap.status === 'completed' || swap.status === 'failed') return done();
-  const neverDeposited =
-    swap.status === 'expired' ||
-    (swap.status === 'awaiting_deposit' &&
-      !details.autoSwapDepositTxId &&
-      Date.now() > (details.autoSwapExpiresAt || 0) + DEPOSIT_GRACE_MS);
-  if (swap.status === 'refunded' || neverDeposited) {
-    await updateSparkTransactionDetails(sparkID, {
+  const retry = async (extra = {}) => {
+    const saved = await updateSparkTransactionDetails(sparkID, {
       autoSwapId: null,
       autoSwapExpiresAt: null,
       autoSwapDepositTxId: null,
+      autoSwapIntentId: null,
+      autoSwapAmountIn: null,
+      autoSwapQuotedAt: null,
       swapExecuting: false,
+      ...extra,
     });
-    return true;
+    return saved !== false;
+  };
+  const expiresAt = Number(details.autoSwapExpiresAt) || 0;
+  // No proof either way for too long: stop asking, never re-swap.
+  const waitOrGiveUp = () =>
+    Date.now() > expiresAt + AUTO_SWAP_TRACK_MS ? done() : false;
+
+  // Delivered, or ended with the funds held/returned by the service: this
+  // receive is never swapped again on the remote word alone.
+  if (['completed', 'failed', 'expired'].includes(swap.status)) return done();
+
+  if (swap.status === 'refunded') {
+    const row = await verifiedRefundRow(swap, details);
+    if (!row) return waitOrGiveUp();
+    // Claim the refund so no other receive's swap can count it too.
+    try {
+      await bulkUpdateSparkTransactions([
+        {
+          id: row.sparkID,
+          paymentStatus: row.paymentStatus,
+          paymentType: row.paymentType,
+          accountId: row.accountId,
+          updateOnly: true,
+          details: { autoSwapRefundFor: details.autoSwapId },
+        },
+      ]);
+    } catch {
+      return false;
+    }
+    return retry({
+      autoSwapRefundIds: [
+        ...(details.autoSwapRefundIds || []),
+        swap.refundTxId,
+      ],
+    });
   }
-  return false; // processing / refunding / deposit not seen yet: wait
+
+  if (swap.status === 'awaiting_deposit') {
+    // A recorded deposit is the poller's (it resubmits it to the service).
+    if (details.autoSwapDepositTxId) return false;
+    // The deposit may still be in flight until well past the quote's expiry.
+    if (Date.now() <= expiresAt + DEPOSIT_GRACE_MS) return false;
+    // Quotes recorded before deposits carried an intent id can't be proven.
+    if (!details.autoSwapIntentId) return done();
+    const { status } = await checkSendIntentStatus({
+      intentId: details.autoSwapIntentId,
+    });
+    // The intent row is written before any send, in the same database as this
+    // request, so 'failed' (abandoned / never sent) proves nothing left.
+    if (status === 'failed') return retry();
+    // The deposit left but the service has no order: resolveUnknownSwapDeposits
+    // writes its row and the poller resubmits it. Never send again.
+    if (status === 'completed' || status === 'pending') return done();
+    return waitOrGiveUp(); // unknown: keep the evidence, ask again
+  }
+  return false; // processing / refunding: wait
 };
 
 export function FlashnetProvider({ children }) {
@@ -105,6 +184,7 @@ export function FlashnetProvider({ children }) {
       isFreshRate(usdFiatStats, 'USD', Date.now(), RATE_MAX_INPUT_AGE_MS)
         ? {
             currentPriceAInB: usdFiatStats.value / 100,
+            fetchedAt: usdFiatStats.fetchedAt,
           }
         : {},
     [usdFiatStats],
@@ -338,17 +418,22 @@ export function FlashnetProvider({ children }) {
         swapAmount: amountSats,
       });
 
-      // Execute the swap. The quote is recorded on the request before any
-      // funds move, so a restart never re-swaps a deposited payment.
+      // Execute the swap. The quote and the deposit's send-intent id are
+      // recorded on the request before any funds move, so a restart can prove
+      // whether the deposit left (resolveRecordedAutoSwap) and never re-swaps
+      // a deposited payment.
       const result = await swapBitcoinToToken(
         currentWalletMnemoincRef.current,
         {
           tokenAddress: USD_ASSET_ADDRESS,
           amountSats: amountSats,
-          onQuote: async swap => {
+          onQuote: async (swap, { depositIntentId } = {}) => {
             const saved = await updateSparkTransactionDetails(sparkRequestID, {
               autoSwapId: swap.swapId,
               autoSwapExpiresAt: swap.expiresAt,
+              autoSwapIntentId: depositIntentId ?? null,
+              autoSwapAmountIn: swap.amountIn,
+              autoSwapQuotedAt: Date.now(),
             });
             if (!saved) throw new Error('could not record auto-swap quote');
           },
@@ -404,18 +489,21 @@ export function FlashnetProvider({ children }) {
       } else {
         console.error('Auto-swap failed:', result.error);
 
-        if (outboundTransferId) {
-          removeActiveSwap(sparkRequestID);
-        }
-
-        // Not executing any more. With no deposit, forget the quote so the
-        // monitor retries; once funds moved (refunded/failed/expired), keep it:
-        // the monitor asks the swap service before any retry.
+        // Not executing any more. Only a run that reports provably no deposit
+        // (fundsMoved === false) forgets the quote so the monitor retries;
+        // otherwise (funds moved, or an unexpected error with no verdict) the
+        // quote stays and the monitor needs proof before any retry.
         await updateSparkTransactionDetails(sparkRequestID, {
           swapExecuting: false,
-          ...(result.fundsMoved
-            ? {}
-            : { autoSwapId: null, autoSwapExpiresAt: null }),
+          ...(result.fundsMoved === false
+            ? {
+                autoSwapId: null,
+                autoSwapExpiresAt: null,
+                autoSwapIntentId: null,
+                autoSwapAmountIn: null,
+                autoSwapQuotedAt: null,
+              }
+            : {}),
         });
 
         triggeredSwapsRef.current.delete(sparkRequestID);

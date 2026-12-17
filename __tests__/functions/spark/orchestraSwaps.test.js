@@ -24,6 +24,7 @@ jest.mock('../../../app/functions/spark/waitForSwapCompletion', () => ({
 }));
 jest.mock('../../../app/functions/spark/transactions', () => ({
   bulkUpdateSparkTransactions: jest.fn(async () => {}),
+  getBulkSparkTransactions: jest.fn(async () => new Map()),
 }));
 jest.mock('../../../app/functions/gift/deriveGiftWallet', () => ({
   getSparkIdentityPublicKey: jest.fn(async () => ({ publicKeyHex: 'acct' })),
@@ -424,7 +425,7 @@ describe('runSwap (audit fixes)', () => {
     backend({
       createSwap: p =>
         ++n === 1
-          ? quote({ amountIn: '5000', minAmountOut: '2900000' })
+          ? quote({ amountIn: '5000', minAmountOut: '2950000' })
           : quote({
               swapId: 'sw_2',
               amountIn: p.amountIn,
@@ -441,10 +442,35 @@ describe('runSwap (audit fixes)', () => {
     });
     expect(res.didWork).toBe(true);
     const resized = calls('createSwap')[1][1].amountIn;
-    // 5000 * 3_000_000 / 2_900_000 * 1.002 -> 5183
-    expect(resized).toBe('5183');
+    // 5000 * 3_000_000 / 2_950_000 * 1.002 -> 5095
+    expect(resized).toBe('5095');
     expect(sendSparkPayment).toHaveBeenCalledTimes(1);
-    expect(sendSparkPayment.mock.calls[0][0].amountSats).toBe(5183);
+    expect(sendSparkPayment.mock.calls[0][0].amountSats).toBe(5095);
+  });
+
+  it('requiredOut: an anomalous quote floor never re-sizes past 3% of the approved amount', async () => {
+    let n = 0;
+    backend({
+      createSwap: p =>
+        ++n === 1
+          ? quote({ amountIn: '5000', minAmountOut: '1' })
+          : quote({
+              swapId: 'sw_2',
+              amountIn: p.amountIn,
+              minAmountOut: '3010000',
+            }),
+      getSwap: orderOnly({ swapId: 'sw_2' }),
+    });
+    const res = await runSwap('m', {
+      routeId: BTC_TO_USDB_ROUTE,
+      amountIn: 5000,
+      requiredOut: 3_000_000,
+      maxAmountIn: 1_000_000,
+      ...FAST,
+    });
+    expect(res.didWork).toBe(true);
+    expect(calls('createSwap')[1][1].amountIn).toBe('5150');
+    expect(sendSparkPayment.mock.calls[0][0].amountSats).toBe(5150);
   });
 
   it('requiredOut: sends nothing when even the balance-capped quote falls short', async () => {
@@ -539,5 +565,308 @@ describe('runSwap (audit fixes)', () => {
     await resolveUnknownSwapDeposits('acct');
     expect(checkSendIntentStatus).toHaveBeenCalledTimes(1);
     expect(bulkUpdateSparkTransactions).not.toHaveBeenCalled();
+  });
+});
+
+// Remediation (SEC-02 / F-04 / SEC-03 / 2.6): recovery evidence is persisted
+// before any deposit, the deposit uses a fixed send-intent id, quotes are
+// checked against a price reference before any send, and token payouts are
+// recorded under the id ingest uses.
+describe('runSwap (remediation)', () => {
+  const { checkSendIntentStatus } = require('../../../app/functions/spark');
+  const localStorage = require('../../../app/functions/localStorage');
+  const {
+    resolveUnknownSwapDeposits,
+    setSwapMarketPrice,
+  } = require('../../../app/functions/spark/orchestraSwaps');
+  const {
+    getBulkSparkTransactions,
+  } = require('../../../app/functions/spark/transactions');
+  const entries = () =>
+    JSON.parse(localStorage.__store.unknownSwapDeposits || '{}');
+  const hasUnresolvedSwapDeposit = async swapId =>
+    Object.values(entries()).some(e => e.swap?.swapId === swapId);
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    for (const k of Object.keys(localStorage.__store))
+      delete localStorage.__store[k];
+    setSwapAuthKeys({ contactsPrivateKey: 'priv', publicKey: 'pub' });
+    setSwapMarketPrice(0);
+    getSparkAddress.mockResolvedValue({ didWork: true, response: 'own-addr' });
+    sendSparkPayment.mockResolvedValue({
+      didWork: true,
+      response: { id: 'dep-btc' },
+    });
+    sendSparkTokens.mockResolvedValue({ didWork: true, response: 'dep-usdb' });
+    waitForSwapCompletion.mockResolvedValue(undefined);
+    bulkUpdateSparkTransactions.mockResolvedValue(undefined);
+  });
+
+  describe('deposit recovery evidence', () => {
+    it('records the deposit (keyed by its fixed intent id) before sending, and the send uses that id', async () => {
+      backend({
+        createSwap: quote(),
+        getSwap: quote({ status: 'processing' }),
+      });
+      let atSend;
+      sendSparkPayment.mockImplementationOnce(async args => {
+        atSend = { args, entries: entries() };
+        return { didWork: true, response: { id: 'dep-btc' } };
+      });
+      const onQuote = jest.fn();
+      await runSwap('m', {
+        routeId: BTC_TO_USDB_ROUTE,
+        amountIn: 5000,
+        onQuote,
+        ...FAST,
+      });
+      expect(onQuote).toHaveBeenCalledWith(
+        expect.objectContaining({ swapId: 'sw_1' }),
+        { depositIntentId: 'uuid-1' },
+      );
+      expect(atSend.args.intentId).toBe('uuid-1');
+      expect(atSend.entries['uuid-1']).toMatchObject({
+        accountId: 'acct',
+        swap: expect.objectContaining({ swapId: 'sw_1' }),
+      });
+    });
+
+    it('sends nothing when the recovery entry cannot be persisted', async () => {
+      backend({ createSwap: quote() });
+      localStorage.setLocalStorageItem.mockRejectedValueOnce(new Error('disk'));
+      const res = await runSwap('m', {
+        routeId: BTC_TO_USDB_ROUTE,
+        amountIn: 5000,
+        ...FAST,
+      });
+      expect(res).toMatchObject({
+        reason: 'persist_failed',
+        fundsMoved: false,
+      });
+      expect(sendSparkPayment).not.toHaveBeenCalled();
+    });
+
+    it('a provably failed send drops the entry', async () => {
+      backend({ createSwap: quote() });
+      sendSparkPayment.mockResolvedValueOnce({
+        didWork: false,
+        outcome: 'failed',
+      });
+      const res = await runSwap('m', {
+        routeId: BTC_TO_USDB_ROUTE,
+        amountIn: 5000,
+        ...FAST,
+      });
+      expect(res).toMatchObject({
+        reason: 'deposit_failed',
+        fundsMoved: false,
+      });
+      expect(entries()).toEqual({});
+    });
+
+    it('a written deposit row drops the entry', async () => {
+      backend({
+        createSwap: quote(),
+        getSwap: quote({ status: 'processing' }),
+      });
+      await runSwap('m', {
+        routeId: BTC_TO_USDB_ROUTE,
+        amountIn: 5000,
+        ...FAST,
+      });
+      expect(entries()).toEqual({});
+      expect(await hasUnresolvedSwapDeposit('sw_1')).toBe(false);
+    });
+
+    it('app killed between the send and the row: the entry survives and the row is written once', async () => {
+      backend({
+        createSwap: quote(),
+        getSwap: quote({ status: 'processing' }),
+      });
+      // The row write fails (stands in for the process dying right after the send).
+      bulkUpdateSparkTransactions.mockRejectedValueOnce(new Error('killed'));
+      const res = await runSwap('m', {
+        routeId: BTC_TO_USDB_ROUTE,
+        amountIn: 5000,
+        ...FAST,
+      });
+      expect(res.pending).toBe(true);
+      expect(await hasUnresolvedSwapDeposit('sw_1')).toBe(true);
+      expect(sendSparkPayment).toHaveBeenCalledTimes(1);
+
+      checkSendIntentStatus.mockResolvedValue({
+        status: 'completed',
+        payment: { id: 'dep-btc' },
+      });
+      await resolveUnknownSwapDeposits('acct');
+      const writes = bulkUpdateSparkTransactions.mock.calls.filter(
+        c => c[0][0].id === 'dep-btc' && c[0][0].paymentStatus === 'pending',
+      );
+      expect(writes.length).toBe(2); // the failed write + the recovery write
+      expect(entries()).toEqual({});
+      // Repeated restore passes are no-ops.
+      await resolveUnknownSwapDeposits('acct');
+      await resolveUnknownSwapDeposits('acct');
+      expect(checkSendIntentStatus).toHaveBeenCalledTimes(1);
+      expect(sendSparkPayment).toHaveBeenCalledTimes(1);
+    });
+
+    it('never rewrites a deposit row that already exists (it may be completed)', async () => {
+      backend({ createSwap: quote() });
+      sendSparkPayment.mockResolvedValueOnce({
+        didWork: false,
+        outcome: 'unknown',
+      });
+      await runSwap('m', {
+        routeId: BTC_TO_USDB_ROUTE,
+        amountIn: 5000,
+        ...FAST,
+      });
+      getBulkSparkTransactions.mockResolvedValueOnce(
+        new Map([
+          ['dep-late', { sparkID: 'dep-late', paymentStatus: 'completed' }],
+        ]),
+      );
+      checkSendIntentStatus.mockResolvedValueOnce({
+        status: 'completed',
+        payment: { id: 'dep-late' },
+      });
+      await resolveUnknownSwapDeposits('acct');
+      expect(bulkUpdateSparkTransactions).not.toHaveBeenCalled();
+      expect(entries()).toEqual({});
+    });
+
+    it('only resolves entries of the given wallet', async () => {
+      backend({ createSwap: quote() });
+      sendSparkPayment.mockResolvedValueOnce({
+        didWork: false,
+        outcome: 'unknown',
+      });
+      await runSwap('m', {
+        routeId: BTC_TO_USDB_ROUTE,
+        amountIn: 5000,
+        ...FAST,
+      });
+      await resolveUnknownSwapDeposits('other-wallet');
+      expect(checkSendIntentStatus).not.toHaveBeenCalled();
+      expect(await hasUnresolvedSwapDeposit('sw_1')).toBe(true);
+    });
+  });
+
+  describe('price protection', () => {
+    // quote(): 5000 sats -> 3,000,000 micro-USD, i.e. 600 micros/sat.
+    const run = (over, opts) => {
+      backend({
+        createSwap: quote(over),
+        getSwap: quote({ status: 'processing' }),
+      });
+      return runSwap('m', {
+        routeId: BTC_TO_USDB_ROUTE,
+        amountIn: 5000,
+        ...FAST,
+        ...opts,
+      });
+    };
+
+    it('manual swap: a quote exactly at 99% of the reviewed estimate proceeds', async () => {
+      await run({ estimatedOut: '2970000' }, { expectedOut: 3_000_000 });
+      expect(sendSparkPayment).toHaveBeenCalledTimes(1);
+    });
+
+    it('manual swap: a quote above the reviewed estimate proceeds', async () => {
+      await run({ estimatedOut: '3100000' }, { expectedOut: 3_000_000 });
+      expect(sendSparkPayment).toHaveBeenCalledTimes(1);
+    });
+
+    it('manual swap: one unit under the 99% floor sends nothing', async () => {
+      const res = await run(
+        { estimatedOut: '2969999' },
+        { expectedOut: 3_000_000 },
+      );
+      expect(res).toMatchObject({ reason: 'price_changed', fundsMoved: false });
+      expect(sendSparkPayment).not.toHaveBeenCalled();
+    });
+
+    it('auto-convert: no market rate sends nothing', async () => {
+      const res = await run({}, { marketGuard: true });
+      expect(res).toMatchObject({
+        reason: 'price_unavailable',
+        fundsMoved: false,
+      });
+      expect(sendSparkPayment).not.toHaveBeenCalled();
+    });
+
+    it('auto-convert: a stale market rate sends nothing', async () => {
+      setSwapMarketPrice(600, Date.now() - 16 * 60_000);
+      const res = await run({}, { marketGuard: true });
+      expect(res.reason).toBe('price_unavailable');
+      expect(sendSparkPayment).not.toHaveBeenCalled();
+    });
+
+    it('auto-convert: a rate without a fetch time is never a reference', async () => {
+      setSwapMarketPrice(600);
+      const res = await run({}, { marketGuard: true });
+      expect(res.reason).toBe('price_unavailable');
+    });
+
+    it('auto-convert: guaranteed output at the 97% market floor proceeds', async () => {
+      setSwapMarketPrice(600, Date.now());
+      await run({ minAmountOut: '2910000' }, { marketGuard: true });
+      expect(sendSparkPayment).toHaveBeenCalledTimes(1);
+    });
+
+    it('auto-convert: guaranteed output under the market floor sends nothing (floor, not estimate)', async () => {
+      setSwapMarketPrice(600, Date.now());
+      const res = await run(
+        { estimatedOut: '3000000', minAmountOut: '2909999' },
+        { marketGuard: true },
+      );
+      expect(res).toMatchObject({ reason: 'price_changed', fundsMoved: false });
+      expect(sendSparkPayment).not.toHaveBeenCalled();
+    });
+
+    it('USDB -> BTC: the floor converts micro-USD to sats', async () => {
+      setSwapMarketPrice(600, Date.now()); // 3,000,000 micros -> 5000 sats
+      backend({
+        createSwap: quote({
+          routeId: USDB_TO_BTC_ROUTE,
+          amountIn: '3000000',
+          estimatedOut: '4849',
+        }),
+      });
+      const res = await runSwap('m', {
+        routeId: USDB_TO_BTC_ROUTE,
+        amountIn: 3_000_000,
+        marketGuard: true,
+        ...FAST,
+      });
+      expect(res.reason).toBe('price_changed'); // floor is 4850
+      expect(sendSparkTokens).not.toHaveBeenCalled();
+    });
+  });
+
+  it('a BTC -> USDB token payout is recorded under its bare tx hash (the ingest row id)', async () => {
+    backend({
+      createSwap: quote(),
+      getSwap: done({ destinationTxId: null }),
+    });
+    waitForSwapCompletion.mockResolvedValueOnce({
+      id: 'payouthash:1',
+      method: 'token',
+      status: 'completed',
+      details: { txHash: 'payouthash' },
+    });
+    const res = await runSwap('m', {
+      routeId: BTC_TO_USDB_ROUTE,
+      amountIn: 5000,
+      ...FAST,
+    });
+    expect(res.swap.destinationTxId).toBe('payouthash');
+    expect(waitForSwapCompletion).toHaveBeenCalledWith(
+      'm',
+      '',
+      expect.objectContaining({ token: true }),
+    );
   });
 });

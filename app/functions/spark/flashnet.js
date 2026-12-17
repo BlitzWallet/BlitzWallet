@@ -129,6 +129,7 @@ const SWAP_ERROR_KEYS = {
   invalid_recipient: 'simulationError',
   idempotency_conflict: 'simulationError',
   price_changed: 'simulationError',
+  price_unavailable: 'serviceUnavailableDesc',
   persist_failed: 'fullSwapError',
   // order outcomes
   refunded: 'swapFailedBackupError',
@@ -268,7 +269,11 @@ export const executeSwap = async (
   },
 ) => {
   const routeId = routeIdFor(assetInAddress, assetOutAddress);
-  if (!routeId) return swapFailure('executeSwap', 'unsupported_route');
+  if (!routeId)
+    return {
+      ...swapFailure('executeSwap', 'unsupported_route'),
+      fundsMoved: false,
+    };
   try {
     const result = await runSwap(mnemonic, {
       routeId,
@@ -285,7 +290,7 @@ export const executeSwap = async (
         didWork: false,
         error: swapErrorMessage(code),
         ...(result.pending && { pending: true }),
-        ...(result.fundsMoved && { fundsMoved: true }),
+        fundsMoved: !!result.fundsMoved,
         ...(result.swapId && { swapId: result.swapId }),
         ...(result.outcome && { outcome: result.outcome }),
         details: { operation: 'executeSwap', code, reason: result.reason },

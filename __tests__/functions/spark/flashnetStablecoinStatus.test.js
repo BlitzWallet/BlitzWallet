@@ -9,6 +9,7 @@ jest.mock('../../../app/functions/spark/walletRuntime', () => ({}));
 jest.mock('../../../app/functions/spark/paymentIngest', () => ({}));
 jest.mock('../../../app/functions/spark/transactions', () => ({
   bulkUpdateSparkTransactions: jest.fn(async () => {}),
+  getBulkSparkTransactions: jest.fn(async () => new Map()),
 }));
 jest.mock('../../../db/handleBackend', () => ({
   __esModule: true,
@@ -16,6 +17,7 @@ jest.mock('../../../db/handleBackend', () => ({
 }));
 
 jest.mock('../../../app/functions/spark/orchestraSwaps', () => ({
+  BTC_TO_USDB_ROUTE: 'spark:BTC->spark:USDB',
   getSwap: jest.fn(),
   submitSwapDeposit: jest.fn(),
   resolveUnknownSwapDeposits: jest.fn(async () => {}),
@@ -101,23 +103,143 @@ describe('checkFlashnetStablecoinStatusLogic', () => {
       expect(findPayout).toHaveBeenCalledWith({
         amount: '3000000',
         since: 1_000,
+        token: false,
       });
       expect(update.details.destinationTxId).toBe('payout-hash:0');
     });
 
-    test('refunded swap fails the row and writes the refund row', async () => {
+    // 2.6: a BTC->USDB payout is a token payment whose Breez id is hash:vout,
+    // but ingest keys its row by the bare tx hash. The swap must record that
+    // same id, or the activity list shows the payout twice.
+    test('a token payout found locally is recorded under the ingest row id (bare hash)', async () => {
+      getSwap.mockResolvedValueOnce({
+        status: 'completed',
+        destinationTxId: null,
+        amountOut: '3000000',
+      });
+      const findPayout = jest.fn(async () => ({
+        id: 'abc123:1',
+        method: 'token',
+        details: { txHash: 'abc123' },
+      }));
+      const row = {
+        ...swapRow,
+        details: {
+          ...swapRow.details,
+          createdAt: 1_000,
+          routeId: 'spark:BTC->spark:USDB',
+        },
+      };
+      const update = await checkFlashnetStablecoinStatusLogic(
+        row,
+        undefined,
+        undefined,
+        findPayout,
+      );
+      expect(findPayout).toHaveBeenCalledWith(
+        expect.objectContaining({ token: true }),
+      );
+      expect(update.details.destinationTxId).toBe('abc123');
+    });
+
+    describe("refund labels need the wallet's own incoming row (SEC-07)", () => {
       const {
         bulkUpdateSparkTransactions,
+        getBulkSparkTransactions,
       } = require('../../../app/functions/spark/transactions');
-      getSwap.mockResolvedValueOnce({
-        status: 'refunded',
-        refundTxId: 'ref-1',
+      const depositRow = {
+        ...swapRow,
+        details: { ...swapRow.details, amount: 5000, isLRC20Payment: false },
+      };
+      const localRow = details => ({
+        sparkID: 'ref-1',
+        paymentStatus: 'completed',
+        paymentType: 'spark',
+        accountId: 'acct',
+        details: JSON.stringify(details),
       });
-      const update = await checkFlashnetStablecoinStatusLogic(swapRow);
+
+      test('refunded with no local refund row stays pending and writes nothing', async () => {
+        getSwap.mockResolvedValueOnce({
+          status: 'refunded',
+          refundTxId: 'ref-1',
+        });
+        const update = await checkFlashnetStablecoinStatusLogic(depositRow);
+        expect(update.paymentStatus).toBe('pending');
+        expect(bulkUpdateSparkTransactions).not.toHaveBeenCalled();
+      });
+
+      test('refunded with a verified incoming row fails the deposit and labels that row only', async () => {
+        getSwap.mockResolvedValueOnce({
+          status: 'refunded',
+          refundTxId: 'ref-1',
+        });
+        getBulkSparkTransactions.mockResolvedValueOnce(
+          new Map([
+            ['ref-1', localRow({ direction: 'INCOMING', amount: 4990 })],
+          ]),
+        );
+        const update = await checkFlashnetStablecoinStatusLogic(depositRow);
+        expect(update.paymentStatus).toBe('failed');
+        expect(bulkUpdateSparkTransactions).toHaveBeenCalledWith([
+          expect.objectContaining({ id: 'ref-1', updateOnly: true }),
+        ]);
+      });
+
+      test.each([
+        ['outgoing', { direction: 'OUTGOING', amount: 4990 }],
+        [
+          'wrong asset',
+          { direction: 'INCOMING', amount: 4990, isLRC20Payment: true },
+        ],
+        ['more than deposited', { direction: 'INCOMING', amount: 5001 }],
+        ['zero amount', { direction: 'INCOMING', amount: 0 }],
+      ])('a %s row is never labeled a refund', async (_n, d) => {
+        getSwap.mockResolvedValueOnce({
+          status: 'refunded',
+          refundTxId: 'ref-1',
+        });
+        getBulkSparkTransactions.mockResolvedValueOnce(
+          new Map([['ref-1', localRow(d)]]),
+        );
+        const update = await checkFlashnetStablecoinStatusLogic(depositRow);
+        expect(update.paymentStatus).toBe('pending');
+        expect(bulkUpdateSparkTransactions).not.toHaveBeenCalled();
+      });
+
+      test('a token refund id given as hash:vout matches the bare-hash row', async () => {
+        getSwap.mockResolvedValueOnce({
+          status: 'refunded',
+          refundTxId: 'ref-1:0',
+        });
+        getBulkSparkTransactions.mockResolvedValueOnce(
+          new Map([['ref-1', localRow({ direction: 'INCOMING', amount: 10 })]]),
+        );
+        const update = await checkFlashnetStablecoinStatusLogic(depositRow);
+        expect(update.paymentStatus).toBe('failed');
+      });
+    });
+
+    // 2.5: an expired order ends the same way on both branches, and its row
+    // is never shown as completed.
+    test.each([
+      [
+        'swapId',
+        { swapId: 'sw_1' },
+        () => getSwap.mockResolvedValueOnce({ status: 'expired' }),
+      ],
+      [
+        'quoteId',
+        { quoteId: 'q1' },
+        () => fetchBackend.mockResolvedValueOnce({ status: 'expired' }),
+      ],
+    ])('%s row: expired fails the row', async (_n, ids, arrange) => {
+      arrange();
+      const update = await checkFlashnetStablecoinStatusLogic({
+        ...pendingRow(0),
+        details: { isFlashnetStablecoin: true, runcount: 0, ...ids },
+      });
       expect(update.paymentStatus).toBe('failed');
-      expect(bulkUpdateSparkTransactions).toHaveBeenCalledWith([
-        expect.objectContaining({ id: 'ref-1' }),
-      ]);
     });
 
     test('a still-processing swap stays pending and records the tick', async () => {

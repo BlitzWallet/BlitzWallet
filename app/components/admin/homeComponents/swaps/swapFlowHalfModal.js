@@ -17,8 +17,6 @@ import {
   handleFlashnetError,
   BTC_ASSET_ADDRESS,
   USD_ASSET_ADDRESS,
-  satsToDollars,
-  dollarsToSats,
   dollarsToMicros,
   microsToDollars,
   microsToSats,
@@ -45,7 +43,6 @@ import AnimatedStep, {
   useStepSheetHeight,
 } from '../../../../functions/CustomElements/redesign/AnimatedStep';
 import SwapChooseCurrency from './SwapChooseCurrency';
-import SwapHistory from './SwapHistory';
 import SwapAmount from './SwapAmount';
 import SwapReview from './SwapReview';
 import SwapSuccess from './SwapSuccess';
@@ -53,8 +50,7 @@ import SwapSuccess from './SwapSuccess';
 // Sheet heights from Swap.dc.html. History keeps one height while it loads
 // (a resize during a step slide-in leaves its buttons dead on iOS).
 const STEP_HEIGHTS = {
-  routeSelection: 480,
-  historyExpanded: 600,
+  routeSelection: 420,
   amountInput: 790,
   review: 640,
   confirmation: 520,
@@ -107,14 +103,14 @@ export default function SwapFlowHalfModal({
   const [isLoadingPool, setIsLoadingPool] = useState(true);
   const [poolInfo, setPoolInfo] = useState(null);
   const [simulationResult, setSimulationResult] = useState(null);
-  const [error, setError] = useState(null);
   const [priceImpact, setPriceImpact] = useState(null);
-  const [confirmedSwap, setConfirmedSwap] = useState(null);
+  const [swapPending, setSwapPending] = useState(false);
   const [lastEditedField, setLastEditedField] = useState('from');
-  const [slippagePercent, setSlippagePercent] = useState('');
   const [activePercentage, setActivePercentage] = useState(null);
   const currentRequetId = useRef(null);
   const lastSimulatedAmount = useRef(null);
+  // Translated error from the last debounced simulation, shown on Review.
+  const simulationErrorRef = useRef(null);
   const isPillPressRef = useRef(false);
   const isSwappingRef = useRef(false);
 
@@ -160,10 +156,6 @@ export default function SwapFlowHalfModal({
   // Android hardware back press — intercepts step-level navigation
   const handleBackPressAndroid = useCallback(() => {
     if (isSwappingRef.current) return true;
-    if (currentStep === 'historyExpanded') {
-      navigateToStep('routeSelection', 'backward');
-      return true;
-    }
     if (currentStep === 'amountInput') {
       if (initialFromAsset) handleBackPressFunction();
       else navigateToStep('routeSelection', 'backward');
@@ -235,9 +227,8 @@ export default function SwapFlowHalfModal({
     setToAmount('');
     setSimulationResult(null);
     setPriceImpact(null);
-    setError(null);
     setLastEditedField('from');
-    setConfirmedSwap(null);
+    setSwapPending(false);
   };
 
   // ── Simulation (migrated verbatim from SwapsPage) ────────────────────────────
@@ -254,28 +245,28 @@ export default function SwapFlowHalfModal({
         if (lastSimulatedAmount.current === fromAmount && !!toAmount.length)
           return;
         lastSimulatedAmount.current = fromAmount;
+        simulationErrorRef.current = null;
         setIsSimulating(true);
-        setError(null);
         simulateSwapAmount(fromAmount, 'from', uuid);
       } else {
+        simulationErrorRef.current = null;
         setToAmount('');
         setSimulationResult(null);
         setPriceImpact(null);
-        setError('');
         setIsSimulating(false);
       }
     } else if (lastEditedField === 'to') {
       if (toAmount.length && !isNaN(toAmount) && parseFloat(toAmount) > 0) {
         if (lastSimulatedAmount.current === toAmount && fromAmount) return;
         lastSimulatedAmount.current = toAmount;
+        simulationErrorRef.current = null;
         setIsSimulating(true);
-        setError(null);
         simulateSwapAmount(toAmount, 'to', uuid);
       } else {
+        simulationErrorRef.current = null;
         setFromAmount('');
         setSimulationResult(null);
         setPriceImpact(null);
-        setError('');
         setIsSimulating(false);
       }
     }
@@ -288,7 +279,6 @@ export default function SwapFlowHalfModal({
       return;
     }
     if (!amount) {
-      setError('');
       return;
     }
 
@@ -319,6 +309,7 @@ export default function SwapFlowHalfModal({
         assetOutAddress,
         amountIn: amountInSmallestUnits,
       });
+      console.log(result);
 
       if (uuid !== currentRequetId.current) {
         console.log('New request created, blocking...');
@@ -350,11 +341,9 @@ export default function SwapFlowHalfModal({
           });
         }
       } else {
-        const errorInfo = handleFlashnetError({
-          ...result.details,
-          error: result.error,
-        });
-        setError(true);
+        simulationErrorRef.current = result.error;
+        setSimulationResult(null);
+        setPriceImpact(null);
         if (isForwardDirection) {
           setToAmount('0');
         } else {
@@ -363,7 +352,9 @@ export default function SwapFlowHalfModal({
       }
     } catch (err) {
       console.warn('Simulate swap error:', err);
-      setError(true);
+      if (uuid !== currentRequetId.current) return;
+      setSimulationResult(null);
+      setPriceImpact(null);
       if (direction === 'from') {
         setToAmount('0');
       } else {
@@ -385,7 +376,6 @@ export default function SwapFlowHalfModal({
     currentRequetId.current = null;
     setSimulationResult(null);
     setPriceImpact(null);
-    setError(null);
   };
 
   // Step 1 currency selection — sets fromAsset, auto-sets toAsset, clears amounts
@@ -453,6 +443,14 @@ export default function SwapFlowHalfModal({
       navigateToStep('routeSelection', 'backward');
       return;
     }
+    // A failed reverse quote leaves fromAmount at '0': show why, not
+    // "invalid amount".
+    if (lastEditedField === 'to' && simulationErrorRef.current) {
+      navigate.navigate('ErrorScreen', {
+        errorMessage: simulationErrorRef.current,
+      });
+      return;
+    }
     if (!poolInfo || !fromAmount || parseFloat(fromAmount) <= 0) {
       navigate.navigate('ErrorScreen', {
         errorMessage: t('screens.inAccount.swapsPage.invalidAmount'),
@@ -498,7 +496,9 @@ export default function SwapFlowHalfModal({
 
     if (!simulationResult || !Object.keys(simulationResult).length) {
       navigate.navigate('ErrorScreen', {
-        errorMessage: t('screens.inAccount.swapsPage.simulationError'),
+        errorMessage:
+          simulationErrorRef.current ||
+          t('screens.inAccount.swapsPage.simulationError'),
       });
       return;
     }
@@ -512,7 +512,6 @@ export default function SwapFlowHalfModal({
 
     if (lastEditedField === 'to') {
       setIsSimulating(true);
-      setError(null);
 
       try {
         const isBtcToUsdb = fromAsset === 'BTC';
@@ -573,7 +572,6 @@ export default function SwapFlowHalfModal({
             ...result.details,
             error: result.error,
           });
-          setError(true);
           setIsSimulating(false);
           navigate.navigate('ErrorScreen', {
             errorMessage: errorInfo.userMessage || result.error,
@@ -581,7 +579,6 @@ export default function SwapFlowHalfModal({
         }
       } catch (err) {
         console.warn('Re-simulate swap error:', err);
-        setError(true);
         setIsSimulating(false);
         navigate.navigate('ErrorScreen', {
           errorMessage: t('screens.inAccount.swapsPage.simulationError'),
@@ -622,7 +619,6 @@ export default function SwapFlowHalfModal({
 
     isSwappingRef.current = true;
     setIsSwapping(true);
-    setError(null);
     // A swap moves funds like a send: hold the sats side until the swap's own
     // tx write lands sats and USD together (no half-swapped total).
     isSendingPayingEventEmiiter.emit(SENDING_PAYMENT_EVENT_NAME, true);
@@ -633,27 +629,36 @@ export default function SwapFlowHalfModal({
         ? Math.floor(parseFloat(fromAmount))
         : usdAmountInMicros();
 
+      // Bind execution to the estimate the user reviewed: a live quote more
+      // than 1% under it is rejected before any funds move.
+      const approvedOut = simulationResult?.expectedOutput;
+      if (!(Number(approvedOut) > 0)) {
+        navigate.navigate('ErrorScreen', {
+          errorMessage: t('screens.inAccount.swapsPage.simulationError'),
+        });
+        return;
+      }
+
       const result = isBtcToUsdb
         ? await swapBitcoinToToken(currentWalletMnemoinc, {
             tokenAddress: USD_ASSET_ADDRESS,
             amountSats: amountInSmallestUnits,
+            minAmountOut: approvedOut,
           })
         : await swapTokenToBitcoin(currentWalletMnemoinc, {
             tokenAddress: USD_ASSET_ADDRESS,
             tokenAmount: amountInSmallestUnits,
+            minAmountOut: approvedOut,
           });
 
       console.log('Execute swap response', result);
 
       if (result.didWork && result.swap) {
-        const realReceivedAmount = isBtcToUsdb
-          ? microsToSats(result.swap.amountOut, result.swap.executionPrice)
-          : parseFloat(result.swap.amountOut).toFixed(0);
         const realFeeAmount = Math.round(
           microsToSats(result.swap.feeAmount, result.swap.executionPrice),
         );
 
-        setConfirmedSwap({ ...result.swap, realReceivedAmount, realFeeAmount });
+        setSwapPending(false);
 
         if (currentStepRef.current === 'review') {
           navigateToStep('confirmation', 'forward');
@@ -791,6 +796,13 @@ export default function SwapFlowHalfModal({
             legs: [swap.inboundTransferId],
           });
         }
+      } else if (result.pending) {
+        // The deposit left (or may have) and the swap is still processing: not
+        // an error. Its deposit row and the status poller keep tracking it.
+        setSwapPending(true);
+        if (currentStepRef.current === 'review') {
+          navigateToStep('confirmation', 'forward');
+        }
       } else {
         const errorInfo = handleFlashnetError({
           ...result.details,
@@ -830,47 +842,6 @@ export default function SwapFlowHalfModal({
     simulationResult && isBtcToUsdbReview
       ? microsToDollars(simulationResult.expectedOutput * INTEGRATOR_FEE)
       : 0;
-
-  const reviewExchangeRate = poolInfo
-    ? isBtcToUsdbReview
-      ? `${displayCorrectDenomination({
-          amount: 1,
-          masterInfoObject: {
-            ...masterInfoObject,
-            userBalanceDenomination: 'sats',
-          },
-        })} ${APPROXIMATE_SYMBOL} ${displayCorrectDenomination({
-          amount: formatBalanceAmount(
-            Number(satsToDollars(1, poolInfo.currentPriceAInB)).toFixed(6),
-            false,
-            masterInfoObject,
-            6,
-          ),
-          masterInfoObject: {
-            ...masterInfoObject,
-            userBalanceDenomination: 'fiat',
-          },
-          forceCurrency: 'USD',
-          convertAmount: false,
-        })}`
-      : `${displayCorrectDenomination({
-          amount: 1,
-          masterInfoObject: {
-            ...masterInfoObject,
-            userBalanceDenomination: 'fiat',
-          },
-          forceCurrency: 'USD',
-          convertAmount: false,
-        })} ${APPROXIMATE_SYMBOL} ${displayCorrectDenomination({
-          amount: Number(dollarsToSats(1, poolInfo.currentPriceAInB)).toFixed(
-            0,
-          ),
-          masterInfoObject: {
-            ...masterInfoObject,
-            userBalanceDenomination: 'sats',
-          },
-        })}`
-    : '';
 
   const reviewFormattedBitcoinPrice = formatFiat(swapUSDPriceDollars, 'USD', {
     masterInfoObject,
@@ -916,17 +887,8 @@ export default function SwapFlowHalfModal({
             handleSelectFromAsset(asset);
             navigateToStep('amountInput', 'forward');
           }}
-          onHistory={() => navigateToStep('historyExpanded', 'forward')}
           onClose={() => handleBackPressFunction()}
         />
-      </AnimatedStep>
-
-      <AnimatedStep
-        active={currentStep === 'historyExpanded'}
-        direction={stepDirection}
-        exitsBack={stepDirection === -1}
-      >
-        <SwapHistory onBack={goBack} />
       </AnimatedStep>
 
       <AnimatedStep
@@ -982,6 +944,7 @@ export default function SwapFlowHalfModal({
         fadeOnly={true}
       >
         <SwapSuccess
+          pending={swapPending}
           onDone={() => handleBackPressFunction()}
           onNewSwap={() => {
             clearPageStates();

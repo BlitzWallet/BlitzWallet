@@ -6,7 +6,6 @@ import CustomButton from '../../../../functions/CustomElements/button';
 import EmptyState from '../../../../functions/CustomElements/redesign/EmptyState';
 import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
 import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
-import TextButton from '../../../../functions/CustomElements/redesign/TextButton';
 import { useFlashnet } from '../../../../../context-store/flashnetContext';
 import { useUserBalanceContext } from '../../../../../context-store/userBalanceContext';
 import { useSparkWallet } from '../../../../../context-store/sparkContext';
@@ -27,7 +26,6 @@ export default function SwapChooseCurrency({
   poolInfo,
   onRetry,
   onSelect,
-  onHistory,
   onClose,
 }) {
   const { t } = useTranslation();
@@ -193,17 +191,6 @@ export default function SwapChooseCurrency({
           </View>
         ))}
       </ListCard>
-      <View style={styles.history}>
-        <TextButton
-          text={t('screens.inAccount.swapHistory.pageTitle')}
-          icon="History"
-          iconFirst={true}
-          align="center"
-          paddingHorizontal={18}
-          textStyle={styles.historyText}
-          onPress={onHistory}
-        />
-      </View>
     </>
   );
 }

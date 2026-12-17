@@ -16,7 +16,7 @@ export const mapBreezStatus = status =>
     ? 'failed'
     : 'pending';
 
-function sparkIdFor(payment, ctx) {
+export function sparkIdFor(payment, ctx) {
   if (payment.method !== 'token') return payment.id;
   const txHash = payment.details?.txHash;
   if (!txHash) return payment.id;

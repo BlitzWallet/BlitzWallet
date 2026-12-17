@@ -14,8 +14,12 @@ import {
   sendSparkTokens,
 } from '.';
 import { waitForSwapCompletion } from './waitForSwapCompletion';
-import { bulkUpdateSparkTransactions } from './transactions';
+import {
+  bulkUpdateSparkTransactions,
+  getBulkSparkTransactions,
+} from './transactions';
 import { getLocalStorageItem, setLocalStorageItem } from '../localStorage';
+import { sparkIdFor } from './paymentMapper';
 
 export const BTC_TO_USDB_ROUTE = 'spark:BTC->spark:USDB';
 export const USDB_TO_BTC_ROUTE = 'spark:USDB->spark:BTC';
@@ -25,6 +29,9 @@ const MIN_QUOTE_LIFETIME_MS = 15_000;
 const PRICE_TOLERANCE = 0.99;
 // Headroom when re-sizing a quote that can't cover `requiredOut`.
 const RESIZE_PAD = 1.002;
+// A re-size never deposits more than this multiple of the approved amount, so
+// an anomalous quote (floor near 0) can't escalate the deposit to the balance.
+const MAX_RESIZE = 1.03;
 const TERMINAL_FAILURES = new Set(['refunded', 'failed', 'expired']);
 
 // ── Auth + price (set by KeysContext / FlashnetProvider) ──────────────────────
@@ -147,8 +154,10 @@ const writeDepositLeg = async ({
       ],
       'fullUpdate',
     );
+    return true;
   } catch (err) {
     console.warn('Swap: failed to write deposit leg', err?.message);
+    return false;
   }
 };
 
@@ -183,8 +192,11 @@ const completeDepositLeg = async ({ accountId, depositTxId, swap }) => {
   }
 };
 
-// Deposits whose send outcome was unknown: no tx id yet, so no swap row.
-// resolveUnknownSwapDeposits() writes the row once the send intent resolves.
+// Deposits not yet backed by a swap row. Recorded BEFORE every deposit send
+// and removed once the row is written (or the send provably failed), so a
+// crash or unknown send outcome between the send and the row still leaves
+// recovery evidence. resolveUnknownSwapDeposits() writes the row once the
+// send intent resolves.
 const UNKNOWN_DEPOSITS_KEY = 'unknownSwapDeposits';
 const UNKNOWN_DEPOSIT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -198,13 +210,21 @@ const readUnknownDeposits = async () => {
   }
 };
 
+// Throws when it can't persist: the caller must then not send.
 const rememberUnknownDeposit = async entry => {
+  const all = await readUnknownDeposits();
+  all[entry.intentId] = entry;
+  await setLocalStorageItem(UNKNOWN_DEPOSITS_KEY, JSON.stringify(all));
+};
+
+const forgetUnknownDeposit = async intentId => {
   try {
     const all = await readUnknownDeposits();
-    all[entry.intentId] = entry;
+    if (!(intentId in all)) return;
+    delete all[intentId];
     await setLocalStorageItem(UNKNOWN_DEPOSITS_KEY, JSON.stringify(all));
   } catch (err) {
-    console.warn('Swap: failed to remember unknown deposit', err?.message);
+    console.warn('Swap: failed to forget deposit entry', err?.message);
   }
 };
 
@@ -220,7 +240,13 @@ export const resolveUnknownSwapDeposits = async accountId => {
     if (e.accountId !== accountId) continue;
     const { status, payment } = await checkSendIntentStatus({ intentId });
     if (payment?.id && status !== 'failed') {
-      await writeDepositLeg({ ...e, depositTxId: payment.id });
+      // Never rewrite a row runSwap (or the poller) already has: it may be
+      // further along than 'pending'.
+      const existing = await getBulkSparkTransactions([payment.id], accountId);
+      if (!existing?.has?.(payment.id)) {
+        const wrote = await writeDepositLeg({ ...e, depositTxId: payment.id });
+        if (!wrote) continue; // keep the entry, try again next pass
+      }
     } else if (
       status !== 'failed' &&
       Date.now() - (e.createdAt || 0) < UNKNOWN_DEPOSIT_MAX_AGE_MS
@@ -286,7 +312,7 @@ const quoteFloor = swap => Number(swap.minAmountOut ?? swap.estimatedOut);
  * is `pending`, never a failure.
  * `requiredOut`: the output the caller must deliver onward (swap-then-pay). A
  * quote whose guaranteed minimum misses it is re-sized once (up to
- * `maxAmountIn`); if it still misses, nothing is sent (`price_changed`).
+ * 3% more and `maxAmountIn`); if it still misses, nothing is sent (`price_changed`).
  * `onQuote(swap)` runs before the deposit; if it throws, nothing is sent.
  * `onDeposit(depositTxId)` runs once the deposit left (best-effort).
  * @returns {Promise<
@@ -305,7 +331,7 @@ export const runSwap = async (
     onQuote,
     onDeposit,
     waitMs = 90_000,
-    pollMs = 3_000,
+    pollMs = 4_000,
     retryDelayMs = 1_000,
   },
 ) => {
@@ -347,6 +373,7 @@ export const runSwap = async (
         (Number(amountInStr) * need * RESIZE_PAD) /
           Math.max(quoteFloor(swap), 1),
       ),
+      Math.floor(Number(amountInStr) * MAX_RESIZE),
       maxAmountIn != null ? Math.floor(Number(maxAmountIn)) : Infinity,
     );
     if (resized > Number(amountInStr)) {
@@ -365,45 +392,57 @@ export const runSwap = async (
     }
   }
 
+  // Resolved before any funds move: nothing after the send may throw.
+  const accountId = (await getSparkIdentityPublicKey(mnemonic))?.publicKeyHex;
+  if (!accountId) return failure('address_unavailable');
+  const depositIntentId = uuidv4();
+
   if (onQuote) {
     try {
-      await onQuote(swap);
+      await onQuote(swap, { depositIntentId });
     } catch (err) {
       return failure('persist_failed', { error: err?.message });
     }
   }
 
-  // 3. Deposit, exactly once.
+  // Recovery evidence first: if this can't be saved, nothing is sent.
+  try {
+    await rememberUnknownDeposit({
+      intentId: depositIntentId,
+      accountId,
+      sparkAddress,
+      swap,
+      isUsdbSource,
+      createdAt: Date.now(),
+    });
+  } catch (err) {
+    return failure('persist_failed', { error: err?.message });
+  }
+
+  // 3. Deposit, exactly once (the fixed intent id makes a replay a no-op).
   const send = isUsdbSource
     ? await sendSparkTokens({
         tokenIdentifier: USDB_TOKEN_ID,
         tokenAmount: Number(amountInStr),
         receiverSparkAddress: swap.depositAddress,
         mnemonic,
+        intentId: depositIntentId,
       })
     : await sendSparkPayment({
         receiverSparkAddress: swap.depositAddress,
         amountSats: Number(amountInStr),
         mnemonic,
+        intentId: depositIntentId,
       });
   if (!send?.didWork) {
     // 'failed' provably sent nothing. Anything else may have left the wallet;
-    // the swap auto-detects a deposit, so report it as still processing.
+    // the swap auto-detects a deposit, so report it as still processing (the
+    // recorded entry lets resolveUnknownSwapDeposits write its row later).
     if (send?.outcome === 'failed') {
+      await forgetUnknownDeposit(depositIntentId);
       return failure('deposit_failed', {
         error: send.error,
         swapId: swap.swapId,
-      });
-    }
-    const accountId = (await getSparkIdentityPublicKey(mnemonic))?.publicKeyHex;
-    if (send?.intentId && accountId) {
-      await rememberUnknownDeposit({
-        intentId: send.intentId,
-        accountId,
-        sparkAddress,
-        swap,
-        isUsdbSource,
-        createdAt: Date.now(),
       });
     }
     return pendingResult(swap.swapId, {
@@ -418,14 +457,15 @@ export const runSwap = async (
   const depositedAt = Date.now();
 
   // 4. Local row, then best-effort submit (deposits are auto-detected anyway).
-  const accountId = (await getSparkIdentityPublicKey(mnemonic))?.publicKeyHex;
-  await writeDepositLeg({
+  const wroteLeg = await writeDepositLeg({
     accountId,
     sparkAddress,
     swap,
     depositTxId,
     isUsdbSource,
   });
+  // Row written: the recovery entry has served its purpose.
+  if (wroteLeg) await forgetUnknownDeposit(depositIntentId);
   if (onDeposit) {
     await Promise.resolve()
       .then(() => onDeposit(depositTxId))
@@ -465,6 +505,7 @@ export const runSwap = async (
           {
             amount: current.amountOut,
             since: depositedAt,
+            token: !isUsdbSource,
           },
         );
       } catch (err) {
@@ -475,12 +516,14 @@ export const runSwap = async (
       }
       // getSwap carries only the order's live fields: keep the quote's
       // amountIn/estimatedOut/depositAddress (and its fee until the order's).
-      // The landed payment's id is the one local rows use (the order may
-      // carry none, or a bare token hash where the payment id is hash:vout).
+      // The payout's id is the one ingest keys its row by (sparkIdFor: the
+      // bare tx hash for token payments, whose Breez id is hash:vout), so the
+      // swap's own row merges with the ingested one instead of duplicating it.
       const done = {
         ...swap,
         ...current,
-        destinationTxId: payout?.id || current.destinationTxId,
+        destinationTxId:
+          (payout && sparkIdFor(payout)) || current.destinationTxId,
         fee: current.fee ?? swap.fee,
       };
       await completeDepositLeg({ accountId, depositTxId, swap: done });
