@@ -1,9 +1,11 @@
 import { getLocalStorageItem, setLocalStorageItem } from '../localStorage';
 import {
+  deleteLeadlessSwapGroups,
   deleteTxLinkGroup,
   getAllSparkTransactions,
   getLinkedLegIds,
   insertTxLinks,
+  mergeTokenIdDuplicates,
   promoteTxLink,
 } from './transactions';
 
@@ -19,6 +21,7 @@ export const baseId = id => (typeof id === 'string' ? id.split(':')[0] : id);
 
 const LEGACY_HIDDEN_KEY = 'savedFlashnetTransferIds';
 const MIGRATED_KEY = 'txLinksMigrated_v1';
+const TOKEN_DUPES_MERGED_KEY = 'tokenIdDupesMerged_v1';
 
 export function getFlashnetTransfers() {
   return flashnetInternalTransferIds;
@@ -211,7 +214,21 @@ async function migrateLegacyLinksOnce() {
   console.log(`[tx_links] migrated ${links.length} legacy links`);
 }
 
+async function mergeTokenIdDuplicatesOnce() {
+  if (await getLocalStorageItem(TOKEN_DUPES_MERGED_KEY)) return;
+  const merged = await mergeTokenIdDuplicates();
+  if (merged < 0) return; // read/write error: retry next cold start
+  await setLocalStorageItem(TOKEN_DUPES_MERGED_KEY, 'true');
+  console.log(`[tx_links] merged ${merged} token id duplicates`);
+}
+
 async function loadLinksFromDb() {
+  // Cold start: no pay-with-swap / gift-swap can be mid-flight yet, so a group
+  // that still has no lead was interrupted and its legs must show.
+  await deleteLeadlessSwapGroups();
+  await mergeTokenIdDuplicatesOnce().catch(error =>
+    console.warn('token id merge failed:', error),
+  );
   try {
     await migrateLegacyLinksOnce();
   } catch (error) {

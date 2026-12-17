@@ -12,7 +12,7 @@ import {
 import { getPublicKey } from 'nostr-tools';
 import i18next from 'i18next';
 import { USDB_TOKEN_ID } from '../../constants';
-import { isFlashnetTransfer, linkTxs } from './handleFlashnetTransferIds';
+import { linkTxs } from './handleFlashnetTransferIds';
 import { getLocalStorageItem, setLocalStorageItem } from '../localStorage';
 import {
   bulkUpdateSparkTransactions,
@@ -985,6 +985,26 @@ export const retryPendingSwapConfirmations = async (mnemoinc, sparkInfoRef) => {
           mnemonic: mnemoinc,
         });
 
+        // Completed = the USDB lead row carries ln_funding_id, the one durable
+        // marker that confirmation finished. Not isFlashnetTransfer: the legs
+        // are linked before the lead row is written, so a failed write would
+        // look "completed" and the receive would stay a pending convert forever.
+        const leadRow = await getSparkTransactionBySparkId(
+          swap.outboundTransferId,
+          sparkInfoRef.current?.identityPubKey,
+        );
+        let alreadyCompleted = false;
+        try {
+          alreadyCompleted = Boolean(
+            JSON.parse(leadRow?.details || '{}')?.ln_funding_id,
+          );
+        } catch {}
+        if (alreadyCompleted) {
+          console.log('[Swap Retry] Already completed, removing');
+          await removePendingSwapConfirmation(sparkRequestID);
+          continue;
+        }
+
         let txDetails = null;
         if (lightningRequest?.transfer?.sparkId) {
           txDetails = await getSingleTxDetails(
@@ -995,29 +1015,7 @@ export const retryPendingSwapConfirmations = async (mnemoinc, sparkInfoRef) => {
             console.error('[Swap Retry] Transaction details not found');
             continue;
           }
-          if (isFlashnetTransfer(lightningRequest.transfer.sparkId)) {
-            console.log('[Swap Retry] Already completed, removing');
-            await removePendingSwapConfirmation(sparkRequestID);
-            continue;
-          }
         } else {
-          // Completed = the USDB lead row carries ln_funding_id, the one durable
-          // marker that confirmation finished.
-          const leadRow = await getSparkTransactionBySparkId(
-            swap.outboundTransferId,
-            sparkInfoRef.current?.identityPubKey,
-          );
-          let alreadyCompleted = false;
-          try {
-            alreadyCompleted = Boolean(
-              JSON.parse(leadRow?.details || '{}')?.ln_funding_id,
-            );
-          } catch {}
-          if (alreadyCompleted) {
-            console.log('[Swap Retry] Already completed, removing');
-            await removePendingSwapConfirmation(sparkRequestID);
-            continue;
-          }
           lightningRequest = { description: '' };
           txDetails = { id: swap.inboundTransferId };
         }

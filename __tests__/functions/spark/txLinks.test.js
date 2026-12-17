@@ -20,6 +20,8 @@ jest.mock('../../../app/functions/spark/transactions', () => ({
   promoteTxLink: jest.fn(async () => true),
   getLinkedLegIds: jest.fn(async () => []),
   getAllSparkTransactions: jest.fn(async () => []),
+  deleteLeadlessSwapGroups: jest.fn(async () => true),
+  mergeTokenIdDuplicates: jest.fn(async () => 0),
 }));
 
 // Fresh module instances per test: the link set and the ensureLinksLoaded memo

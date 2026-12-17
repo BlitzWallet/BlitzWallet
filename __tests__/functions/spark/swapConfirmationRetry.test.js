@@ -20,7 +20,6 @@ jest.mock('../../../app/functions/spark/transactions', () => ({
   getSparkTransactionBySparkId: jest.fn(),
 }));
 jest.mock('../../../app/functions/spark/handleFlashnetTransferIds', () => ({
-  isFlashnetTransfer: jest.fn(() => false),
   linkTxs: jest.fn(),
 }));
 jest.mock('../../../app/functions/gift/deriveGiftWallet', () => ({
@@ -44,6 +43,7 @@ jest.mock('../../../app/functions/spark/orchestraSwaps', () => ({
 const {
   getSwapHistoryTransactions,
   bulkUpdateSparkTransactions,
+  getSparkTransactionBySparkId,
 } = require('../../../app/functions/spark/transactions');
 const {
   linkTxs,
@@ -105,5 +105,17 @@ describe('pending auto-convert confirmation', () => {
     expect(linkTxs).not.toHaveBeenCalled();
     expect(bulkUpdateSparkTransactions).not.toHaveBeenCalled();
     expect((await getPendingSwapConfirmations())['req-1']).toBeTruthy();
+  });
+
+  it('stops retrying only once the USDB lead row is stored', async () => {
+    await savePendingSwapConfirmation('req-1', null, 'sw-1');
+    getSwapHistoryTransactions.mockResolvedValue([row('payout:0')]);
+    getSparkTransactionBySparkId.mockResolvedValue({
+      details: JSON.stringify({ ln_funding_id: 'ln-1' }),
+    });
+    await retryPendingSwapConfirmations('m', sparkInfoRef);
+    expect(getSparkTransactionBySparkId).toHaveBeenCalledWith('payout:0', 'acct');
+    expect(linkTxs).not.toHaveBeenCalled();
+    expect((await getPendingSwapConfirmations())['req-1']).toBeUndefined();
   });
 });

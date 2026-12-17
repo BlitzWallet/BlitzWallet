@@ -754,9 +754,9 @@ export const twoSidedRowSql = col => `(
 // a payment action's swap deposit carries showSwapLabel too, so the exemption
 // is keyed on the link kind, not the label alone. A restored wallet has no links or flags: it just
 // shows every transfer.
-// ponytail: joins compare the bare sparkID, so a token lead stored as
-// "hash:vout" is not found here (JS checks use baseId()). Leave as is unless a
-// token lead ever becomes a linked lead.
+// Joins compare the bare sparkID: swap/send writers key token rows by the bare
+// tx hash, as Breez ingest does (sparkIdFor); mergeTokenIdDuplicates folds older
+// "hash:vout" app rows into their bare row.
 export const SUPPRESSED_IDS_SQL = `SELECT l.sparkID FROM ${TX_LINKS_TABLE_NAME} l
   LEFT JOIN ${SPARK_TRANSACTIONS_TABLE_NAME} self ON self.sparkID = l.sparkID
   WHERE l.role = 'leg'
@@ -2211,6 +2211,79 @@ export const deleteTxLinkGroup = async groupId => {
     }
   });
 };
+
+// A pay-with-swap / gift-swap links its legs before the lead row exists. If the
+// app dies in between, neither linkTxs(lead) nor unlinkTxs runs and the legs
+// stay hidden for good. Called once per cold start, when no such flow can be
+// in flight, to drop those lead-less groups so their legs render.
+export const DELETE_LEADLESS_SWAP_GROUPS_SQL = `DELETE FROM ${TX_LINKS_TABLE_NAME}
+  WHERE kind IN ('paySwap', 'giftSwap')
+    AND groupId NOT IN (
+      SELECT groupId FROM ${TX_LINKS_TABLE_NAME} WHERE role = 'lead'
+    )`;
+
+export const deleteLeadlessSwapGroups = async () =>
+  runSerializedSparkDbWrite(async () => {
+    try {
+      await ensureSparkDatabaseReady();
+      await sqlLiteDB.runAsync(DELETE_LEADLESS_SWAP_GROUPS_SQL);
+      return true;
+    } catch (error) {
+      console.error('Error deleting lead-less tx link groups:', error);
+      return false;
+    }
+  });
+
+// Swap code used to write its own token rows under Flashnet's "hash:vout" id
+// while Breez ingest stores the same payment under the bare hash, so each
+// swap/auto-convert payout showed twice and tx_links (bare ids) only matched
+// the unlabeled copy. Folds the app row's details into the Breez row and drops
+// it. Only rows the Breez row itself points at (breezPaymentId) are merged;
+// a "hash:vout" row ingest kept for a second output has its own breezPaymentId.
+export const TOKEN_ID_DUPLICATES_SQL = `SELECT a.sparkID AS dupId, b.sparkID AS bareId
+  FROM ${SPARK_TRANSACTIONS_TABLE_NAME} a
+  JOIN ${SPARK_TRANSACTIONS_TABLE_NAME} b
+    ON b.sparkID = substr(a.sparkID, 1, instr(a.sparkID, ':') - 1)
+   AND b.accountId = a.accountId
+  WHERE instr(a.sparkID, ':') > 0
+    AND json_valid(a.details) AND json_valid(b.details)
+    AND json_extract(a.details, '$.breezPaymentId') IS NULL
+    AND json_extract(b.details, '$.breezPaymentId') = a.sparkID`;
+
+export const mergeTokenIdDuplicates = async () =>
+  runSerializedSparkDbWrite(async () => {
+    try {
+      await ensureSparkDatabaseReady();
+      const rows =
+        (await sqlLiteDB.getAllAsync(TOKEN_ID_DUPLICATES_SQL)) || [];
+      if (!rows.length) return 0;
+
+      await sqlLiteDB.execAsync('BEGIN TRANSACTION');
+      try {
+        for (const { dupId, bareId } of rows) {
+          await sqlLiteDB.runAsync(
+            `UPDATE ${SPARK_TRANSACTIONS_TABLE_NAME}
+               SET details = json_patch(details,
+                 (SELECT details FROM ${SPARK_TRANSACTIONS_TABLE_NAME} WHERE sparkID = ?))
+             WHERE sparkID = ?`,
+            [dupId, bareId],
+          );
+          await sqlLiteDB.runAsync(
+            `DELETE FROM ${SPARK_TRANSACTIONS_TABLE_NAME} WHERE sparkID = ?`,
+            [dupId],
+          );
+        }
+        await sqlLiteDB.execAsync('COMMIT');
+      } catch (error) {
+        await sqlLiteDB.execAsync('ROLLBACK');
+        throw error;
+      }
+      return rows.length;
+    } catch (error) {
+      console.error('Error merging token id duplicates:', error);
+      return -1;
+    }
+  });
 
 export const deleteTxLinksTable = async () => {
   try {
