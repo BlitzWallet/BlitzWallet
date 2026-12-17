@@ -27,7 +27,7 @@ export async function getPublicUsers(ids) {
       try {
         const res = await blitzProxyFetch(
           '/app/users/batch',
-          json({ ids: chunk }),
+          { ...json({ ids: chunk }), retry: true }, // read-only POST
         );
         if (!res.ok) return;
         const { users } = await res.json();

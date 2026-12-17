@@ -190,6 +190,8 @@ dependencies {
     // Adding firebase implementations
     implementation platform('com.google.firebase:firebase-bom:34.3.0')
     implementation('com.google.firebase:firebase-messaging')
+    // ProxyNetworkDiagnostics reports failed proxy calls as non-fatals.
+    implementation('com.google.firebase:firebase-crashlytics')
 
     // Native NWC handler (src/main/java/com/blitzwallet/nwc)
     // Must match @breeztech/breez-sdk-spark-react-native (see packaging below).

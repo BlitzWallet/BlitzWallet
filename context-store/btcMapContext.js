@@ -103,8 +103,11 @@ export function BTCMapProvider({ children }) {
       // client already knows which shape comes back — no need to parse for it.
       const isFullSync = !params.has('updated_since');
 
+      // retry: false — a full sync can take longer than the per-attempt
+      // header timeout; the next scheduled sync is its retry.
       const response = await blitzProxyFetch(
         `/btcmap/sync?${params.toString()}`,
+        { retry: false },
       );
       if (!response.ok) throw new Error(`Sync failed — ${response.status}`);
 

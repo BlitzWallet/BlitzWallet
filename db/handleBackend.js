@@ -8,6 +8,16 @@ import {
 const TIMEOUT_MS = 60000;
 const FIREBASE_FALLBACK = new Set(['customToken']);
 const FALLBACK_PROXY_TIMEOUT_MS = 15000;
+// Read-only methods, safe to resend if the first attempt is lost in transit.
+// Anything that creates/moves/deletes stays single-shot (no idempotency keys).
+const RETRY_SAFE = new Set([
+  'bitcoinPriceData',
+  'serverTime',
+  'getTotalUserCount',
+  'checkFlashnetStablecoinStatus',
+]);
+// customToken is left out: its Firebase fallback is its retry, and a second
+// proxy attempt wouldn't fit inside FALLBACK_PROXY_TIMEOUT_MS.
 
 export default async function fetchBackend(
   method,
@@ -58,6 +68,7 @@ async function callProxy(method, em, publicKey, signal) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ em, publicKey }),
       signal,
+      retry: RETRY_SAFE.has(method),
     });
   } catch (err) {
     // No signed-in user is a client problem; anything else is transport.
