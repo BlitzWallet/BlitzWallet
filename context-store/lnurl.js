@@ -183,6 +183,7 @@ export default function HandleLNURLPayments() {
                 createdTime: payment.createdAt,
                 sharedPublicKey: payment.sharedPublicKey || '',
                 sparkPubKey: payment.sparkPubKey || '',
+                paymentHash: payment.paymentHash || '',
                 isLNURL: true,
               },
             });
