@@ -34,3 +34,16 @@ test('missing ageMs (older server) is dated now', async () => {
   const res = await loadNewFiatData('EUR', 'k', 'p', { fiatCurrency: 'USD' });
   expect(Math.abs(Date.now() - res.fetchedAt)).toBeLessThan(1000);
 });
+
+test('concurrent calls for the same currency share one request', async () => {
+  getFiatPrice.mockClear();
+  getFiatPrice.mockResolvedValue({ coin: 'brl', value: 500000 });
+  const info = { fiatCurrency: 'BRL' };
+  const results = await Promise.all([
+    loadNewFiatData('BRL', 'k', 'p', info),
+    loadNewFiatData('brl', 'k', 'p', info),
+    loadNewFiatData('BRL', 'k', 'p', info),
+  ]);
+  expect(getFiatPrice).toHaveBeenCalledTimes(1);
+  results.forEach(r => expect(r.fiatRateResponse.value).toBe(500000));
+});

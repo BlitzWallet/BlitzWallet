@@ -25,7 +25,22 @@ export async function getCachedFiatRate(selectedCurrency) {
   }
 }
 
-export default async function loadNewFiatData(
+const inFlight = new Map();
+
+export default function loadNewFiatData(selectedCurrency, ...rest) {
+  const key = selectedCurrency.toLowerCase();
+  if (!inFlight.has(key)) {
+    inFlight.set(
+      key,
+      fetchFiatData(selectedCurrency, ...rest).finally(() =>
+        inFlight.delete(key),
+      ),
+    );
+  }
+  return inFlight.get(key);
+}
+
+async function fetchFiatData(
   selectedCurrency,
   contactsPrivateKey,
   publicKey,
