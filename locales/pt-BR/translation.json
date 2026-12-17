@@ -2628,7 +2628,8 @@
       "confirmActionPage": {
         "defaultMessage": "Tem certeza de que deseja esvaziar sua carteira?",
         "ctaBTN": "Marcar como {{option}}"
-      }
+      },
+      "defaultMessage": "Tem certeza de que deseja continuar?"
     },
     "sdkLogs": {
       "share": "Compartilhar registros",
@@ -3779,6 +3780,7 @@
     "noGooglePlay": "Os serviços do Google Play são necessários para receber notificações.",
     "noNotificationPermission": "A Blitz Wallet não tem permissões para notificações. Habilite-as nas configurações para usar notificações.",
     "rootstockInvoiceError": "Ocorreu um problema ao gerar seu endereço Rootstock. Tente novamente.",
+    "stablecoinInvoiceError": "Ocorreu um problema ao gerar seu endereço de stablecoin. Tente novamente.",
     "liquidInvoiceError": "Ocorreu um problema ao gerar o endereço Liquid. Tente novamente.",
     "bitcoinInvoiceError": "Ocorreu um problema ao gerar o endereço Bitcoin. Tente novamente..",
     "sparkInvoiceError": "Ocorreu um problema ao gerar o endereço Spark. Tente novamente.",
@@ -4116,7 +4118,10 @@
     "rewardsWithdrawal": "Resgate recompensas",
     "total_balance": "Saldo total Caixinhas",
     "bitcoinBalance": "Saldo de Bitcoin",
-    "dollarBalance": "Saldo em dólares"
+    "dollarBalance": "Saldo em dólares",
+    "context": {
+      "goalNotFound": "Meta de economia não encontrada."
+    }
   },
   "analytics": {
     "overBudget": "Acima do orçamento",

@@ -2628,7 +2628,8 @@
       "confirmActionPage": {
         "defaultMessage": "Êtes-vous sûr de vouloir vider votre portefeuille ?",
         "ctaBTN": "Marquer comme {{option}}"
-      }
+      },
+      "defaultMessage": "Êtes-vous sûr de vouloir continuer ?"
     },
     "sdkLogs": {
       "share": "Partager les journaux",
@@ -3779,6 +3780,7 @@
     "noGooglePlay": "Les services Google Play sont nécessaires pour recevoir les notifications.",
     "noNotificationPermission": "Blitz ne dispose pas d'autorisations de notification. Activez-les dans les paramètres pour utiliser les notifications.",
     "rootstockInvoiceError": "Il y a eu un problème lors de la génération de votre adresse Rootstock. Veuillez réessayer.",
+    "stablecoinInvoiceError": "Il y a eu un problème lors de la génération de votre adresse de stablecoin. Veuillez réessayer.",
     "liquidInvoiceError": "Il y a eu un problème lors de la génération de votre adresse liquide. Veuillez réessayer.",
     "bitcoinInvoiceError": "Il y a eu un problème pour générer votre adresse Bitcoin. Veuillez réessayer.",
     "sparkInvoiceError": "Il y a eu un problème pour générer votre adresse Spark. Veuillez réessayer.",
@@ -4116,7 +4118,10 @@
     "rewardsWithdrawal": "Retrait des récompenses en Bitcoin",
     "total_balance": "Solde total",
     "bitcoinBalance": "Solde Bitcoin",
-    "dollarBalance": "Solde en dollars"
+    "dollarBalance": "Solde en dollars",
+    "context": {
+      "goalNotFound": "Objectif d'épargne introuvable."
+    }
   },
   "analytics": {
     "overBudget": "Dépassement du budget",

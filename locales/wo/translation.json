@@ -19,6 +19,10 @@
     "amount": "Limu xaalis",
     "sent": "Yónneeku na",
     "received": "Jotteeku na",
+    "buy": "Jënd",
+    "sell": "Jaay",
+    "funding": "Xaalisu Fey te wuutu",
+    "replacement": "Feesalaatu Fey te wuutu",
     "store": "Bitig",
     "faucet": "Faucet",
     "today": "Tey",
@@ -2786,7 +2790,8 @@
       "confirmActionPage": {
         "defaultMessage": "Ndax wóor na la ne bëgg nga génne xaalis bi yépp ci sa kalpe?",
         "ctaBTN": "Wone ne {{option}}"
-      }
+      },
+      "defaultMessage": "Ndax wóor na la ne bëgg nga wéy?"
     },
     "sdkLogs": {
       "share": "Séddoo log yi",
@@ -3774,6 +3779,7 @@
     "noGooglePlay": "Soxla nga Google Play Services ngir jot xamle yi.",
     "noNotificationPermission": "Blitz amul sañ-sañu xamle. Doxal leen ci Tànneef yi ngir jëfandikoo xamle yi.",
     "rootstockInvoiceError": "Am na jafe-jafe ci sos sa adreesu Rootstock. Jéemaatal.",
+    "stablecoinInvoiceError": "Am na jafe-jafe ci sos sa adreesu stablecoin. Jéemaatal.",
     "liquidInvoiceError": "Am na jafe-jafe ci sos sa adreesu Liquid. Jéemaatal.",
     "bitcoinInvoiceError": "Am na jafe-jafe ci sos sa adreesu Bitcoin. Jéemaatal.",
     "sparkInvoiceError": "Am na jafe-jafe ci sos sa adreesu Spark. Jéemaatal.",
@@ -4112,7 +4118,10 @@
     "rewardsWithdrawal": "Génne njariñ yu Bitcoin",
     "total_balance": "Sa xaalis lépp",
     "bitcoinBalance": "Xaalisu Bitcoin",
-    "dollarBalance": "Xaalisu Dolaar"
+    "dollarBalance": "Xaalisu Dolaar",
+    "context": {
+      "goalNotFound": "Gisuñu jubluwaayu denc bi."
+    }
   },
   "analytics": {
     "overBudget": "Weesu na budget bi",

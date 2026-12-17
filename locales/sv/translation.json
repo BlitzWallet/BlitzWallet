@@ -2628,7 +2628,8 @@
       "confirmActionPage": {
         "defaultMessage": "Är du säker på att du vill tömma din plånbok?",
         "ctaBTN": "Markera som {{option}}"
-      }
+      },
+      "defaultMessage": "Är du säker på att du vill fortsätta?"
     },
     "sdkLogs": {
       "share": "Dela loggar",
@@ -3779,6 +3780,7 @@
     "noGooglePlay": "Google Play Services krävs för att ta emot meddelanden.",
     "noNotificationPermission": "Blitz har inte behörighet för aviseringar. Aktivera dem i inställningarna för att använda aviseringar.",
     "rootstockInvoiceError": "Det uppstod ett problem med att generera din Rootstock-adress. Vänligen försök igen.",
+    "stablecoinInvoiceError": "Det uppstod ett problem med att generera din stablecoin-adress. Försök igen.",
     "liquidInvoiceError": "Det uppstod ett problem med att generera din Liquid-adress. Försök igen.",
     "bitcoinInvoiceError": "Det uppstod ett problem med att generera din Bitcoin-adress. Vänligen försök igen.",
     "sparkInvoiceError": "Det uppstod ett problem med att generera din Spark-adress. Vänligen försök igen.",
@@ -4116,7 +4118,10 @@
     "rewardsWithdrawal": "Uttag av Bitcoin-belöningar",
     "total_balance": "Totalt saldo",
     "bitcoinBalance": "Bitcoin-saldo",
-    "dollarBalance": "Dollar-saldo"
+    "dollarBalance": "Dollar-saldo",
+    "context": {
+      "goalNotFound": "Sparmålet hittades inte."
+    }
   },
   "analytics": {
     "overBudget": "Över budget",

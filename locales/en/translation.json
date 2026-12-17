@@ -2790,7 +2790,8 @@
       "confirmActionPage": {
         "defaultMessage": "Are you sure you want to drain your wallet?",
         "ctaBTN": "Mark as {{option}}"
-      }
+      },
+      "defaultMessage": "Are you sure you want to continue?"
     },
     "sdkLogs": {
       "share": "Share logs",
@@ -3778,6 +3779,7 @@
     "noGooglePlay": "Google Play Services are required to receive notifications.",
     "noNotificationPermission": "Blitz doesn’t have notification permissions. Enable them in Settings to use notifications.",
     "rootstockInvoiceError": "There was a problem generating your Rootstock address. Please try again.",
+    "stablecoinInvoiceError": "There was a problem generating your stablecoin address. Please try again.",
     "liquidInvoiceError": "There was a problem generating your Liquid address. Please try again.",
     "bitcoinInvoiceError": "There was a problem generating your Bitcoin address. Please try again.",
     "sparkInvoiceError": "There was a problem generating your Spark address. Please try again.",
@@ -4116,7 +4118,10 @@
     "rewardsWithdrawal": "Bitcoin rewards withdrawal",
     "total_balance": "Total balance",
     "bitcoinBalance": "Bitcoin balance",
-    "dollarBalance": "Dollar balance"
+    "dollarBalance": "Dollar balance",
+    "context": {
+      "goalNotFound": "Savings goal not found."
+    }
   },
   "analytics": {
     "overBudget": "Over budget",

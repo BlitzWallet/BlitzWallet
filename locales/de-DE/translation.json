@@ -2628,7 +2628,8 @@
       "confirmActionPage": {
         "defaultMessage": "Sind Sie sicher, dass Sie Ihre Wallet leeren möchten?",
         "ctaBTN": "Als {{option}} markieren"
-      }
+      },
+      "defaultMessage": "Sind Sie sicher, dass Sie fortfahren möchten?"
     },
     "sdkLogs": {
       "share": "Logs teilen",
@@ -3779,6 +3780,7 @@
     "noGooglePlay": "Google Play-Dienste sind erforderlich, um Benachrichtigungen zu erhalten.",
     "noNotificationPermission": "Blitz hat keine Benachrichtigungsberechtigungen. Aktivieren Sie diese in den Einstellungen, um Benachrichtigungen zu nutzen.",
     "rootstockInvoiceError": "Beim Erstellen Ihrer Rootstock-Adresse ist ein Problem aufgetreten. Bitte versuchen Sie es erneut.",
+    "stablecoinInvoiceError": "Beim Erstellen Ihrer Stablecoin-Adresse ist ein Problem aufgetreten. Bitte versuchen Sie es erneut.",
     "liquidInvoiceError": "Beim Erstellen Ihrer Liquid-Adresse ist ein Problem aufgetreten. Bitte versuchen Sie es erneut.",
     "bitcoinInvoiceError": "Beim Erstellen Ihrer Bitcoin-On-Chain-Adresse ist ein Problem aufgetreten. Bitte versuchen Sie es erneut.",
     "sparkInvoiceError": "Beim Erstellen Ihrer Spark-Adresse ist ein Problem aufgetreten. Bitte versuchen Sie es erneut.",
@@ -4116,7 +4118,10 @@
     "rewardsWithdrawal": "Auszahlung der Bitcoin-Erträge",
     "total_balance": "Gesamtguthaben",
     "bitcoinBalance": "Bitcoin-Guthaben",
-    "dollarBalance": "Dollar-Guthaben"
+    "dollarBalance": "Dollar-Guthaben",
+    "context": {
+      "goalNotFound": "Sparziel nicht gefunden."
+    }
   },
   "analytics": {
     "overBudget": "Über Budget",

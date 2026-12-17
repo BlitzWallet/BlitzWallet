@@ -2625,7 +2625,8 @@
       "confirmActionPage": {
         "defaultMessage": "¿Estás seguro de que quieres vaciar tu billetera?",
         "ctaBTN": "Marcar como {{option}}"
-      }
+      },
+      "defaultMessage": "¿Estás seguro de que quieres continuar?"
     },
     "sdkLogs": {
       "share": "Compartir registros",
@@ -3779,6 +3780,7 @@
     "noGooglePlay": "Se requieren los servicios de Google Play para recibir notificaciones.",
     "noNotificationPermission": "Blitz no tiene permisos de notificación. Actívalos en configuración para usar notificaciones.",
     "rootstockInvoiceError": "Hubo un problema al generar tu dirección Rootstock. Intenta de nuevo.",
+    "stablecoinInvoiceError": "Hubo un problema al generar tu dirección de stablecoin. Intenta de nuevo.",
     "liquidInvoiceError": "Hubo un problema al generar tu dirección Liquid. Intenta de nuevo.",
     "lightningInvoiceError": "Hubo un problema al generar tu factura. Inténtalo de nuevo.",
     "sparkInvoiceError": "Hubo un problema al generar tu dirección Spark. Intenta de nuevo.",
@@ -4116,7 +4118,10 @@
     "rewardsWithdrawal": "Retiro de recompensas en Bitcoin",
     "total_balance": "Saldo total",
     "bitcoinBalance": "Saldo de Bitcoin",
-    "dollarBalance": "Saldo en dólares"
+    "dollarBalance": "Saldo en dólares",
+    "context": {
+      "goalNotFound": "No se encontró la meta de ahorro."
+    }
   },
   "analytics": {
     "overBudget": "Sobre el presupuesto",

@@ -2650,7 +2650,8 @@
       "confirmActionPage": {
         "defaultMessage": "Вывести все средства из кошелька?",
         "ctaBTN": "Отметить как {{option}}"
-      }
+      },
+      "defaultMessage": "Вы уверены, что хотите продолжить?"
     },
     "sdkLogs": {
       "share": "Поделиться логами",
@@ -3830,6 +3831,7 @@
     "noGooglePlay": "Для уведомлений нужны Google Play Services.",
     "noNotificationPermission": "У Blitz нет разрешения на уведомления. Включите его в настройках, чтобы пользоваться уведомлениями.",
     "rootstockInvoiceError": "Не удалось создать адрес Rootstock. Попробуйте снова.",
+    "stablecoinInvoiceError": "Не удалось создать адрес для стейблкоинов. Попробуйте снова.",
     "liquidInvoiceError": "Не удалось создать адрес Liquid. Попробуйте снова.",
     "bitcoinInvoiceError": "Не удалось создать адрес Bitcoin. Попробуйте снова.",
     "sparkInvoiceError": "Не удалось создать адрес Spark. Попробуйте снова.",
@@ -4167,7 +4169,10 @@
     "rewardsWithdrawal": "Вывод вознаграждений в биткоинах",
     "total_balance": "Общий баланс",
     "bitcoinBalance": "Баланс биткоинов",
-    "dollarBalance": "Баланс долларов"
+    "dollarBalance": "Баланс долларов",
+    "context": {
+      "goalNotFound": "Цель накопления не найдена."
+    }
   },
   "analytics": {
     "overBudget": "Превышение бюджета",
