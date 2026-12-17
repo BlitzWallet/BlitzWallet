@@ -41,16 +41,17 @@ export default function FiatCurrencyPage() {
   const navigate = useNavigation();
 
   const currentCurrency = masterInfoObject?.fiatCurrency;
+  const [pinnedCurrency] = useState(currentCurrency);
 
   const currencies = useMemo(() => {
     const sorted = [...fiatCurrencies].sort((a, b) => a.id.localeCompare(b.id));
     const current = sorted.find(
-      currency => currency.id.toLowerCase() === currentCurrency?.toLowerCase(),
+      currency => currency.id.toLowerCase() === pinnedCurrency?.toLowerCase(),
     );
     return current
       ? [current, ...sorted.filter(currency => currency !== current)]
       : sorted;
-  }, [currentCurrency]);
+  }, [pinnedCurrency]);
 
   const filteredList = useMemo(() => {
     const search = textInput.toLowerCase();

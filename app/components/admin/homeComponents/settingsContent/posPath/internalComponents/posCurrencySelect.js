@@ -23,6 +23,7 @@ export default function POSCurrencySelect({
   const { t } = useTranslation();
   const { screenDimensions } = useAppStatus();
   const [search, setSearch] = useState('');
+  const [pinnedCurrency] = useState(currentCurrency);
 
   useEffect(() => {
     setContentHeight(screenDimensions.height * 0.7);
@@ -30,7 +31,7 @@ export default function POSCurrencySelect({
 
   const currencies = useMemo(() => {
     const sorted = [...fiatCurrencies].sort((a, b) => a.id.localeCompare(b.id));
-    const current = sorted.find(currency => currency.id === currentCurrency);
+    const current = sorted.find(currency => currency.id === pinnedCurrency);
     const ordered = current
       ? [current, ...sorted.filter(currency => currency !== current)]
       : sorted;
@@ -40,7 +41,7 @@ export default function POSCurrencySelect({
         currency.info.name.toLowerCase().includes(term) ||
         currency.id.toLowerCase().startsWith(term),
     );
-  }, [currentCurrency, search]);
+  }, [pinnedCurrency, search]);
 
   const handleSelect = useCallback(
     currencyId => {
