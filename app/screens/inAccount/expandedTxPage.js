@@ -64,7 +64,11 @@ function getTechnicalRows(transaction, t) {
       return [
         [label('paymentId'), sparkID],
         [label('quoteId'), details.quoteId],
-        [label('destinationAddress'), details.destinationAddress],
+        [
+          label('destinationAddress'),
+          details.destinationAddress ||
+            (details.sarFundingTx ? details.sourceSparkAddress : undefined),
+        ],
         [label('destinationAsset'), details.destinationAsset],
         [label('destinationChain'), details.destinationChain],
       ];

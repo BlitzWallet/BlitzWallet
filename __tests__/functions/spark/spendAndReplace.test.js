@@ -319,6 +319,7 @@ describe('runSpendAndReplace', () => {
         isFlashnetStablecoin: true,
         quoteId: 'quote-1',
         sourceSparkAddress: 'spark-addr-1',
+        destinationAddress: 'spark-addr-1',
         destinationChain: 'spark',
         destinationAsset: 'BTC',
         description: 'screens.inAccount.sendAndReplace.fundingDescription',

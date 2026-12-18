@@ -84,6 +84,7 @@ const writeReplacementLeg = async ({
         showSwapLabel: true,
         isFlashnetStablecoin: true,
         quoteId: quote.quoteId,
+        destinationAddress: sparkAddress,
         destinationChain: 'spark',
         destinationAsset: 'BTC',
         sarFundingTx: true,
