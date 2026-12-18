@@ -547,13 +547,7 @@ export default function BitrefillShopModal() {
   return (
     <GlobalThemeView
       edgeToEdge={!isWeb && !showEmailScreen}
-      styles={
-        isWeb
-          ? undefined
-          : showEmailScreen
-          ? styles.emailOverlayInner
-          : styles.webViewPage
-      }
+      styles={Platform.OS === 'ios' ? styles.sheetPage : undefined}
     >
       {/* TopFade is positioned from its parent's top, inside the page padding. */}
       <View style={styles.overlayContainr}>
@@ -737,11 +731,7 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  emailOverlayInner: {
-    paddingTop: 30,
-  },
-  // WebView step: run the page to the bottom edge too.
-  webViewPage: {
+  sheetPage: {
     paddingTop: 30,
   },
   helperText: {
