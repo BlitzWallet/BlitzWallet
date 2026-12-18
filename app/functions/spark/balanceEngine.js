@@ -8,6 +8,17 @@ const RETRY_MS = [2000, 8000, 30000];
 const ZERO_RECHECK_MS = 8000;
 const FOLLOW_UP_MS = [1500, 4000, 10000];
 
+// A balance worth showing. Breez saves it, then downloads history, and only
+// then emits Synced, so an amount the wallet already holds (and can spend) does
+// not wait for didSync. A bare zero does: a restore reads zero until the first
+// sync saves the real balance.
+export const hasKnownBalance = info =>
+  !!info.didSync ||
+  (info.didConnect === true &&
+    (Number(info.balance) > 0 ||
+      info.balanceVerifiedAt > 0 ||
+      Object.values(info.tokens || {}).some(t => Number(t?.balance) > 0)));
+
 export function createBalanceEngine({
   getDisplayed,
   commit,

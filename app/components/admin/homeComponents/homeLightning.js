@@ -12,6 +12,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAppStatus } from '../../../../context-store/appStatus';
 import { useSparkWallet } from '../../../../context-store/sparkContext';
+import { hasKnownBalance } from '../../../functions/spark/balanceEngine';
 import GetThemeColors from '../../../hooks/themeColors';
 import { useGlobalInsets } from '../../../../context-store/insetsProvider';
 import BalanceCard, { getAssetBalanceText } from './homeLightning/balanceCard';
@@ -131,9 +132,10 @@ export default function HomeLightning() {
   // Connected, but the first Breez sync could not reach Spark.
   const showSyncError =
     !!sparkInformation.syncFailed && !sparkInformation.didSync;
-  // Without a synced balance, fall back to the cached snapshot.
+  // Show a balance the wallet already holds without waiting for the first sync
+  // to finish; on an error, fall back to the cached snapshot.
   const isWalletLoaded =
-    !!sparkInformation.didSync ||
+    hasKnownBalance(sparkInformation) ||
     ((showWalletConnectionError || showSyncError) &&
       !!sparkInformation.balanceUpdatedAt);
   // Total includes dollars, which need the pool price to convert (R2). Flashnet

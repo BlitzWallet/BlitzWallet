@@ -13,7 +13,10 @@ import {
   disposeIdentity,
   getSparkNetworkStatus,
 } from '../app/functions/spark/walletRuntime';
-import { createBalanceEngine } from '../app/functions/spark/balanceEngine';
+import {
+  createBalanceEngine,
+  hasKnownBalance,
+} from '../app/functions/spark/balanceEngine';
 import { clearEnrichedTxCache } from '../app/functions/spark/enrichedTxCache';
 import { disposeWalletViewer } from '../app/functions/spark/walletViewer';
 import {
@@ -33,6 +36,7 @@ import {
 import {
   clearMigrationMarkerCache,
   getMigrationMarker,
+  hasFullHistoryPass,
   projectBreezPayments,
 } from '../app/functions/spark/paymentIngest';
 import { stopExitEngine } from '../app/functions/unilateralExit/exitEngine';
@@ -123,6 +127,8 @@ const HISTORY_DIFF_DELAY_MS = 2500;
 // While the sending flag is set, decreases are held, so a send path that
 // misses its `false` must not hold them forever.
 const SENDING_FLAG_MAX_MS = 180000;
+// Local balance re-read until there is one to show (see hasKnownBalance).
+const BALANCE_REREAD_MS = 3000;
 
 function isOnSendScreen() {
   try {
@@ -174,6 +180,10 @@ const SparkWalletProvider = ({ children }) => {
   // completed rows do (for the heavier analytics reads).
   const [txsVersion, setTxsVersion] = useState(0);
   const [txsHashKey, setTxsHashKey] = useState('');
+  // History readiness, tracked apart from the wallet's. Both hold the account
+  // they describe, so one wallet's result can never be read as another's.
+  const [historyReadyFor, setHistoryReadyFor] = useState(null);
+  const [historyFailedFor, setHistoryFailedFor] = useState(null);
   // Pending rows from the last signal read, for the lost-event drift backstop.
   const pendingTxsRef = useRef([]);
 
@@ -722,9 +732,22 @@ const SparkWalletProvider = ({ children }) => {
       .catch(err => console.log('ingestBreezPayment error', err));
   };
 
+  // Runs the connect-time diff and records a failure. Success is not recorded
+  // here: the persisted full-pass marker says that (see the effect below).
+  const syncHistory = async () => {
+    const accountId = sparkInfoRef.current.identityPubKey;
+    const authKey = authResetKeyRef.current;
+    setHistoryFailedFor(null);
+    const result = await runHistoryDiff(true);
+    if (result === false && authKey === authResetKeyRef.current) {
+      setHistoryFailedFor(accountId);
+    }
+  };
+
   // Home falls back to the cached balance; the status picks its message.
   const markSyncFailed = () => {
     const authKey = authResetKeyRef.current;
+    setHistoryFailedFor(sparkInfoRef.current.identityPubKey);
     setSparkInformation(prev =>
       prev.syncFailed ? prev : { ...prev, syncFailed: true },
     );
@@ -858,7 +881,7 @@ const SparkWalletProvider = ({ children }) => {
       getMigrationMarker(sparkInfoRef.current.identityPubKey).catch(() => {});
     }
     getBalanceEngine().settle();
-    runHistoryDiff(true).finally(() => runPendingSweep());
+    syncHistory().finally(() => runPendingSweep());
 
     clearPendingInterval();
     const capturedAuthKey = authResetKeyRef.current;
@@ -911,6 +934,8 @@ const SparkWalletProvider = ({ children }) => {
       };
       pendingTxsRef.current = [];
       setTxsHashKey('');
+      setHistoryReadyFor(null);
+      setHistoryFailedFor(null);
       handledNavigatedTxs.current.clear();
       prevAppState.current = 'active';
       isSendingPaymentRef.current = false;
@@ -981,7 +1006,11 @@ const SparkWalletProvider = ({ children }) => {
     let cancelled = false;
     (async () => {
       const attached = await attachWallet();
-      if (cancelled || !attached) return;
+      if (cancelled) return;
+      if (!attached) {
+        setHistoryFailedFor(sparkInformation.identityPubKey);
+        return;
+      }
       const sessionKey = `${sparkInformation.identityPubKey}:${authResetKeyRef.current}`;
       if (connectWorkForRef.current === sessionKey) return;
       connectWorkForRef.current = sessionKey;
@@ -998,6 +1027,23 @@ const SparkWalletProvider = ({ children }) => {
     sparkInformation.identityPubKey,
     currentWalletMnemoinc,
   ]);
+
+  // No event fires when the SDK saves the balance during the first sync, so
+  // re-read until there is one to show. getInfo is a local read.
+  const isAwaitingBalance =
+    didGetToHomepage &&
+    appState === 'active' &&
+    sparkInformation.didConnect === true &&
+    !sparkInformation.syncFailed &&
+    !hasKnownBalance(sparkInformation);
+  useEffect(() => {
+    if (!isAwaitingBalance) return;
+    const intervalId = setInterval(
+      () => getBalanceEngine().trigger(),
+      BALANCE_REREAD_MS,
+    );
+    return () => clearInterval(intervalId);
+  }, [isAwaitingBalance]);
 
   // Background voids any read in flight; foreground reads again and sweeps.
   useEffect(() => {
@@ -1181,6 +1227,45 @@ const SparkWalletProvider = ({ children }) => {
     [currentWalletMnemoinc],
   );
 
+  // markFullPassDone emits a tx event on the first import, so txsVersion also
+  // catches passes this provider did not start (queued or event-driven).
+  useEffect(() => {
+    const accountId = sparkInformation.identityPubKey;
+    if (!accountId || historyReadyFor === accountId) return;
+    const authKey = authResetKeyRef.current;
+    hasFullHistoryPass(accountId)
+      .then(done => {
+        if (done && authKey === authResetKeyRef.current) {
+          setHistoryReadyFor(accountId);
+        }
+      })
+      .catch(err => console.log('history status check error', err));
+  }, [sparkInformation.identityPubKey, txsVersion, historyReadyFor]);
+
+  const retryHistorySync = useCallback(async () => {
+    // Without a wallet there is nothing to sync; the attach effect runs the
+    // diff once the reconnect lands.
+    if (sparkInfoRef.current.didConnect === false) {
+      await connectToSparkWallet(
+        sparkInfoRef.current.identityPubKey || undefined,
+      );
+      return;
+    }
+    await syncHistory();
+  }, [connectToSparkWallet]);
+
+  // 'loading' | 'ready' | 'failed'. 'ready' means history has been imported on
+  // this device at least once; later syncs update it in place.
+  const historyStatus =
+    !!sparkInformation.identityPubKey &&
+    historyReadyFor === sparkInformation.identityPubKey
+      ? 'ready'
+      : sparkInformation.didConnect === false ||
+        (!!sparkInformation.identityPubKey &&
+          historyFailedFor === sparkInformation.identityPubKey)
+      ? 'failed'
+      : 'loading';
+
   // Function to update db when all reqiured information is loaded
   useEffect(() => {
     if (!sparkInformation.didConnect) return;
@@ -1230,6 +1315,8 @@ const SparkWalletProvider = ({ children }) => {
       setSparkInformation,
       connectToSparkWallet,
       retrySparkSync,
+      historyStatus,
+      retryHistorySync,
       sparkConnectionError,
       tokensImageCache,
       showTokensInformation,
@@ -1242,6 +1329,8 @@ const SparkWalletProvider = ({ children }) => {
       setSparkInformation,
       connectToSparkWallet,
       retrySparkSync,
+      historyStatus,
+      retryHistorySync,
       sparkConnectionError,
       tokensImageCache,
       showTokensInformation,

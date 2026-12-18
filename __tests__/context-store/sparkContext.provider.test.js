@@ -77,6 +77,8 @@ function mockResetWorld() {
     initFails: false,
     cachedRows: [],
     renders: 0,
+    historyImported: false,
+    restoreResult: 0,
   });
 }
 mockResetWorld();
@@ -140,6 +142,7 @@ jest.mock('../../app/functions/spark/walletRuntime', () => ({
     };
   },
   disposeIdentity: async () => {},
+  getSparkNetworkStatus: async () => 'operational',
 }));
 
 jest.mock('../../app/functions/spark/transactions', () => {
@@ -225,12 +228,18 @@ jest.mock('../../app/functions/spark/restore', () => ({
   fullRestoreSparkState: async () => {
     mockWorld.restoreCalls += 1;
     mockWorld.restoreLog.push(mockWorld.db.map(r => r.sparkID));
-    return 0;
+    return mockWorld.restoreResult;
   },
   updateSparkTxStatus: async () => {
     mockWorld.statusCalls += 1;
     return { updated: [], pendingIds: [] };
   },
+}));
+
+jest.mock('../../app/functions/spark/paymentIngest', () => ({
+  __esModule: true,
+  ...jest.requireActual('../../app/functions/spark/paymentIngest'),
+  hasFullHistoryPass: async () => mockWorld.historyImported,
 }));
 
 jest.mock('../../app/functions/spark/balanceSnapshots', () => ({
@@ -728,5 +737,100 @@ describe('send-convergence matrix', () => {
 
     await advance(60000);
     expect(balance()).toBe(mockWorld.leaves.available);
+  });
+});
+
+// ── history readiness, tracked apart from wallet readiness ──────────────────
+describe('history status', () => {
+  test('wallet is ready while history is still loading, then history lands', async () => {
+    await login({ startBalance: 5000 });
+    emitBalance();
+    await advance(2000);
+    expect(ctx.sparkInformation.didSync).toBe(true);
+    expect(balance()).toBe(5000);
+    expect(ctx.historyStatus).toBe('loading');
+
+    // The import finishes: markFullPassDone persists, then emits a tx event.
+    mockWorld.historyImported = true;
+    await writeTx({
+      id: 'restored',
+      paymentStatus: 'completed',
+      accountId: MOCK_IDENTITY,
+    });
+    await advance(100);
+    expect(ctx.historyStatus).toBe('ready');
+  });
+
+  test('already imported history is ready before the first diff', async () => {
+    mockWorld.historyImported = true;
+    await login({ startBalance: 5000 });
+    expect(ctx.historyStatus).toBe('ready');
+  });
+
+  test('a failed import leaves the wallet connected, and retry recovers', async () => {
+    mockWorld.restoreResult = false;
+    await login({ startBalance: 5000 });
+    expect(ctx.historyStatus).toBe('failed');
+    expect(ctx.sparkInformation.didConnect).toBe(true);
+    expect(ctx.sparkConnectionError).toBe(null);
+    expect(balance()).toBe(5000);
+
+    mockWorld.restoreResult = 0;
+    mockWorld.historyImported = true;
+    await act(async () => {
+      await ctx.retryHistorySync();
+    });
+    // markFullPassDone's first-pass event.
+    act(() => txStore.sparkTransactionsEventEmitter.emit('UPDATE_SPARK_STATE'));
+    await advance(100);
+    expect(ctx.historyStatus).toBe('ready');
+  });
+
+  test('a first sync that cannot reach Spark fails a loading history', async () => {
+    await login({ startBalance: 5000 });
+    emitBalance('syncFailed');
+    await advance(100);
+    expect(ctx.historyStatus).toBe('failed');
+  });
+
+  test('a failed wallet connect fails history too', async () => {
+    mockWorld.initFails = true;
+    await login({ startBalance: 5000 });
+    expect(ctx.historyStatus).toBe('failed');
+  });
+
+  test('logout drops the previous wallet history status', async () => {
+    mockWorld.historyImported = true;
+    await login({ startBalance: 5000 });
+    act(() => mockWorld.setAuthResetkey(k => k + 1));
+    await advance(1000);
+    expect(ctx.historyStatus).toBe('loading');
+  });
+});
+
+// ── balance visibility before the first sync ends ───────────────────────────
+describe('balance saved by the SDK while history is still downloading', () => {
+  test('a restore picks it up without a Synced event, then stops re-reading', async () => {
+    await login({ startBalance: 0 });
+    expect(balance()).toBe(0);
+
+    setLeaves({ available: 5000 }); // saved by the SDK; no event yet
+    await advance(5000);
+    expect(balance()).toBe(5000);
+    expect(ctx.sparkInformation.didSync).toBe(false);
+
+    await advance(1000); // a read queued before the interval was cleared
+    const reads = mockWorld.reads;
+    await advance(30000);
+    expect(mockWorld.reads).toBe(reads);
+  });
+
+  test('a confirmed empty wallet is not re-read', async () => {
+    await login({ startBalance: 0 });
+    emitBalance();
+    await advance(15000);
+    const reads = mockWorld.reads;
+    await advance(30000);
+    expect(mockWorld.reads).toBe(reads);
   });
 });

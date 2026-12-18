@@ -8,6 +8,7 @@
 
 const mockListPayments = jest.fn();
 const mockMarkFullPassDone = jest.fn();
+const mockSync = jest.fn();
 
 jest.mock('../../../app/functions/spark', () => ({
   querySparkHodlLightningPayments: jest.fn(),
@@ -15,7 +16,8 @@ jest.mock('../../../app/functions/spark', () => ({
 
 jest.mock('../../../app/functions/spark/walletRuntime', () => ({
   acquire: jest.fn(async () => ({
-    sync: jest.fn().mockResolvedValue(undefined),
+    sync: (...a) => mockSync(...a),
+    lastVerifiedAt: () => null,
     listPayments: (...a) => mockListPayments(...a),
   })),
 }));
@@ -55,6 +57,10 @@ function runRestore() {
 }
 
 describe('fullRestoreSparkState — restore-complete gating', () => {
+  beforeEach(() => {
+    mockSync.mockResolvedValue({ timedOut: false });
+  });
+
   afterEach(() => {
     jest.clearAllMocks();
   });
@@ -76,5 +82,23 @@ describe('fullRestoreSparkState — restore-complete gating', () => {
       count: 0,
       newestTs: 0,
     });
+  });
+
+  // An unsynced store reads as empty: recording that as a full pass would show
+  // "No transactions yet" for a history that was never downloaded.
+  it('fails, without marking, when the sync could not reach Spark', async () => {
+    mockSync.mockResolvedValue({ timedOut: false, syncError: 'offline' });
+    mockListPayments.mockResolvedValue([]);
+
+    await expect(runRestore()).resolves.toBe(false);
+    expect(mockMarkFullPassDone).not.toHaveBeenCalled();
+  });
+
+  it('neither marks nor fails while the sync is still running', async () => {
+    mockSync.mockResolvedValue({ timedOut: true });
+    mockListPayments.mockResolvedValue([]);
+
+    await expect(runRestore()).resolves.toBe(0);
+    expect(mockMarkFullPassDone).not.toHaveBeenCalled();
   });
 });

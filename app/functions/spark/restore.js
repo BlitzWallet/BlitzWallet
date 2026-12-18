@@ -91,7 +91,8 @@ export async function fullRestoreSparkState(options) {
 // history silently on its first sync after a restart (no events), so this
 // paged listPayments pass is what makes that history visible. Newest first;
 // once a complete pass has happened, a page with nothing to write ends the run.
-// Returns the number of rows written (false on failure).
+// Returns the number of rows written (false on failure, including an initial
+// sync that could not reach Spark).
 async function runFullRestoreSparkState({
   isSendingPayment,
   mnemonic,
@@ -105,7 +106,12 @@ async function runFullRestoreSparkState({
     // claims or sends cannot poison hadRows / newestRowAt.
     const marker = await getMigrationMarker(identityPubKey);
     // A timed-out sync still leaves the local Breez store readable.
-    if (isInitialRestore) await handle.sync(SYNC_TIMEOUT_MS);
+    const sync = isInitialRestore ? await handle.sync(SYNC_TIMEOUT_MS) : null;
+    const didSyncFail = !!(sync?.error || sync?.syncError);
+    // Until a sync has landed, the local store can be empty or partial: it must
+    // not count as the first full pass (that marker means "history is here").
+    const isStoreSynced =
+      !!handle.lastVerifiedAt?.() || (!!sync && !sync.timedOut && !didSyncFail);
 
     let lastWalk = marker.fullPassDone ? marker.fullWalk : null;
     let offset = 0;
@@ -151,10 +157,10 @@ async function runFullRestoreSparkState({
       }
       await new Promise(r => setTimeout(r, PAGE_PAUSE_MS));
     }
-    if (reachedEnd) {
+    if (reachedEnd && (marker.fullPassDone || isStoreSynced)) {
       await markFullPassDone(identityPubKey, { count: offset, newestTs });
     }
-    return written;
+    return didSyncFail && !marker.fullPassDone ? false : written;
   } catch (err) {
     console.log('full restore spark state error', err);
     return false;

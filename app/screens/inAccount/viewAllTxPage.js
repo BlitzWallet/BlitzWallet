@@ -39,6 +39,7 @@ import {
   FADE_TOP_BUFFER,
 } from '../../functions/CustomElements/redesign/TopFade';
 import { useGlobalInsets } from '../../../context-store/insetsProvider';
+import FullLoadingScreen from '../../functions/CustomElements/loadingScreen';
 
 const EMPTY_FILTER = { directions: [], dateRange: null, types: [] };
 const NS = 'screens.inAccount.viewAllTxPage';
@@ -56,11 +57,19 @@ export default function ViewAllTxPage() {
   const navigate = useNavigation();
   const isFocused = useIsFocused();
   const [currentFilter, setCurrentFilter] = useState(EMPTY_FILTER);
-  const [rawTxs, setRawTxs] = useState(null);
+  // Tagged with its account so another wallet's rows are never rendered.
+  const [result, setResult] = useState(null);
   // Suppressed swap legs, read with the rows so both lists agree.
   const [actionIndex, setActionIndex] = useState(null);
-  const { sparkInformation, showTokensInformation, txsVersion } =
-    useSparkWallet();
+  const {
+    sparkInformation,
+    showTokensInformation,
+    txsVersion,
+    historyStatus,
+    retryHistorySync,
+  } = useSparkWallet();
+  const rawTxs =
+    result?.accountId === sparkInformation.identityPubKey ? result.rows : null;
   const { hasUnseenActivity, markActivitySeen } = useActivitySeen();
   const { poolInfoRef, swapLimits } = useFlashnet();
   const { masterInfoObject } = useGlobalContextProvider();
@@ -89,10 +98,13 @@ export default function ViewAllTxPage() {
         accountId: sparkInformation.identityPubKey,
       }),
       getActionIndex(),
-    ]).then(([result, index]) => {
+    ]).then(([rows, index]) => {
       if (requestId !== requestIdRef.current) return;
       setActionIndex(index);
-      setRawTxs(result || []);
+      setResult({
+        accountId: sparkInformation.identityPubKey,
+        rows: rows || [],
+      });
     });
   }, [currentFilter, sparkInformation.identityPubKey, txsVersion, isReady]);
 
@@ -110,7 +122,7 @@ export default function ViewAllTxPage() {
   );
 
   const applyFilter = useCallback(filter => {
-    setRawTxs(null);
+    setResult(null);
     setCurrentFilter(filter);
   }, []);
 
@@ -203,6 +215,49 @@ export default function ViewAllTxPage() {
     ),
     [sections, hasActiveFilters],
   );
+
+  // A failed wallet connect leaves no identity to read rows for.
+  const showHistoryError =
+    historyStatus === 'failed' &&
+    (sections?.length === 0 || !sparkInformation.identityPubKey);
+
+  if (showHistoryError) {
+    return (
+      <GlobalThemeView edgeToEdge useStandardWidth={true}>
+        <View style={[styles.container, { width: contentWidth }]}>
+          <TopBar
+            sideWidth={TOPBAR_SIDE.twoIcons}
+            fade
+            title={t(`${NS}.title`)}
+          />
+
+          <View style={styles.emptyContainer}>
+            <EmptyState
+              icon="WifiOff"
+              title={t(`${NS}.historyErrorTitle`)}
+              sub={t(`${NS}.historyErrorSub`)}
+              onRetry={retryHistorySync}
+            />
+          </View>
+        </View>
+      </GlobalThemeView>
+    );
+  }
+
+  if (historyStatus === 'loading') {
+    return (
+      <GlobalThemeView edgeToEdge useStandardWidth={true}>
+        <View style={[styles.container, { width: contentWidth }]}>
+          <TopBar
+            sideWidth={TOPBAR_SIDE.twoIcons}
+            fade
+            title={t(`${NS}.title`)}
+          />
+          <FullLoadingScreen text={t(`${NS}.downloadingHistory`)} />
+        </View>
+      </GlobalThemeView>
+    );
+  }
 
   return (
     <GlobalThemeView edgeToEdge useStandardWidth={true}>

@@ -30,7 +30,7 @@ const READ_WINDOWS = [50, 200, 800, null];
 const SKELETON_ROWS = [0, 1, 2];
 
 export default function ActivityCard({ scrollPosition, emptyText, style }) {
-  const { sparkInformation, showTokensInformation, txsVersion } =
+  const { sparkInformation, showTokensInformation, txsVersion, historyStatus } =
     useSparkWallet();
   const { poolInfo, swapLimits } = useFlashnet();
   const { masterInfoObject } = useGlobalContextProvider();
@@ -121,7 +121,7 @@ export default function ActivityCard({ scrollPosition, emptyText, style }) {
             styles={styles.title}
           />
         </View>
-        {!rows ? (
+        {!rows || (!rows.length && historyStatus === 'loading') ? (
           <View style={styles.rows}>
             {SKELETON_ROWS.map(key => (
               <ActivityRowSkeleton key={key} />
@@ -144,7 +144,15 @@ export default function ActivityCard({ scrollPosition, emptyText, style }) {
             ))}
           </ListCard>
         ) : (
-          <ThemeText variant="hint" content={emptyText} styles={styles.empty} />
+          <ThemeText
+            variant="hint"
+            content={
+              historyStatus === 'failed'
+                ? t('screens.inAccount.viewAllTxPage.historyErrorTitle')
+                : emptyText
+            }
+            styles={styles.empty}
+          />
         )}
       </View>
     </ListCard>
