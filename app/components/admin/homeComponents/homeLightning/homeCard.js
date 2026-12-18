@@ -1,14 +1,19 @@
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, TouchableOpacity, View } from 'react-native';
 import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
 import { ThemeText } from '../../../../functions/CustomElements';
 import { FONT } from '../../../../constants';
 
 // Home's single-row cards: backup, connection error, tokens.
 export default function HomeCard({ lead, title, sub, trailing, onPress }) {
+  const Container = onPress ? TouchableOpacity : View;
   return (
     <ListCard style={styles.card}>
-      <View style={styles.cardContainer}>
-        <View style={styles.lead}>
+      <Container
+        style={styles.cardContainer}
+        onPress={onPress}
+        accessibilityRole={onPress ? 'button' : undefined}
+      >
+        <View style={[styles.lead, { marginBottom: !!trailing ? 12 : 0 }]}>
           {lead}
           <View style={styles.text}>
             <ThemeText styles={styles.title} content={title} />
@@ -18,18 +23,17 @@ export default function HomeCard({ lead, title, sub, trailing, onPress }) {
           </View>
         </View>
         {trailing}
-      </View>
+      </Container>
     </ListCard>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { paddingHorizontal: 14, paddingVertical: 14 },
-  cardContainer: { flex: 1 },
+  card: { paddingHorizontal: 0 },
+  cardContainer: { flex: 1, padding: 14 },
   lead: {
     flexDirection: 'row',
     gap: 12,
-    marginBottom: 12,
     alignItems: 'center',
   },
   text: { flexShrink: 1 },
