@@ -107,8 +107,8 @@ android {
         applicationId "com.blitzwallet"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 154
-        versionName "0.7.18"
+        versionCode 155
+        versionName "0.7.19"
         ndk {
             abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64' // Exclude riscv64
         }
