@@ -88,6 +88,7 @@ export default function SendReviewScreen(props) {
     retrivedContact,
     lockedAmount,
     preSelectedPaymentMethod,
+    masterTokenInfo,
   } = params;
 
   const isSendingPayment = useRef(null);
@@ -230,8 +231,15 @@ export default function SendReviewScreen(props) {
   // Never sendable: sliding opens the warning instead.
   const isTampered = paymentInfo?.brantaVerificationStatus === 'tampered';
 
+  // Tokens were hidden or synced away since the amount was typed, so the number
+  // would now be read in another currency. Never sendable either.
+  const isAssetChanged =
+    !!masterTokenInfo?.tokenName &&
+    masterTokenInfo.tokenName !== selectedLRC20Asset;
+
   const canSendPayment =
     !isTampered &&
+    !isAssetChanged &&
     paymentValidation.canProceed &&
     sendingAmount !== 0 &&
     !isLoadingFee &&
@@ -434,6 +442,17 @@ export default function SendReviewScreen(props) {
         verificationStatus: 'tampered',
         sliderHight: 0.5,
       });
+      return;
+    }
+
+    if (isAssetChanged) {
+      navigate.popTo(
+        'SendAmount',
+        {
+          validationError: t('wallet.sendPages.acceptButton.noSendAmountError'),
+        },
+        { merge: true },
+      );
       return;
     }
 
@@ -686,6 +705,7 @@ export default function SendReviewScreen(props) {
     selectedContactInfo,
     isOverChildLimit,
     isTampered,
+    isAssetChanged,
     t,
   ]);
 

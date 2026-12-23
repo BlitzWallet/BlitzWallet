@@ -575,6 +575,57 @@ describe('Branta flagged payment', () => {
   });
 });
 
+// SEND-F44: tokens can be hidden or synced away while Review is open.
+describe('SendReview asset', () => {
+  const slide = async masterTokenInfo => {
+    const renderer = await render(SendReviewScreen, {
+      paymentInfo: { ...invoice, type: 'spark', paymentNetwork: 'spark' },
+      masterTokenInfo,
+    });
+    await act(async () => {
+      renderer.root.findByProps({ testID: 'slider' }).props.onSwipeSuccess();
+    });
+  };
+  beforeEach(() => {
+    mockWrapper.mockResolvedValue({ didWork: true, response: { id: 'tx' } });
+  });
+
+  test('refuses an amount typed in another asset', async () => {
+    await slide({ tokenName: 'usdb-token-id' });
+    expect(mockWrapper).not.toHaveBeenCalled();
+    expect(mockNavigate.popTo).toHaveBeenCalledWith(
+      'SendAmount',
+      { validationError: expect.any(String) },
+      { merge: true },
+    );
+  });
+
+  test('fast pay does not send it either', async () => {
+    mockDetails = () =>
+      baseDetails({
+        masterInfoObject: {
+          fastPay: { isFastPayEnabled: true, fastPayThresholdSats: 5000 },
+        },
+      });
+    await render(SendReviewScreen, {
+      paymentInfo: invoice,
+      masterTokenInfo: { tokenName: 'usdb-token-id' },
+    });
+    await act(async () => {
+      await new Promise(res => setTimeout(res, 400));
+    });
+    expect(mockWrapper).not.toHaveBeenCalled();
+  });
+
+  test.each([[{ tokenName: 'Bitcoin' }], [undefined]])(
+    'sends when it matches: %j',
+    async token => {
+      await slide(token);
+      expect(mockWrapper).toHaveBeenCalledTimes(1);
+    },
+  );
+});
+
 describe('SendReview rate reset', () => {
   const pressReenter = async (params, overrides) => {
     mockDetails = () => baseDetails(overrides);
@@ -719,6 +770,39 @@ describe('SendAmount Next', () => {
         paymentInfo: decoded,
         selectedPaymentMethod: 'BTC',
         preSelectedPaymentMethod: undefined,
+      }),
+    );
+  });
+
+  // SEND-F44: Review fell back to the default spend token, so the typed number
+  // was sent in another currency.
+  test.each([
+    ['Bitcoin', {}],
+    ['usdb-token-id', { tokenMetadata: { decimals: 6 } }],
+  ])('a %s amount stays in that asset', async (asset, token) => {
+    const typedIn = seen =>
+      seen.masterTokenInfo?.tokenName ||
+      (seen.preSelectedPaymentMethod ? asset : 'default token');
+    const decodePayment = jest.fn(async () => ({ decoded: invoice }));
+    const checked = [];
+    mockDetails = ({ params: seen }) => {
+      checked.push(typedIn(seen));
+      return baseDetails({
+        decodePayment,
+        selectedLRC20Asset: typedIn(seen),
+        seletctedToken: token,
+      });
+    };
+    const renderer = await render(SendAmountScreen, {
+      ...params,
+      preSelectedPaymentMethod: asset === 'Bitcoin' ? 'BTC' : 'USD',
+    });
+    await act(async () => buttonNamed(renderer, next).props.actionFunction());
+    expect(new Set(checked)).toEqual(new Set([asset]));
+    expect(mockNavigate.navigate).toHaveBeenCalledWith(
+      'SendReview',
+      expect.objectContaining({
+        masterTokenInfo: { tokenName: asset, details: token },
       }),
     );
   });
