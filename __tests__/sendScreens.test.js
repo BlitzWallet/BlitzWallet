@@ -412,6 +412,79 @@ describe('SendReview late Flashnet', () => {
   });
 });
 
+// SEND-F20: the link was only marked paid when a deep link started the send, so
+// a pasted or scanned one could be paid again.
+describe('SendReview paylink', () => {
+  const send = async (params, response = { didWork: true }) => {
+    mockWrapper.mockResolvedValue({ response: { id: 'tx' }, ...response });
+    const renderer = await render(SendReviewScreen, params);
+    await act(async () => {
+      renderer.root.findByProps({ testID: 'slider' }).props.onSwipeSuccess();
+      // The stubbed progress animation has no methods to call.
+      renderer.unmount();
+    });
+    while (!mockNavigate.navigate.mock.calls.length)
+      await new Promise(res => setTimeout(res, 10));
+    expect(mockNavigate.navigate).toHaveBeenCalledWith(
+      'ConfirmTxPage',
+      expect.anything(),
+    );
+    expect(mockWrapper).toHaveBeenCalledTimes(1);
+  };
+
+  test.each(['', 'slideCamera', 'paylink', undefined])(
+    'a paid link is marked paid when the send came from %p',
+    async fromPage => {
+      const markPaid = jest.fn(async () => {});
+      await send({
+        fromPage,
+        paymentInfo: { ...invoice, markPaylinkPaid: markPaid },
+      });
+      expect(markPaid).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  test.each([
+    ['a paylink', { markPaylinkPaid: () => Promise.reject() }, {}, null],
+    ['a contact', {}, { publishMessageFunc: () => Promise.reject() }, false],
+  ])(
+    'the undelivered message notice after paying %s',
+    async (_, info, params, messageDelivery) => {
+      await send({
+        fromPage: 'contacts',
+        ...params,
+        paymentInfo: { ...invoice, ...info },
+      });
+      expect(mockNavigate.navigate).toHaveBeenCalledWith(
+        'ConfirmTxPage',
+        expect.objectContaining({ messageDelivery }),
+      );
+    },
+  );
+
+  test('a failed payment leaves the link unpaid', async () => {
+    const markPaid = jest.fn(async () => {});
+    await send(
+      {
+        fromPage: '',
+        paymentInfo: { ...invoice, markPaylinkPaid: markPaid },
+      },
+      { didWork: false, error: 'no' },
+    );
+    expect(markPaid).not.toHaveBeenCalled();
+  });
+
+  test('a contact message still only goes out from the contacts flow', async () => {
+    const publishMessageFunc = jest.fn(async () => {});
+    const params = { paymentInfo: invoice, publishMessageFunc };
+    await send({ ...params, fromPage: '' });
+    expect(publishMessageFunc).not.toHaveBeenCalled();
+    jest.clearAllMocks();
+    await send({ ...params, fromPage: 'contacts' });
+    expect(publishMessageFunc).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('SendReview rate reset', () => {
   const pressReenter = async (params, overrides) => {
     mockDetails = () => baseDetails(overrides);

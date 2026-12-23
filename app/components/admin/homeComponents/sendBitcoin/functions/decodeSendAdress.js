@@ -421,7 +421,8 @@ export default async function decodeSendAddress(props) {
     if (paylinkPublishFunc && processedPaymentInfo) {
       processedPaymentInfo = {
         ...processedPaymentInfo,
-        publishMessageFunc: paylinkPublishFunc,
+        // Only set here: SendReview reads it as "this payment is a paylink".
+        markPaylinkPaid: paylinkPublishFunc,
       };
     }
 

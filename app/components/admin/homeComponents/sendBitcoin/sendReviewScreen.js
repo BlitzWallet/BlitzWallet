@@ -417,7 +417,7 @@ export default function SendReviewScreen(props) {
     ],
   );
   const effectivePublishMessageFunc =
-    paymentInfo?.publishMessageFunc ||
+    paymentInfo?.markPaylinkPaid ||
     publishMessageFunc ||
     (selectedContact ? publishMessageFuncForContact : null);
 
@@ -546,7 +546,8 @@ export default function SendReviewScreen(props) {
       if (
         paymentResponse.didWork &&
         ((fromPage === 'contacts' && paymentResponse.response?.id) ||
-          fromPage === 'paylink')
+          // Only a paylink's decode sets this, whatever page it came from.
+          paymentInfo?.markPaylinkPaid)
       ) {
         let timer;
         try {
@@ -593,7 +594,10 @@ export default function SendReviewScreen(props) {
               displayAmount,
               displaySats: convertedSendAmount,
               displayTokenTicker,
-              messageDelivery,
+              // A paylink has no contact to miss a message.
+              messageDelivery: paymentInfo?.markPaylinkPaid
+                ? null
+                : messageDelivery,
             });
           });
         });

@@ -2,7 +2,11 @@ import i18next from 'i18next';
 import { sha256 } from '@noble/hashes/sha2';
 import { keccak_256 } from '@noble/hashes/sha3';
 import { bytesToHex } from '@noble/hashes/utils';
-import { IS_BLITZ_URL_REGEX, WEBSITE_REGEX } from '../../constants';
+import {
+  IS_BLITZ_URL_REGEX,
+  PAYLINK_DEEPLINK_REGEX,
+  WEBSITE_REGEX,
+} from '../../constants';
 import testURLForInvoice from '../testURLForInvoice';
 import { convertMerchantQRToLightningAddress } from './getMerchantAddress';
 import { isNWCAuthRequestURL } from '../nwc/walletAuth';
@@ -340,6 +344,16 @@ export default function handlePreSendPageParsing(data) {
         isExternalChain: true,
         address: recipient,
         chainFamily: 'Tron',
+      };
+    }
+
+    // A shared paylink URL, in the form decodeSendAddress reads.
+    if (PAYLINK_DEEPLINK_REGEX.test(trimmed)) {
+      const payLinkId = trimmed.match(/paylink\/([A-Za-z0-9]{9})/)[1];
+      return {
+        didWork: true,
+        error: null,
+        btcAdress: `paylink://${payLinkId}`,
       };
     }
 
