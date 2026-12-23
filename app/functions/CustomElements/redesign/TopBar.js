@@ -32,11 +32,11 @@ function TopBarInner({
   shouldDismissKeyboard = false,
   showBack = true,
   sideWidth = TOPBAR_SIDE.icon,
+  lastBackPressRef,
 }) {
   const navigation = useNavigation();
   const { tokens } = useTheme();
   const inSheet = useInSheet();
-  const lastBackPressRef = useRef(0);
 
   // Same double-tap guard as CustomSettingsTopBar.
   const handleBack = useCallback(async () => {
@@ -45,7 +45,7 @@ function TopBarInner({
     if (shouldDismissKeyboard) await KeyboardController.dismiss();
     if (onBack) onBack();
     else navigation.goBack();
-  }, [onBack, navigation, shouldDismissKeyboard]);
+  }, [onBack, navigation, shouldDismissKeyboard, lastBackPressRef]);
 
   return (
     <View
@@ -92,6 +92,8 @@ export default function TopBar({
 }) {
   const inSheet = useInSheet();
   const showFade = fade && !inSheet;
+  // Lives here because toggling `fade` remounts TopBarInner.
+  const lastBackPressRef = useRef(0);
 
   if (showFade) {
     return (
@@ -104,6 +106,7 @@ export default function TopBar({
           shouldDismissKeyboard={shouldDismissKeyboard}
           showBack={showBack}
           sideWidth={sideWidth}
+          lastBackPressRef={lastBackPressRef}
         />
       </TopHeader>
     );
@@ -118,6 +121,7 @@ export default function TopBar({
       shouldDismissKeyboard={shouldDismissKeyboard}
       showBack={showBack}
       sideWidth={sideWidth}
+      lastBackPressRef={lastBackPressRef}
     />
   );
 }

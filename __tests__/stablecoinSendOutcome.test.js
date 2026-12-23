@@ -3,7 +3,14 @@
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 
-const mockNavigate = { navigate: jest.fn(), addListener: () => () => {} };
+const mockListeners = {};
+const mockNavigate = {
+  navigate: jest.fn(),
+  addListener: (name, cb) => {
+    mockListeners[name] = cb;
+    return () => {};
+  },
+};
 const mockFetchBackend = jest.fn();
 const mockSendPayment = jest.fn();
 const mockSendTokens = jest.fn();
@@ -70,7 +77,7 @@ jest.mock('../app/functions/CustomElements/sendPaymentAnimation', () => ({
 }));
 jest.mock('../app/functions/CustomElements/redesign/TopBar', () => ({
   __esModule: true,
-  default: () => null,
+  default: mockStub('topbar').default,
   TOPBAR_SIDE: {},
 }));
 jest.mock('../app/functions/CustomElements/redesign/TopFade', () => ({
@@ -209,15 +216,19 @@ const tick = ms =>
   act(async () => void (await jest.advanceTimersByTimeAsync(ms)));
 
 let tree;
-// $5 -> quote -> Review -> slide; returns the ConfirmTxPage params.
-const send = async () => {
+const byId = id => tree.root.findAll(n => n.props.testID === id)[0];
+// $5 -> quote -> Review
+const review = async () => {
   await act(async () => {
     tree = ReactTestRenderer.create(<Screen />);
   });
-  const byId = id => tree.root.findAll(n => n.props.testID === id)[0];
   await act(async () => byId('keyboard').props.setInputValue('5'));
   await tick(2000);
   await act(async () => byId('button').props.actionFunction());
+};
+// Review -> slide; returns the ConfirmTxPage params.
+const send = async () => {
+  await review();
   await act(async () => void byId('slider').props.onSwipeSuccess());
   await tick(2000);
   const calls = mockNavigate.navigate.mock.calls;
@@ -320,5 +331,116 @@ describe('stablecoin send result', () => {
     expect(params.error).toBeUndefined();
     expect(params.paymentStatus).toBeUndefined();
     expect(submitted()).toHaveLength(1);
+  });
+});
+
+// SEND-F05: leaving mid-send let the same payment be sent twice.
+describe('leaving during a stablecoin send', () => {
+  // True when the screen refused to be removed.
+  const isBlocked = async type => {
+    const preventDefault = jest.fn();
+    await act(async () =>
+      mockListeners.beforeRemove({
+        data: { action: { type } },
+        preventDefault,
+      }),
+    );
+    return preventDefault.mock.calls.length > 0;
+  };
+  let finishSend;
+
+  beforeEach(async () => {
+    jest.useFakeTimers();
+    jest.clearAllMocks();
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    global.requestAnimationFrame = cb => setTimeout(cb, 0);
+    mockMethod = 'BTC';
+    mockFee.mockResolvedValue({ didWork: true, response: 0 });
+    mockSaveTx.mockResolvedValue(true);
+    mockFetchBackend.mockResolvedValue({
+      quoteId: 'q1',
+      depositAddress: 'sp1dep',
+      amountIn: '5000',
+      fee: 1,
+      estimatedOut: 5,
+    });
+    mockSendPayment.mockReturnValue(new Promise(res => (finishSend = res)));
+    await review();
+  });
+  afterEach(async () => {
+    await act(async () => tree.unmount());
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  test('back before sending returns to the amount step', async () => {
+    expect(byId('topbar').props.showBack).toBe(true);
+    // The app lock's jump to login must not be swallowed.
+    expect(await isBlocked('RESET')).toBe(false);
+    expect(await isBlocked('GO_BACK')).toBe(true);
+    expect(byId('keyboard')).toBeTruthy();
+    expect(await isBlocked('GO_BACK')).toBe(false);
+  });
+
+  // The result page picks the dust up at Review's height, and `fade` would lift
+  // this screen's 48pt above it.
+  test('the confirm step uses the same header as the Review screen', async () => {
+    expect(byId('topbar').props.fade).toBe(false);
+    await isBlocked('GO_BACK');
+    expect(byId('topbar').props.fade).toBe(true);
+  });
+
+  test('the expiry stays put while the rows fade out, and stops running', async () => {
+    // formatCountdown is mocked to String, so the row shows raw milliseconds.
+    const expiry = () =>
+      tree.root.findAll(n => /^\d{5,6}$/.test(n.props.content))[0]?.props
+        .content;
+    const shown = expiry();
+    expect(shown).toBeTruthy();
+    await act(async () => {
+      byId('slider').props.onSwipeSuccess();
+    });
+    expect(expiry()).toBe(shown);
+    await tick(5000);
+    expect(expiry()).toBe(shown);
+  });
+
+  test('back is blocked from the slide until the result, app lock is not', async () => {
+    await act(async () => {
+      byId('slider').props.onSwipeSuccess();
+      // Same tick as the slide, before React has re-rendered.
+      const preventDefault = jest.fn();
+      mockListeners.beforeRemove({
+        data: { action: { type: 'GO_BACK' } },
+        preventDefault,
+      });
+      expect(preventDefault).toHaveBeenCalled();
+    });
+    expect(byId('keyboard')).toBeUndefined(); // still on the confirm step
+    expect(byId('topbar').props.showBack).toBe(false);
+    for (const type of ['GO_BACK', 'POP', 'POP_TO', 'POP_TO_TOP']) {
+      expect(await isBlocked(type)).toBe(true);
+    }
+    expect(await isBlocked('RESET')).toBe(false);
+
+    await act(async () =>
+      finishSend({ didWork: true, response: { id: 'tx-1' }, intentId: 'i' }),
+    );
+    await tick(2000);
+    expect(mockNavigate.navigate).toHaveBeenCalledTimes(1);
+    // ConfirmTxPage must be able to clear this screen from beneath it.
+    for (const type of ['RESET', 'POP_TO_TOP', 'GO_BACK']) {
+      expect(await isBlocked(type)).toBe(false);
+    }
+  });
+
+  test('a failed send also releases the screen', async () => {
+    await act(async () => void byId('slider').props.onSwipeSuccess());
+    expect(await isBlocked('GO_BACK')).toBe(true);
+    await act(async () =>
+      finishSend({ didWork: false, error: 'x', outcome: 'failed' }),
+    );
+    await tick(2000);
+    expect(await isBlocked('POP_TO_TOP')).toBe(false);
   });
 });
