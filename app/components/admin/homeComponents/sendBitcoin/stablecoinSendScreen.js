@@ -454,8 +454,8 @@ export default function StablecoinSendScreen() {
     isSendingPayingEventEmiiter.emit(SENDING_PAYMENT_EVENT_NAME, true);
     clearCountdown();
 
+    let result;
     try {
-      let result;
       if (sourceMethod === 'BTC') {
         // Spark charges its fee on top of the amount, so the balance must cover both.
         const feeResponse = await getSparkPaymentFeeEstimate(
@@ -562,11 +562,17 @@ export default function StablecoinSendScreen() {
       });
     } catch (err) {
       console.log(err, 'error navigating to bla bla bla');
+      // The deposit left (didWork, then a later step threw) or may have left:
+      // show the non-final page, never "Failed to send", which invites a resend.
+      const mayHaveSent = result?.didWork || result?.outcome === 'unknown';
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           navigate.navigate('ConfirmTxPage', {
             transaction: {},
             error: err.message,
+            ...(mayHaveSent
+              ? { paymentStatus: 'unknown', intentId: result.intentId }
+              : {}),
             lnurlAddress: undefined,
             blitzContactInfo: undefined,
             stablecoinInfo: { asset, label: chainLabel },
