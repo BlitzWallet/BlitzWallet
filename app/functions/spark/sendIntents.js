@@ -71,16 +71,6 @@ export async function listClaimedPaymentIds(accountId, exceptIntentId) {
   return new Set(rows.map(r => r.payment_id));
 }
 
-export async function listOpenIntents(accountId) {
-  const db = await getSparkDatabase();
-  return db.getAllAsync(
-    `SELECT * FROM breez_send_intents
-     WHERE account_id = ? AND state IN ('prepared','sent','unknown')
-     ORDER BY created_at ASC`,
-    [accountId],
-  );
-}
-
 export async function beginBulkGroup({
   groupId,
   accountId,

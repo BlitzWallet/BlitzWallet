@@ -14,8 +14,7 @@ const mockNavigate = {
 };
 const mockSendPayment = jest.fn();
 const mockBatch = jest.fn();
-const mockSetState = jest.fn();
-let mockRows = [];
+const mockPublish = jest.fn();
 
 const mockStub = name => {
   const MockReact = require('react');
@@ -161,24 +160,12 @@ jest.mock('../app/functions/payments/validateSplitPayment', () => ({
 jest.mock('../app/functions/spark', () => ({
   sendSparkPayment: (...args) => mockSendPayment(...args),
   batchSendTokens: (...args) => mockBatch(...args),
-  checkSendIntentStatus: jest.fn(),
-}));
-jest.mock('../app/functions/spark/sendIntents', () => ({
-  beginBulkGroup: async ({ rows }) => {
-    mockRows = rows.map((r, i) => ({
-      ...r,
-      state: 'planned',
-      idempotency_key: `key-${i}`,
-    }));
-  },
-  listBulkItems: async () => mockRows,
-  setBulkItemState: (...args) => mockSetState(...args),
 }));
 jest.mock('../app/functions/spark/transactions', () => ({
   bulkUpdateSparkTransactions: jest.fn(async () => true),
 }));
 jest.mock('../app/functions/messaging/publishMessage', () => ({
-  publishBulkMessages: jest.fn(async () => true),
+  publishBulkMessages: (...args) => mockPublish(...args),
 }));
 jest.mock('../app/functions/customUUID', () => () => 'group-1');
 jest.mock(
@@ -190,7 +177,12 @@ const Screen =
   require('../app/components/admin/homeComponents/sendBitcoin/confirmSplitPayment').default;
 
 const ok = { didWork: true, response: { id: 'tx' }, payment: { fees: 0 } };
-const lost = { didWork: false, error: 'timeout', outcome: 'unknown' };
+const lost = {
+  didWork: false,
+  error: 'timeout',
+  outcome: 'unknown',
+  intentId: 'intent-1',
+};
 const refused = { didWork: false, error: 'refused', outcome: 'failed' };
 
 const tick = ms =>
@@ -238,11 +230,11 @@ const isBlocked = async type => {
 beforeEach(() => {
   jest.useFakeTimers();
   jest.clearAllMocks();
-  [mockSendPayment, mockBatch, mockSetState].forEach(m => m.mockReset());
+  [mockSendPayment, mockBatch, mockPublish].forEach(m => m.mockReset());
   jest.spyOn(console, 'log').mockImplementation(() => {});
   jest.spyOn(console, 'error').mockImplementation(() => {});
   global.requestAnimationFrame = cb => setTimeout(cb, 0);
-  mockSetState.mockResolvedValue();
+  mockPublish.mockResolvedValue(true);
   mockSendPayment.mockResolvedValue(ok);
   mockBatch.mockResolvedValue({ didWork: true, invoice: 'hash' });
 });
@@ -260,7 +252,7 @@ describe('split result', () => {
     replies.forEach(r => mockSendPayment.mockResolvedValueOnce(r));
     expect(await send('BTC')).toMatchObject({
       paymentStatus: 'unknown',
-      intentId: 'group-1',
+      intentId: 'intent-1',
     });
     expect(mockSendPayment).toHaveBeenCalledTimes(3);
   });
@@ -269,7 +261,7 @@ describe('split result', () => {
     mockBatch.mockResolvedValue(lost);
     expect(await send('USD')).toMatchObject({
       paymentStatus: 'unknown',
-      intentId: 'group-1',
+      intentId: 'intent-1',
       error: 'timeout',
     });
   });
@@ -307,37 +299,44 @@ describe('split result', () => {
     expect(params.paymentStatus).toBeUndefined();
   });
 
-  // The money left; only our own record of it failed.
-  test.each(['BTC', 'USD'])(
-    '%s: a failed "sent" write is a success',
-    async c => {
-      mockSetState.mockImplementation(async (g, i, state) => {
-        if (state === 'sent') throw new Error('db locked');
-      });
-      const params = await send(c);
-      expect(params.splitHasFailures).toBe(false);
-      expect(params.error).toBeUndefined();
-    },
-  );
+  // No retry or resume: sending the split again is a new split that pays
+  // everyone, including people the first one already paid.
+  test('a repeated split is a new one', async () => {
+    mockSendPayment.mockResolvedValueOnce(ok).mockResolvedValueOnce(refused);
+    await send('BTC');
+    // One attempt each: a refused share is not retried.
+    expect(mockSendPayment).toHaveBeenCalledTimes(3);
+    await act(async () => tree.unmount());
+    mockNavigate.navigate.mockClear();
+    mockSendPayment.mockClear();
 
-  test.each(['BTC', 'USD'])(
-    '%s: a failed "unknown" write is unknown',
-    async c => {
-      mockSendPayment.mockResolvedValue(lost);
-      mockBatch.mockResolvedValue(lost);
-      mockSetState.mockImplementation(async (g, i, state) => {
-        if (state === 'unknown') throw new Error('db locked');
-      });
-      expect((await send(c)).paymentStatus).toBe('unknown');
-    },
-  );
-
-  test('a write that fails before the send still sends nothing', async () => {
-    mockSetState.mockRejectedValue(new Error('db locked'));
     const params = await send('BTC');
-    expect(mockSendPayment).not.toHaveBeenCalled();
-    expect(params.error).toBe('db locked');
-    expect(params.paymentStatus).toBeUndefined();
+    expect(params.splitHasFailures).toBe(false);
+    expect(
+      mockSendPayment.mock.calls.map(([p]) => [
+        p.receiverSparkAddress,
+        p.amountSats,
+      ]),
+    ).toEqual([
+      ['sp1alice', 1000],
+      ['sp1bob', 1000],
+      ['sp1chidi', 1000],
+    ]);
+  });
+
+  test('dollars: one batch with every share in base units', async () => {
+    await send('USD');
+    expect(mockBatch).toHaveBeenCalledTimes(1);
+    expect(
+      mockBatch.mock.calls[0][0].invoices.map(i => [
+        i.receiverSparkAddress,
+        i.tokenAmount,
+      ]),
+    ).toEqual([
+      ['sp1alice', 1000000n],
+      ['sp1bob', 1000000n],
+      ['sp1chidi', 1000000n],
+    ]);
   });
 });
 
@@ -365,11 +364,10 @@ describe('leaving during a split', () => {
 
   test('a split that throws releases the screen', async () => {
     await open('USD');
-    mockSetState.mockRejectedValue(new Error('db locked'));
+    mockPublish.mockRejectedValue(new Error('boom'));
     await slide();
     await tick(2000);
     expect(mockNavigate.navigate.mock.calls[0][0]).toBe('ConfirmSplitPayment');
-    expect(mockBatch).not.toHaveBeenCalled();
     expect(await isBlocked('POP_TO')).toBe(false);
   });
 });

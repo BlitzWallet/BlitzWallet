@@ -341,9 +341,9 @@ export default function ConfirmSplitPayment(props) {
       // Nobody confirmed paid, but a share may have left: show the non-final
       // page, never "Failed to send", which invites a resend. With some paid,
       // the partial page already says to check before sending again.
-      const isUnknownOutcome =
+      const unknownShare =
         !result?.successful?.length &&
-        result?.failed?.some(f => f.outcome === 'unknown');
+        result?.failed?.find(f => f.outcome === 'unknown');
 
       // bug here if tx is undefind we crash the next page
       requestAnimationFrame(() => {
@@ -353,8 +353,8 @@ export default function ConfirmSplitPayment(props) {
             isSplitPayment: true,
             error: result.error,
             splitHasFailures: result?.failed?.length > 0,
-            ...(isUnknownOutcome
-              ? { paymentStatus: 'unknown', intentId: result.groupId }
+            ...(unknownShare
+              ? { paymentStatus: 'unknown', intentId: unknownShare.intentId }
               : {}),
             splitRecipients,
             paymentDisplay: paymentDisplayRef.current,
