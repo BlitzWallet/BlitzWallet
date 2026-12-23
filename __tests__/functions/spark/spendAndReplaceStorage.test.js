@@ -10,6 +10,7 @@ const {
   claimIntents,
   resolveIntents,
   releaseIntents,
+  getUnresolvedDeposits,
 } = require('../../../app/functions/spark/spendAndReplaceStorage');
 
 const makeDb = () => {
@@ -303,5 +304,37 @@ describe('releaseIntents', () => {
       )
       .all(ACCOUNT);
     expect(remaining).toHaveLength(1);
+  });
+});
+
+describe('getUnresolvedDeposits', () => {
+  it('returns only pending claims with a recorded quote, for the account', async () => {
+    const db = makeDb();
+    await createSpendAndReplaceTable(db);
+    const claim = (id, account = ACCOUNT) =>
+      claimIntents(db, account, [{ payment_id: id, amount_sats: 1 }]);
+    const record = (id, status, account = ACCOUNT) =>
+      resolveIntents(db, account, [id], {
+        status,
+        swapRequestId: `q-${id}`,
+        amountSwappedMicro: 5_000_000,
+      });
+    await claim('p-unknown');
+    await record('p-unknown', 'pending');
+    await claim('p-no-quote'); // killed before the quote: nothing to look up
+    await claim('p-done');
+    await record('p-done', 'completed');
+    await claim('p-other', 'acct-2');
+    await record('p-other', 'pending', 'acct-2');
+
+    const rows = await getUnresolvedDeposits(db, ACCOUNT);
+
+    expect(rows.map(r => ({ ...r }))).toEqual([
+      {
+        payment_id: 'p-unknown',
+        quote_id: 'q-p-unknown',
+        amount_micro: 5_000_000,
+      },
+    ]);
   });
 });

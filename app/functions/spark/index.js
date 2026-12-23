@@ -1061,7 +1061,7 @@ export const checkSendIntentStatus = async ({ intentId }) => {
     let synced = false;
     if (!payment) {
       const s = await h.sync();
-      synced = !s.timedOut && !s.error;
+      synced = !s.timedOut && !s.error && !s.syncError;
     }
     if (!payment && keyed) {
       payment = await h.getPayment(intent.intent_id);

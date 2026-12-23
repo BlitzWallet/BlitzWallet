@@ -1,7 +1,7 @@
 import { satsToDollars } from './flashnet';
 import { getDollarBalanceToken } from './balanceStore';
 import { dollarsToMicros } from './swapAmountUtils';
-import { sendSparkTokens } from '.';
+import { checkSendIntentStatus, sendSparkTokens } from '.';
 import { USDB_TOKEN_ID } from '../../constants';
 import {
   bulkUpdateSparkTransactions,
@@ -17,13 +17,15 @@ import {
   claimIntents,
   resolveIntents,
   releaseIntents,
+  getUnresolvedDeposits,
 } from './spendAndReplaceStorage';
 
 const MIN_SWAP_MICRODOLLARS = 1_000_000; // $1.00
 
-// Transient/network failures are safe to retry: the quote step moves no funds,
-// and a failed USDB deposit never leaves the wallet. Match on the message since
-// the Spark SDK and fetch layer surface errors as plain strings.
+// Transient/network failures are safe to retry only when nothing was sent: the
+// quote step moves no funds; for the USDB deposit the send's `outcome` decides
+// that, never this text. Match on the message since the Spark SDK and fetch
+// layer surface errors as plain strings.
 const NETWORK_ERROR_PATTERNS = [
   'network',
   'timed out',
@@ -57,11 +59,10 @@ const writeReplacementLeg = async ({
   quote,
   sparkTxHash,
   amountInMicro,
+  time = Date.now(),
 }) => {
   try {
     if (!accountId || !sparkAddress || !t || !sparkTxHash) return;
-
-    const now = Date.now();
 
     const outgoingLeg = {
       id: sparkTxHash,
@@ -76,8 +77,8 @@ const writeReplacementLeg = async ({
         description: t('screens.inAccount.sendAndReplace.fundingDescription'),
         address: quote.depositAddress,
         sourceSparkAddress: sparkAddress,
-        time: now,
-        createdAt: now,
+        time,
+        createdAt: time,
         direction: 'OUTGOING',
         isLRC20Payment: true,
         LRC20Token: USDB_TOKEN_ID,
@@ -112,6 +113,9 @@ const writeReplacementLeg = async ({
 //                                     before any funds moved; the caller
 //                                     releases the claim
 //   { status: 'failed', reason }    — backend rejection / non-retryable (terminal)
+//   { status: 'unknown', reason }   — the deposit may have left; the caller
+//                                     keeps the claim and never sends again
+// `onQuote(quote)` runs before the deposit; if it throws, nothing is sent.
 // Never throws for these expected outcomes; an unexpected throw is classified by
 // the caller.
 export const runSpendAndReplace = async ({
@@ -121,6 +125,7 @@ export const runSpendAndReplace = async ({
   sparkAddress,
   t,
   poolInfoRef,
+  onQuote,
   isSameActiveAccount = () => true,
 }) => {
   if (!isSameActiveAccount()) {
@@ -190,6 +195,7 @@ export const runSpendAndReplace = async ({
     return { status: 'failed', reason: 'invalid_quote' };
   }
 
+  await onQuote?.(quote);
   if (!isSameActiveAccount()) {
     return { status: 'retry', reason: 'account_changed_before_send' };
   }
@@ -199,11 +205,16 @@ export const runSpendAndReplace = async ({
     tokenAmount: Number(quote.amountIn),
     receiverSparkAddress: quote.depositAddress,
     mnemonic,
+    intentId: quote.quoteId, // one quote can fund one deposit only
   });
 
-  // The deposit never left the wallet on failure, so retrying is fund-safe.
-  // Retry only transient/network failures; everything else is terminal.
   if (!tokenPayment.didWork) {
+    // Only 'failed' proves the deposit never left the wallet. A lost reply is
+    // not a failure: sending again would buy the same Bitcoin twice.
+    if (tokenPayment.outcome !== 'failed') {
+      return { status: 'unknown', reason: tokenPayment.error };
+    }
+    // Retry only transient/network failures; everything else is terminal.
     return isRetryableError(tokenPayment.error)
       ? { status: 'retry', reason: 'token_send_network_error' }
       : { status: 'failed', reason: tokenPayment.error || 'token_send_failed' };
@@ -242,6 +253,54 @@ export const runSpendAndReplace = async ({
   };
 };
 
+// Looks up deposits whose outcome was unknown. One that left is finished like a
+// normal one; one that never did is closed. Never sends: a missed replacement is
+// better than a second purchase.
+const resolveUnknownDeposits = async ({
+  db,
+  accountId,
+  sparkAddress,
+  t,
+  isSameActiveAccount,
+}) => {
+  const rows = await getUnresolvedDeposits(db, accountId);
+  for (const quoteId of new Set(rows.map(r => r.quote_id))) {
+    if (!isSameActiveAccount()) return;
+    const { status, payment } = await checkSendIntentStatus({
+      intentId: quoteId,
+    });
+    const batch = rows.filter(r => r.quote_id === quoteId);
+    const ids = batch.map(r => r.payment_id);
+
+    if (status === 'failed') {
+      await runSerializedSparkDbWrite(() =>
+        resolveIntents(db, accountId, ids, { status: 'failed' }),
+      );
+    } else if (payment?.id) {
+      const amountInMicro = Number(batch[0].amount_micro);
+      // The backend finds the deposit on its own; this row lets the status
+      // poll track it.
+      await writeReplacementLeg({
+        accountId,
+        sparkAddress,
+        t,
+        quote: { quoteId },
+        sparkTxHash: payment.details?.txHash ?? payment.id,
+        amountInMicro,
+        time: payment.timestamp * 1000,
+      });
+      await runSerializedSparkDbWrite(() =>
+        resolveIntents(db, accountId, ids, {
+          status: 'completed',
+          swapRequestId: quoteId,
+          amountSwappedMicro: amountInMicro,
+        }),
+      );
+    }
+    // else still unknown: keep the claim, look again next pass
+  }
+};
+
 // Plain async orchestrator (no React). Discovers eligible payments, claims them,
 // runs one batched swap, and resolves the claimed intents to a terminal state.
 // Returns { processed } so the caller's drain loop can decide whether to rerun.
@@ -254,6 +313,17 @@ export const processSpendAndReplaceIntents = async ({
   poolInfoRef,
   isSameActiveAccount = () => true,
 }) => {
+  if (!isSameActiveAccount()) return { processed: 0 };
+
+  await resolveUnknownDeposits({
+    db,
+    accountId,
+    sparkAddress,
+    t,
+    isSameActiveAccount,
+  }).catch(err =>
+    console.warn('SpendAndReplace: deposit lookup failed:', err?.message),
+  );
   if (!isSameActiveAccount()) return { processed: 0 };
 
   const rows = await getEligiblePayments(db, accountId);
@@ -281,6 +351,15 @@ export const processSpendAndReplaceIntents = async ({
       t,
       poolInfoRef,
       isSameActiveAccount,
+      // Recovery evidence, saved before any money moves.
+      onQuote: quote =>
+        runSerializedSparkDbWrite(() =>
+          resolveIntents(db, accountId, ids, {
+            status: 'pending',
+            swapRequestId: quote.quoteId,
+            amountSwappedMicro: Number(quote.amountIn),
+          }),
+        ),
     });
   } catch (err) {
     // Unexpected throw from the swap pipeline. Retry transient/network failures
@@ -302,13 +381,14 @@ export const processSpendAndReplaceIntents = async ({
     // Transient/network failure before any funds moved — undo the claim so the
     // payments are rediscovered and retried on the next pass.
     await runSerializedSparkDbWrite(() => releaseIntents(db, accountId, ids));
-  } else {
+  } else if (result.status !== 'unknown') {
     // 'skipped' (no pool / amount too small) or 'failed' (backend rejection /
     // non-retryable) — terminal, never reprocessed.
     await runSerializedSparkDbWrite(() =>
       resolveIntents(db, accountId, ids, { status: result.status }),
     );
   }
+  // 'unknown': the claim stays 'pending' for resolveUnknownDeposits.
 
   return { processed: claimed.length };
 };
