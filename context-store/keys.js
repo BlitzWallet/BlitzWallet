@@ -22,6 +22,7 @@ const KeysContextProvider = ({ children }) => {
     [contactsPrivateKey],
   );
   const [accountMnemoinc, setAccountMnemonic] = useState('');
+  const newWalletMnemonicRef = useRef('');
   // Swap backend calls are always authed as the main account.
   useEffect(() => {
     setSwapAuthKeys({ contactsPrivateKey, publicKey });
@@ -39,6 +40,7 @@ const KeysContextProvider = ({ children }) => {
     }
     setContactsPrivateKey('');
     setAccountMnemonic('');
+    newWalletMnemonicRef.current = '';
   }, [authResetkey]);
 
   const contextValue = useMemo(
@@ -48,6 +50,7 @@ const KeysContextProvider = ({ children }) => {
       toggleContactsPrivateKey,
       accountMnemoinc,
       setAccountMnemonic,
+      newWalletMnemonicRef,
     }),
     [
       contactsPrivateKey,
