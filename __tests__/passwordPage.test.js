@@ -123,7 +123,7 @@ async function submitWrongPassword(renderer) {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockDecryptWithPin.mockResolvedValue(null); // every password is wrong
+  mockDecryptWithPin.mockResolvedValue(false); // every password is wrong
   mockFactoryReset.mockResolvedValue(true);
   global.location = { reload: jest.fn() };
 });
@@ -178,4 +178,13 @@ test('unreadable storage never counts an attempt or resets the wallet', async ()
   expect(mockFactoryReset).not.toHaveBeenCalled();
   expect(mockSetLocalStorageItem).not.toHaveBeenCalled();
   expect(global.location.reload).not.toHaveBeenCalled();
+});
+
+test('a password that could not be checked is never counted, even at 7 attempts', async () => {
+  mockGetStoredPasskeyInfo.mockResolvedValue(null);
+  mockDecryptWithPin.mockResolvedValue(null);
+  const renderer = await mountWithAttempts(7);
+  await submitWrongPassword(renderer);
+  expect(mockFactoryReset).not.toHaveBeenCalled();
+  expect(mockSetLocalStorageItem).not.toHaveBeenCalled();
 });

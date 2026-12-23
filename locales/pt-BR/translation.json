@@ -369,6 +369,7 @@
       "goodAfternoon": "Boa tarde",
       "goodEvening": "Boa noite",
       "biometricsResetTitle": "Não foi possível verificar sua biometria",
+      "unreadableResetTitle": "Os dados da sua carteira podem estar corrompidos",
       "removeWalletLabel": "Remover carteira deste dispositivo"
     },
     "passwordPage": {

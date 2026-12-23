@@ -16,12 +16,7 @@ import {
 } from './secureStore';
 import * as SecureStorage from 'expo-secure-store';
 import { removeLocalStorageItem, setLocalStorageItem } from './localStorage';
-import {
-  decryptGCM,
-  encryptGCM,
-  isGcmV3,
-  parseKdfParams,
-} from './gcmEnvelope';
+import { decryptGCM, encryptGCM, isGcmV3, parseKdfParams } from './gcmEnvelope';
 import { crashlyticsLogReport } from './crashlyticsLogs';
 
 const ARGON2_SALT_BYTES = 16;
@@ -56,15 +51,34 @@ function argon2Async(password, salt, params) {
 
 async function encryptMnemonicV3(mnemonic, secret) {
   const salt = crypto.randomBytes(ARGON2_SALT_BYTES).toString('hex');
-  const keyBuf = await argon2Async(secret, Buffer.from(salt, 'hex'), ARGON2_PARAMS);
-  return encryptGCM(mnemonic, { key: keyBuf, salt, params: ARGON2_PARAMS }, MNEMONIC_AAD);
+  const keyBuf = await argon2Async(
+    secret,
+    Buffer.from(salt, 'hex'),
+    ARGON2_PARAMS,
+  );
+  return encryptGCM(
+    mnemonic,
+    { key: keyBuf, salt, params: ARGON2_PARAMS },
+    MNEMONIC_AAD,
+  );
 }
 
+// Both envelope decrypts return false when the cipher rejects the key (wrong
+// secret), and throw only when the secret was never tested (bad KDF params,
+// Argon2 failure such as out-of-memory).
 async function decryptMnemonicV3(envelope, secret) {
   const env = JSON.parse(envelope);
   const params = parseKdfParams(env, MNEMONIC_KDF_BOUNDS);
-  const keyBuf = await argon2Async(secret, Buffer.from(env.salt, 'hex'), params);
-  return decryptGCM(envelope, keyBuf, MNEMONIC_AAD);
+  const keyBuf = await argon2Async(
+    secret,
+    Buffer.from(env.salt, 'hex'),
+    params,
+  );
+  try {
+    return decryptGCM(envelope, keyBuf, MNEMONIC_AAD);
+  } catch {
+    return false;
+  }
 }
 
 async function decryptMnemonicArgon2(cipherText, pinString) {
@@ -73,15 +87,19 @@ async function decryptMnemonicArgon2(cipherText, pinString) {
   // (absent ⇒ legacy 16384 fallback — the backward-compat hinge).
   const params = parseKdfParams(JSON.parse(cipherText), MNEMONIC_KDF_BOUNDS);
   const keyBuf = await argon2Async(pinString, Buffer.from(salt, 'hex'), params);
-  const decipher = crypto.createDecipheriv(
-    'aes-256-cbc',
-    keyBuf,
-    Buffer.from(iv, 'hex'),
-  );
-  return Buffer.concat([
-    decipher.update(Buffer.from(ct, 'base64')),
-    decipher.final(),
-  ]).toString('utf8');
+  try {
+    const decipher = crypto.createDecipheriv(
+      'aes-256-cbc',
+      keyBuf,
+      Buffer.from(iv, 'hex'),
+    );
+    return Buffer.concat([
+      decipher.update(Buffer.from(ct, 'base64')),
+      decipher.final(),
+    ]).toString('utf8');
+  } catch {
+    return false;
+  }
 }
 
 export function isArgon2Format(cipherText) {
@@ -156,7 +174,10 @@ async function migrateMnemonicToV3(decrypted, secret, staleValue) {
       crashlyticsLogReport('v3 mnemonic migration write-failed');
     }
   } catch (err) {
-    console.log('v3 mnemonic migration write failed, will retry next login', err);
+    console.log(
+      'v3 mnemonic migration write failed, will retry next login',
+      err,
+    );
     crashlyticsLogReport('v3 mnemonic migration write-failed');
   }
 }
@@ -302,7 +323,11 @@ export async function storeMnemonicWithPinSecurity(mnemonic, pin) {
  * decrypt mnemoinc with pin
 /**
  * @param {Object} pin - String of pin
- * @returns {Promise<boolean>} - mnemoinc if successful, false otherwise
+ * @returns {Promise<string|false|null>} Tri-state, like
+ * decryptMnemonicWithBiometrics: the mnemonic on success; false when the PIN
+ * was tested and is wrong; null when it could not be tested (storage read
+ * failed, nothing or an unknown format stored, KDF failed). Only false may
+ * count toward the wrong-PIN wipe.
  */
 export async function decryptMnemonicWithPin(pin) {
   let version = 'unknown';
@@ -320,11 +345,11 @@ export async function decryptMnemonicWithPin(pin) {
     } else if (isLegacyEvpKDF(value)) {
       decrypted = decryptMnemonic(value, pin);
     } else {
-      decrypted = null;
+      return null;
     }
 
     // Decrypt-to-verify: a wrong PIN yields a wrong key, which fails the GCM
-    // tag (v3) or AES/PKCS7 padding (v2) ⇒ throw ⇒ caught ⇒ null.
+    // tag (v3) or AES/PKCS7 padding (v2) ⇒ false.
     // validateMnemonic closes the remaining wrong-key-yet-valid-padding gap on
     // legacy formats and MUST gate the migration too: re-encrypting garbage
     // would overwrite the real ciphertext and lock the wallet out permanently.
@@ -343,7 +368,7 @@ export async function decryptMnemonicWithPin(pin) {
     crashlyticsLogReport(
       `mnemonic decrypt failed (envelope version: ${version})`,
     );
-    return null;
+    return false;
   } catch (err) {
     console.log('decrypt mnemonic with pin error', err);
     crashlyticsLogReport(
@@ -370,8 +395,7 @@ export async function handleLoginSecuritySwitch(mnemoinc, pin, storageType) {
       if (!response) throw new Error('Unable to save pin with encription');
     } else if (storageType === 'biometric') {
       const response = await encryptAndStoreMnemonicWithBiometrics(mnemoinc);
-      if (!response)
-        throw new Error('Unable to save mnemoinc with biometrics');
+      if (!response) throw new Error('Unable to save mnemoinc with biometrics');
     } else {
       return false;
     }

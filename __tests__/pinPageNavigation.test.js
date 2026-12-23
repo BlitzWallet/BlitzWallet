@@ -9,8 +9,8 @@
 //    needsToBeMigrated branch must dispatch by exact format — encrypted
 //    (v2/v3/EvpKDF) values go down the decrypt path (never re-encrypted as a
 //    seed), plaintext seeds require the sha256 raw-PIN gate (B1) before the
-//    handleLoginSecuritySwitch migration, and keychain glitches / garbage fall
-//    through to handleWrongPin.
+//    handleLoginSecuritySwitch migration. Keychain glitches / garbage show an
+//    error and never count as a wrong PIN (ONB-F23).
 
 import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
@@ -152,6 +152,10 @@ jest.mock('../app/functions/CustomElements/button', () => ({
   default: () => null,
 }));
 jest.mock('../app/functions/passkeyMnemonic', () => ({}));
+jest.mock('../app/functions/CustomElements/redesign/IconButton', () => ({
+  __esModule: true,
+  default: props => require('react').createElement('MockIconButton', props),
+}));
 
 jest.mock('../context-store/theme', () => {
   const tokens = require('../app/constants/themes').MODES.light;
@@ -370,12 +374,17 @@ describe('Login PinPage resume branch (needsToBeMigrated)', () => {
     return 'U2FsdGVkX1+c2ltdWxhdGVkLWxlZ2FjeS1jaXBoZXJ0ZXh0';
   }
 
-  function installLoginState({ encryptedMnemonic, pinHash = RAW_PIN_JSON }) {
+  function installLoginState({
+    encryptedMnemonic,
+    pinHash = RAW_PIN_JSON,
+    attempts = 0,
+  }) {
     mockGetLocalStorageItem.mockImplementation(key => {
       if (key === 'LOGIN_SECURITY_MODE')
         return Promise.resolve(SECURITY_SETTINGS);
       if (key === 'RANDOM_KEYBOARD_LAYOUT_KEY') return Promise.resolve('false');
-      if (key === 'PERSISTED_LOGIN_COUNT_KEY') return Promise.resolve('0');
+      if (key === 'PERSISTED_LOGIN_COUNT_KEY')
+        return Promise.resolve(String(attempts));
       return Promise.resolve(null);
     });
     mockRetrieveData.mockImplementation(key => {
@@ -423,7 +432,7 @@ describe('Login PinPage resume branch (needsToBeMigrated)', () => {
 
   it('ciphertext that fails to decrypt falls through to handleWrongPin', async () => {
     installLoginState({ encryptedMnemonic: forgeCiphertext('v3') });
-    mockDecryptWithPin.mockResolvedValue(null);
+    mockDecryptWithPin.mockResolvedValue(false);
     mount(LoginPinPage);
     await flush();
     await enterPin(CREATE_PIN);
@@ -478,38 +487,152 @@ describe('Login PinPage resume branch (needsToBeMigrated)', () => {
     );
   });
 
-  it('keychain didWork:false goes to handleWrongPin without attempting a decrypt', async () => {
-    installLoginState({ encryptedMnemonic: false });
-    mockRetrieveData.mockImplementation(key => {
-      if (key === 'pinHash')
-        return Promise.resolve({ didWork: true, value: RAW_PIN_JSON });
-      return Promise.resolve({ didWork: false, value: false });
+  // ONB-F23: at 7 attempts one more counted attempt factory-resets, so these
+  // prove a PIN that could not be checked is neither counted nor a wipe.
+  function expectNotCounted() {
+    expect(mockFactoryReset).not.toHaveBeenCalled();
+    expect(mockSetLocalStorageItem).not.toHaveBeenCalled();
+    expect(mockSetAccountMnemonic).not.toHaveBeenCalled();
+    expect(mockLoginSecuritySwitch).not.toHaveBeenCalled();
+    expect(mockNavigate.navigate).toHaveBeenCalledTimes(1);
+    expect(mockNavigate.navigate).toHaveBeenCalledWith('ErrorScreen', {
+      errorMessage: 'adminLogin.passwordPage.storageError',
+    });
+  }
+
+  async function tryPin(pin = CREATE_PIN) {
+    await enterPin(pin);
+    await flush();
+  }
+
+  it('the 8th wrong PIN still resets the wallet', async () => {
+    installLoginState({
+      encryptedMnemonic: forgeCiphertext('v3'),
+      pinHash: 'pin-secured',
+      attempts: 7,
+    });
+    mockDecryptWithPin.mockResolvedValue(false);
+    mount(LoginPinPage);
+    await flush();
+    await tryPin();
+    expect(mockFactoryReset).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['pin-secured', RAW_PIN_JSON])(
+    'an unreadable seed is never counted, and a retry logs in (pinHash %s)',
+    async pinHash => {
+      installLoginState({
+        encryptedMnemonic: forgeCiphertext('v3'),
+        pinHash,
+        attempts: 7,
+      });
+      mockDecryptWithPin.mockResolvedValueOnce(null);
+      mount(LoginPinPage);
+      await flush();
+      await tryPin();
+      expectNotCounted();
+
+      mockDecryptWithPin.mockResolvedValue(MNEMONIC);
+      await tryPin();
+      expect(mockSetAccountMnemonic).toHaveBeenCalledWith(MNEMONIC);
+    },
+  );
+
+  it('keychain didWork:false during migration is never counted', async () => {
+    installLoginState({ attempts: 7 });
+    mockRetrieveData.mockImplementation(async key =>
+      key === 'pinHash'
+        ? { didWork: true, value: RAW_PIN_JSON }
+        : { didWork: false, value: false },
+    );
+    mount(LoginPinPage);
+    await flush();
+    await tryPin();
+    expect(mockDecryptWithPin).not.toHaveBeenCalled();
+    expectNotCounted();
+  });
+
+  it('a garbage stored value is never counted', async () => {
+    installLoginState({
+      encryptedMnemonic: 'not a mnemonic or envelope',
+      attempts: 7,
     });
     mount(LoginPinPage);
     await flush();
-    await enterPin(CREATE_PIN);
-    await flush();
-
-    expect(mockDecryptWithPin).not.toHaveBeenCalled();
-    expect(mockLoginSecuritySwitch).not.toHaveBeenCalled();
-    expect(mockSetLocalStorageItem).toHaveBeenCalledWith(
-      'PERSISTED_LOGIN_COUNT_KEY',
-      JSON.stringify(1),
-    );
+    await tryPin();
+    expectNotCounted();
   });
 
-  it('garbage value goes to handleWrongPin', async () => {
-    installLoginState({ encryptedMnemonic: 'not a mnemonic or envelope' });
+  it('plaintext seed + unreadable pinHash is never counted, and a retry logs in', async () => {
+    installLoginState({ encryptedMnemonic: MNEMONIC, attempts: 7 });
+    let pinReadable = false;
+    mockRetrieveData.mockImplementation(async key => {
+      if (key !== 'pinHash') return { didWork: true, value: MNEMONIC };
+      return pinReadable
+        ? { didWork: true, value: RAW_PIN_JSON }
+        : { didWork: false, value: false };
+    });
+    mockLoginSecuritySwitch.mockResolvedValue(true);
     mount(LoginPinPage);
     await flush();
-    await enterPin(CREATE_PIN);
-    await flush();
+    await tryPin();
+    expectNotCounted();
 
-    expect(mockDecryptWithPin).not.toHaveBeenCalled();
-    expect(mockLoginSecuritySwitch).not.toHaveBeenCalled();
-    expect(mockSetLocalStorageItem).toHaveBeenCalledWith(
-      'PERSISTED_LOGIN_COUNT_KEY',
-      JSON.stringify(1),
-    );
+    pinReadable = true;
+    await tryPin();
+    expect(mockSetAccountMnemonic).toHaveBeenCalledWith(MNEMONIC);
+  });
+
+  describe('reset option for unreadable wallet data', () => {
+    const resetIcons = () =>
+      currentRenderer.root.findAllByType('MockIconButton');
+
+    async function mountUnreadable() {
+      installLoginState({
+        encryptedMnemonic: forgeCiphertext('v3'),
+        pinHash: 'pin-secured',
+      });
+      mockDecryptWithPin.mockResolvedValue(null);
+      mount(LoginPinPage);
+      await flush();
+    }
+
+    it('appears on the 3rd failure and deletes only after confirming', async () => {
+      await mountUnreadable();
+      await tryPin();
+      await tryPin();
+      expect(resetIcons()).toHaveLength(0);
+      await tryPin();
+      expect(resetIcons()).toHaveLength(1);
+
+      act(() => resetIcons()[0].props.onPress());
+      const [screen, params] = mockNavigate.navigate.mock.calls.at(-1);
+      expect(screen).toBe('CustomHalfModal');
+      expect(params).toMatchObject({
+        wantedContent: 'walletReset',
+        title: 'adminLogin.pinPage.unreadableResetTitle',
+        message: 'adminLogin.resetSheet.message',
+      });
+      expect(mockFactoryReset).not.toHaveBeenCalled();
+
+      mockFactoryReset.mockResolvedValue(true);
+      await act(async () => params.confirmFunction());
+      expect(mockFactoryReset).toHaveBeenCalledTimes(1);
+      expect(
+        require('react-native-restart-newarch').default.restart,
+      ).toHaveBeenCalledTimes(1);
+    });
+
+    it('goes away once a PIN can be checked again', async () => {
+      await mountUnreadable();
+      await tryPin();
+      await tryPin();
+      await tryPin();
+      expect(resetIcons()).toHaveLength(1);
+
+      mockDecryptWithPin.mockResolvedValue(false);
+      await tryPin();
+      expect(resetIcons()).toHaveLength(0);
+    });
   });
 });

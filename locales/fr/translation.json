@@ -369,6 +369,7 @@
       "goodAfternoon": "Bon après-midi",
       "goodEvening": "Bonsoir",
       "biometricsResetTitle": "Impossible de vérifier vos données biométriques",
+      "unreadableResetTitle": "Les données de votre portefeuille sont peut-être corrompues",
       "removeWalletLabel": "Supprimer le portefeuille de cet appareil"
     },
     "passwordPage": {

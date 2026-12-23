@@ -291,9 +291,9 @@ describe('decryptMnemonicWithPin – v3 format', () => {
     expect(result).toBe(MNEMONIC);
   });
 
-  it('returns null when the wrong pin is given', async () => {
+  it('returns false when the wrong pin is given', async () => {
     const result = await decryptMnemonicWithPin(WRONG_PIN_JSON);
-    expect(result).toBeNull();
+    expect(result).toBe(false);
   });
 
   it('returns null when the tag is dropped and never overwrites the stored value', async () => {
@@ -323,7 +323,7 @@ describe('decryptMnemonicWithPin – v3 tamper detection', () => {
   });
 
   it.each(['ct', 'iv', 'tag', 'salt'])(
-    'returns null and never overwrites when %s is tampered',
+    'returns false and never overwrites when %s is tampered',
     async field => {
       const tampered = JSON.parse(storedCipher);
       if (field === 'salt') {
@@ -336,18 +336,18 @@ describe('decryptMnemonicWithPin – v3 tamper detection', () => {
       storedCipher = JSON.stringify(tampered);
 
       const result = await decryptMnemonicWithPin(PIN_JSON);
-      expect(result).toBeNull();
+      expect(result).toBe(false);
       expect(storedCipher).toBe(JSON.stringify(tampered));
     },
   );
 
-  it('returns null when the envelope was bound to a different AAD', async () => {
+  it('returns false when the envelope was bound to a different AAD', async () => {
     const otherAad = Buffer.from('blitz.custodyAccounts.v3', 'utf8');
     const wrongAadEnvelope = forgeV3(MNEMONIC, PIN_JSON, { aad: otherAad });
     storedCipher = wrongAadEnvelope;
 
     const result = await decryptMnemonicWithPin(PIN_JSON);
-    expect(result).toBeNull();
+    expect(result).toBe(false);
     expect(storedCipher).toBe(wrongAadEnvelope);
   });
 
@@ -399,12 +399,12 @@ describe('decryptMnemonicWithPin – legacy EvpKDF format migration', () => {
     expect(result).toBe(MNEMONIC);
   });
 
-  it('returns null when the wrong pin is given for a legacy ciphertext', async () => {
+  it('returns false when the wrong pin is given for a legacy ciphertext', async () => {
     const legacy = encryptMnemonic(MNEMONIC, PIN_JSON);
     retrieveData.mockResolvedValue({ didWork: true, value: legacy });
 
     const result = await decryptMnemonicWithPin(WRONG_PIN_JSON);
-    expect(result).toBeNull();
+    expect(result).toBe(false);
   });
 
   it('never overwrites the stored ciphertext when the pin is wrong (legacy EvpKDF)', async () => {
@@ -434,7 +434,7 @@ describe('decryptMnemonicWithPin – legacy EvpKDF format migration', () => {
     );
 
     const result = await decryptMnemonicWithPin(WRONG_PIN_JSON);
-    expect(result).toBeNull();
+    expect(result).toBe(false);
 
     for (let i = 0; i < 8; i++) await flushAsync();
 
@@ -516,7 +516,7 @@ describe('decryptMnemonicWithPin – no oracle + KDF params', () => {
     });
 
     const result = await decryptMnemonicWithPin(PIN_JSON);
-    expect(result).toBeNull();
+    expect(result).toBe(false);
   });
 
   it('rejects a v2 ciphertext with attacker-inflated memory (m: 128 MiB)', async () => {
@@ -627,16 +627,16 @@ describe('PIN storage hardening', () => {
     expect(JSON.parse(storedCipher).v).toBe(3);
   });
 
-  it('returns null when a padding-valid decrypt yields a non-BIP39 string', async () => {
+  it('returns false when a padding-valid decrypt yields a non-BIP39 string', async () => {
     // Correct key/pin, but the plaintext isn't a valid mnemonic — the
     // validateMnemonic gate must reject it rather than hand back garbage.
     storedCipher = forgeV2('not a valid bip39 seed phrase here', PIN_JSON);
 
     const result = await decryptMnemonicWithPin(PIN_JSON);
-    expect(result).toBeNull();
+    expect(result).toBe(false);
   });
 
-  it('returns null when a wrong pin yields valid PKCS7 padding but garbage', async () => {
+  it('returns false when a wrong pin yields valid PKCS7 padding but garbage', async () => {
     // The ~1/256 wrong-key-yet-valid-padding case: an attacker-supplied wrong
     // pin derives a key that happens to pass AES/PKCS7 padding but decrypts to
     // a non-BIP39 string. Without the validateMnemonic gate this would be
@@ -644,7 +644,7 @@ describe('PIN storage hardening', () => {
     storedCipher = forgeV2('not a valid bip39 seed phrase here', WRONG_PIN_JSON);
 
     const result = await decryptMnemonicWithPin(WRONG_PIN_JSON);
-    expect(result).toBeNull();
+    expect(result).toBe(false);
   });
 
   it('still returns the mnemonic when the migration write fails on a v2 ciphertext', async () => {
@@ -710,12 +710,12 @@ describe('v2 → v3 migration matrix', () => {
   );
 
   it.each(cases)(
-    '%s: wrong PIN returns null and never writes',
+    '%s: wrong PIN returns false and never writes',
     async (_label, forge) => {
       installMemoryStore(forge());
 
       const result = await decryptMnemonicWithPin(WRONG_PIN_JSON);
-      expect(result).toBeNull();
+      expect(result).toBe(false);
       await flushAsync();
 
       expect(
@@ -782,6 +782,30 @@ describe('decryptMnemonicWithPin – storage errors', () => {
     expect(result).toBeNull();
     expect(storeData).not.toHaveBeenCalled();
   });
+
+  // null means "could not check the PIN": callers must not count an attempt.
+  it('returns null, not false, when nothing is stored', async () => {
+    installMemoryStore(null);
+    expect(await decryptMnemonicWithPin(PIN_JSON)).toBeNull();
+  });
+
+  it.each(['v2', 'v3'])(
+    'returns null when the KDF fails on a %s envelope, even for the correct pin',
+    async version => {
+      installMemoryStore(
+        (version === 'v3' ? forgeV3 : forgeV2)(MNEMONIC, PIN_JSON),
+      );
+      const argon2Spy = jest
+        .spyOn(require('react-native-quick-crypto'), 'argon2')
+        .mockImplementation((_variant, _opts, cb) => cb(new Error('oom')));
+      try {
+        expect(await decryptMnemonicWithPin(PIN_JSON)).toBeNull();
+      } finally {
+        argon2Spy.mockRestore();
+      }
+      expect(await decryptMnemonicWithPin(PIN_JSON)).toBe(MNEMONIC);
+    },
+  );
 });
 
 describe('envelope format detection', () => {

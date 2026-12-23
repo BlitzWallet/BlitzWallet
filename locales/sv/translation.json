@@ -369,6 +369,7 @@
       "goodAfternoon": "God eftermiddag",
       "goodEvening": "God kväll",
       "biometricsResetTitle": "Vi kunde inte verifiera din biometri",
+      "unreadableResetTitle": "Din plånboksdata kan vara skadad",
       "removeWalletLabel": "Ta bort plånboken från den här enheten"
     },
     "passwordPage": {

@@ -377,6 +377,7 @@
       "goodAfternoon": "Добрый день",
       "goodEvening": "Добрый вечер",
       "biometricsResetTitle": "Не удалось проверить биометрию",
+      "unreadableResetTitle": "Возможно, данные вашего кошелька повреждены",
       "removeWalletLabel": "Удалить кошелёк с этого устройства"
     },
     "passwordPage": {

@@ -16,6 +16,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { ThemeText } from '../../../functions/CustomElements';
 import KeyForKeyboard from '../../../functions/CustomElements/key';
+import IconButton from '../../../functions/CustomElements/redesign/IconButton';
 import RNRestart from 'react-native-restart-newarch';
 import { Image } from 'expo-image';
 import Animated, {
@@ -40,6 +41,10 @@ import {
 import { validateMnemonic } from '@scure/bip39';
 import { wordlist } from '@scure/bip39/wordlists/english';
 
+// Unreadable attempts in a row before the reset icon appears. More than one, so
+// a passing keychain glitch never invites deleting a healthy wallet.
+const UNREADABLE_BEFORE_RESET = 3;
+
 export default function PinPage() {
   const reduced = useReducedMotion();
   const [loginSettings, setLoginSettings] = useState({
@@ -51,6 +56,7 @@ export default function PinPage() {
     enteredPinCount: 0,
     needsToBeMigrated: null,
   });
+  const [unreadableCount, setUnreadableCount] = useState(0);
   const [useRanomPinLayout, setUseRandomPinLayout] = useState(false);
   // E2: photo cached on Home. undefined until read (the greeting
   // stays hidden so it never flashes the logo first), null when never cached.
@@ -97,17 +103,23 @@ export default function PinPage() {
     ];
   }, [useRanomPinLayout, loginSettings.enteredPinCount]);
 
+  const resetWallet = useCallback(async () => {
+    const deleted = await factoryResetWallet();
+    if (deleted) {
+      clearSettings();
+      RNRestart.restart();
+    } else {
+      navigate.navigate('ErrorScreen', {
+        errorMessage: t('errormessages.deleteAccount'),
+      });
+    }
+  }, [navigate, t]);
+
   const handleWrongPin = useCallback(async () => {
+    // The PIN was tested, so the wallet data is readable again.
+    setUnreadableCount(0);
     if (loginSettings.enteredPinCount >= 7) {
-      const deleted = await factoryResetWallet();
-      if (deleted) {
-        clearSettings();
-        RNRestart.restart();
-      } else {
-        navigate.navigate('ErrorScreen', {
-          errorMessage: t('errormessages.deleteAccount'),
-        });
-      }
+      await resetWallet();
     } else {
       const next = loginSettings.enteredPinCount + 1;
       setLocalStorageItem(PERSISTED_LOGIN_COUNT_KEY, JSON.stringify(next));
@@ -133,7 +145,29 @@ export default function PinPage() {
         setIsShaking(false);
       }, 240);
     }
-  }, [loginSettings, navigate, t]);
+  }, [loginSettings, resetWallet]);
+
+  const handleUnreadable = useCallback(() => {
+    setUnreadableCount(prev => prev + 1);
+    setLoginSettings(prev => ({
+      ...prev,
+      enteredPin: [null, null, null, null],
+    }));
+    navigate.navigate('ErrorScreen', {
+      errorMessage: t('adminLogin.passwordPage.storageError'),
+    });
+  }, [navigate, t]);
+
+  // Way out when the wallet data stays unreadable: same confirm sheet as the
+  // biometrics page.
+  const promptWalletReset = () => {
+    navigate.navigate('CustomHalfModal', {
+      wantedContent: 'walletReset',
+      title: t('adminLogin.pinPage.unreadableResetTitle'),
+      message: t('adminLogin.resetSheet.message'),
+      confirmFunction: resetWallet,
+    });
+  };
 
   const handlePinCheck = useCallback(async () => {
     const filteredPin = loginSettings.enteredPin.filter(pin => {
@@ -149,9 +183,9 @@ export default function PinPage() {
     try {
       if (loginSettings.needsToBeMigrated) {
         const savedMnemonic = await retrieveData('encryptedMnemonic');
-        // Keychain glitch (value:false): count a wrong attempt rather than
-        // attempting a decrypt of a non-existent envelope.
-        if (!savedMnemonic.didWork) return handleWrongPin();
+        if (!savedMnemonic.didWork) return handleUnreadable();
+        const savedPin =
+          loginSettings.savedPin || (await retrieveData('pinHash')).value;
         if (isEncryptedMnemonicFormat(savedMnemonic.value)) {
           // Resume a crashed migration: an encrypted value (v2/v3/EvpKDF) was
           // already written but the marker wasn't, so this install still looks
@@ -169,6 +203,12 @@ export default function PinPage() {
             });
             return;
           }
+          if (mnemonicPlain === null) return handleUnreadable();
+        } else if (
+          !savedPin ||
+          !validateMnemonic(savedMnemonic.value, wordlist)
+        ) {
+          return handleUnreadable();
         } else if (
           // savedMnemonic is still the plaintext seed and savedPin is the
           // user's own raw plaintext PIN (very old plaintext-seed installs).
@@ -178,9 +218,8 @@ export default function PinPage() {
           // types any 4 digits and the seed is re-encrypted under their PIN
           // (wallet takeover). Comparing it is not an offline oracle — it is
           // fixed the moment this login re-encrypts the seed to v3 below.
-          validateMnemonic(savedMnemonic.value, wordlist) &&
-          sha256Hash(loginSettings.savedPin) ===
-            sha256Hash(JSON.stringify(loginSettings.enteredPin))
+          sha256Hash(savedPin) ===
+          sha256Hash(JSON.stringify(loginSettings.enteredPin))
         ) {
           const migrationResponse = await handleLoginSecuritySwitch(
             savedMnemonic.value,
@@ -214,13 +253,21 @@ export default function PinPage() {
           });
           return;
         }
+        if (mnemonicPlain === null) return handleUnreadable();
       }
 
       await handleWrongPin();
     } finally {
       isCheckingPinRef.current = false;
     }
-  }, [loginSettings, navigate, handleWrongPin, t, setAccountMnemonic]);
+  }, [
+    loginSettings,
+    navigate,
+    handleWrongPin,
+    handleUnreadable,
+    t,
+    setAccountMnemonic,
+  ]);
 
   useEffect(() => {
     const filteredPin = loginSettings.enteredPin.filter(pin => {
@@ -361,6 +408,20 @@ export default function PinPage() {
           </View>
         ))}
       </View>
+      {unreadableCount >= UNREADABLE_BEFORE_RESET && (
+        <Animated.View
+          entering={enterAnim(FadeIn, reduced)}
+          style={styles.removeButton}
+        >
+          <IconButton
+            onPress={promptWalletReset}
+            icon={'Trash2'}
+            iconSize={20}
+            label={'adminLogin.pinPage.removeWalletLabel'}
+            testID="remove-unreadable-wallet"
+          />
+        </Animated.View>
+      )}
     </View>
   );
 
@@ -443,6 +504,11 @@ const styles = StyleSheet.create({
   contentContainer: {
     flex: 1,
     alignItems: 'center',
+  },
+  removeButton: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
   },
   greeting: { alignItems: 'center' },
   hidden: { opacity: 0 },

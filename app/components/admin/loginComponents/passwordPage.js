@@ -50,7 +50,7 @@ export default function PasswordPage() {
     loadPageInformation();
   }, []);
 
-  const handleWrongPassword = useCallback(async () => {
+  const handleWrongPassword = useCallback(async couldNotTest => {
     // A stale password tab must never count attempts against a passkey wallet.
     // An unreadable envelope is not evidence of a wrong password either.
     try {
@@ -58,6 +58,7 @@ export default function PasswordPage() {
         window.location.reload();
         return;
       }
+      if (couldNotTest) throw new Error('Password could not be tested');
     } catch {
       setError(
         t(
@@ -103,7 +104,7 @@ export default function PasswordPage() {
         });
         return;
       }
-      await handleWrongPassword();
+      await handleWrongPassword(mnemonicPlain === null);
     } finally {
       isCheckingRef.current = false;
       setIsSubmitting(false);

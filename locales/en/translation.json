@@ -369,6 +369,7 @@
       "goodAfternoon": "Good afternoon",
       "goodEvening": "Good evening",
       "biometricsResetTitle": "We couldn’t verify your biometrics",
+      "unreadableResetTitle": "Your wallet data may be corrupted",
       "removeWalletLabel": "Remove wallet from this device"
     },
     "resetSheet": {

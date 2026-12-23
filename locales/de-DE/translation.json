@@ -369,6 +369,7 @@
       "goodAfternoon": "Guten Tag",
       "goodEvening": "Guten Abend",
       "biometricsResetTitle": "Wir konnten Ihre Biometrie nicht bestätigen",
+      "unreadableResetTitle": "Ihre Wallet-Daten sind möglicherweise beschädigt",
       "removeWalletLabel": "Wallet von diesem Gerät entfernen"
     },
     "passwordPage": {

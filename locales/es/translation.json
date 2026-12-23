@@ -369,6 +369,7 @@
       "goodAfternoon": "Buenas tardes",
       "goodEvening": "Buenas noches",
       "biometricsResetTitle": "No pudimos verificar tus datos biométricos",
+      "unreadableResetTitle": "Es posible que los datos de tu cartera estén dañados",
       "removeWalletLabel": "Eliminar la cartera de este dispositivo"
     },
     "passwordPage": {
