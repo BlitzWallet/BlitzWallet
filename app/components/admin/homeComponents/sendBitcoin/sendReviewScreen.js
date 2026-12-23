@@ -211,11 +211,13 @@ export default function SendReviewScreen(props) {
   // outside the app is not the user asking for this payment to be spent. Nor
   // for an amount someone else set (a contact's request) or priced at a rate
   // the receiving service supplied (LNURL currency): the user must see the
-  // sats before they go.
+  // sats before they go. Nor when Branta flagged the payment (tampered, or a
+  // check that didn't finish): the user must see the badge first.
   const canUseFastPay =
     !deeplinkOrigin &&
     !enteredPaymentInfo?.payingContactsRequest &&
     !paymentInfo?.lnurlCurrency &&
+    !paymentInfo?.brantaVerificationStatus &&
     sparkInformation.didConnect &&
     Object.keys(paymentInfo || {}).length > 0 &&
     masterInfoObject[QUICK_PAY_STORAGE_KEY]?.isFastPayEnabled &&
@@ -225,7 +227,11 @@ export default function SendReviewScreen(props) {
     convertedSendAmount >= effectivePaymentFee &&
     !shouldWarn;
 
+  // Never sendable: sliding opens the warning instead.
+  const isTampered = paymentInfo?.brantaVerificationStatus === 'tampered';
+
   const canSendPayment =
+    !isTampered &&
     paymentValidation.canProceed &&
     sendingAmount !== 0 &&
     !isLoadingFee &&
@@ -422,6 +428,15 @@ export default function SendReviewScreen(props) {
     (selectedContact ? publishMessageFuncForContact : null);
 
   const sendPayment = useCallback(async () => {
+    if (isTampered) {
+      navigate.navigate('CustomHalfModal', {
+        wantedContent: 'brantaVerified',
+        verificationStatus: 'tampered',
+        sliderHight: 0.5,
+      });
+      return;
+    }
+
     if (!paymentValidation.isValid) {
       const error = paymentValidation.getErrorMessage(
         paymentValidation.primaryError,
@@ -670,6 +685,7 @@ export default function SendReviewScreen(props) {
     displayTokenTicker,
     selectedContactInfo,
     isOverChildLimit,
+    isTampered,
     t,
   ]);
 
@@ -742,7 +758,7 @@ export default function SendReviewScreen(props) {
   // The budget sheet opens on the first slide, once per payment; the slide
   // that follows it sends.
   const handleSwipe = () => {
-    if (shouldWarn && !didWarnAboutBudget.current) {
+    if (!isTampered && shouldWarn && !didWarnAboutBudget.current) {
       didWarnAboutBudget.current = true;
       navigate.navigate('CustomHalfModal', {
         wantedContent: 'nearBudgetLimitWarning',

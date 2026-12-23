@@ -139,9 +139,19 @@ jest.mock('../app/functions/CustomElements/button', () => mockStub('button'));
 jest.mock('../app/functions/CustomElements/sliderButton', () =>
   mockStub('slider'),
 );
-jest.mock('../app/functions/CustomElements/sendPaymentAnimation', () => ({
-  SliderProgressAnimation: mockStub('progress').default,
-}));
+jest.mock('../app/functions/CustomElements/sendPaymentAnimation', () => {
+  const MockReact = require('react');
+  return {
+    SliderProgressAnimation: ({ ref }) => {
+      MockReact.useImperativeHandle(ref, () => ({
+        startAtBeginning: () => {},
+        startProgress: () => {},
+        completeProgress: () => {},
+      }));
+      return null;
+    },
+  };
+});
 jest.mock('../app/functions/CustomElements/emojiBar', () => mockStub('emoji'));
 jest.mock('../app/functions/CustomElements/redesign/TopBar', () => ({
   ...mockStub('topbar'),
@@ -482,6 +492,86 @@ describe('SendReview paylink', () => {
     jest.clearAllMocks();
     await send({ ...params, fromPage: 'contacts' });
     expect(publishMessageFunc).toHaveBeenCalledTimes(1);
+  });
+});
+
+// SEND-F40: fast pay sent an invoice Branta had reported as tampered with.
+describe('Branta flagged payment', () => {
+  const fastPayOn = () =>
+    baseDetails({
+      masterInfoObject: {
+        fastPay: { isFastPayEnabled: true, fastPayThresholdSats: 5000 },
+      },
+    });
+  const flagged = status => ({
+    paymentInfo: { ...invoice, brantaVerificationStatus: status },
+  });
+  const settle = () =>
+    act(async () => {
+      await new Promise(res => setTimeout(res, 400));
+    });
+  const slide = renderer =>
+    act(async () => {
+      renderer.root.findByProps({ testID: 'slider' }).props.onSwipeSuccess();
+    });
+
+  beforeEach(() => {
+    mockDetails = fastPayOn;
+    mockWrapper.mockResolvedValue({ didWork: true, response: { id: 'tx' } });
+  });
+
+  test('fast pay still sends an unflagged invoice', async () => {
+    await render(SendReviewScreen, flagged(undefined));
+    await settle();
+    expect(mockWrapper).toHaveBeenCalledTimes(1);
+  });
+
+  test.each(['tampered', 'incomplete'])(
+    'fast pay does not send a %s invoice',
+    async status => {
+      const renderer = await render(SendReviewScreen, flagged(status));
+      await settle();
+      expect(has(renderer, 'slider')).toBe(true);
+      expect(mockWrapper).not.toHaveBeenCalled();
+    },
+  );
+
+  test('sliding a tampered invoice opens the warning, every time', async () => {
+    const renderer = await render(SendReviewScreen, flagged('tampered'));
+    await slide(renderer);
+    await slide(renderer);
+    await settle();
+    expect(mockWrapper).not.toHaveBeenCalled();
+    expect(mockNavigate.navigate).toHaveBeenCalledTimes(2);
+    expect(mockNavigate.navigate).toHaveBeenLastCalledWith(
+      'CustomHalfModal',
+      expect.objectContaining({
+        wantedContent: 'brantaVerified',
+        verificationStatus: 'tampered',
+      }),
+    );
+  });
+
+  test('an incomplete check can still be sent by sliding', async () => {
+    const renderer = await render(SendReviewScreen, flagged('incomplete'));
+    await act(async () => {
+      renderer.root.findByProps({ testID: 'slider' }).props.onSwipeSuccess();
+      renderer.unmount();
+    });
+    await settle();
+    expect(mockWrapper).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    [undefined, 'constants.confirm'],
+    ['tampered', 'constants.review'],
+    ['incomplete', 'constants.review'],
+  ])('the amount page button for status %p is %s', async (status, label) => {
+    const renderer = await render(SendAmountScreen, {
+      ...flagged(status),
+      lockedAmount: true,
+    });
+    expect(buttonNamed(renderer, label)).toBeTruthy();
   });
 });
 

@@ -269,6 +269,7 @@ export default function SendAmountScreen(props) {
     masterInfoObject[QUICK_PAY_STORAGE_KEY]?.fastPayThresholdSats >=
       convertedSendAmount &&
     !isUsingLRC20 &&
+    !draft?.brantaVerificationStatus &&
     !shouldWarn;
   const hasDescriptionStep = descriptionAvailable(draft, contactInfo);
 

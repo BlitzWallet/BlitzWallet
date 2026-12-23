@@ -105,7 +105,7 @@ const oliverContact = (profile = {}) => [
   },
 ];
 
-async function run(btcAdress) {
+async function run(btcAdress, extra) {
   const goBackFunction = jest.fn();
   const setPaymentInfo = jest.fn();
   await decodeSendAddress({
@@ -117,6 +117,7 @@ async function run(btcAdress) {
     enteredPaymentInfo: {},
     t: key => key,
     globalContactsInformation: { myProfile: { uniqueName: 'me' } },
+    ...extra,
   });
   return { goBackFunction, setPaymentInfo };
 }
@@ -377,6 +378,29 @@ describe('Branta verification status', () => {
 
     expect(info.brantaVerificationStatus).toBe('tampered');
     expect(info.isUsingBranta).toBeUndefined();
+  });
+
+  // Entering an amount decodes the same request again (SEND-F40).
+  it.each([
+    ['fails', null],
+    ['is incomplete', { status: 'incomplete' }],
+    [
+      'matches',
+      {
+        status: 'match',
+        payments: [{ platform: 'Acme' }],
+        matchedDestinations: [{ value: 'lnbc2500n1pjexample' }],
+      },
+    ],
+  ])('stays tampered when a second check %s', async (_, second) => {
+    handleBrantaVerification.mockResolvedValueOnce(second);
+
+    const { setPaymentInfo } = await run('lnbc2500n1pjexample', {
+      paymentInfo: { brantaVerificationStatus: 'tampered' },
+    });
+
+    expect(statusOf(setPaymentInfo)).toBe('tampered');
+    expect(setPaymentInfo.mock.calls[0][0].isUsingBranta).toBeUndefined();
   });
 
   it('does not hold the send for a slow lookup: flags it incomplete', async () => {
