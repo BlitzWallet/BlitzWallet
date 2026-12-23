@@ -12,6 +12,11 @@ import { USDB_TOKEN_ID } from '../../constants';
 
 const MAX_RECIPIENTS = 10;
 
+// For item writes made after a send: a failed write must never change what we
+// report about the payment. The row stays 'sending', which is never re-sent.
+const logItemWriteError = err =>
+  console.log('bulkSparkPayment: failed to store item state', err);
+
 /**
  * Send BTC to multiple Spark contacts sequentially.
  * One Spark address send per recipient, each with its own durable
@@ -208,7 +213,9 @@ export async function bulkSparkPayment(
 
         if (res.didWork) {
           const transferId = res.response?.id ?? res.payment?.id;
-          await setBulkItemState(bulkId, i, 'sent', { paymentId: transferId });
+          await setBulkItemState(bulkId, i, 'sent', {
+            paymentId: transferId,
+          }).catch(logItemWriteError);
           pushSuccess(transferId, Number(res.payment?.fees ?? 0));
         } else {
           await setBulkItemState(
@@ -216,7 +223,7 @@ export async function bulkSparkPayment(
             i,
             res.outcome === 'unknown' ? 'unknown' : 'planned',
             { error: res.error },
-          );
+          ).catch(logItemWriteError);
           failed.push({
             ...base,
             error: res.error || 'Payment failed',
@@ -436,10 +443,14 @@ export async function bulkSparkPayment(
         {
           error: fulfillResult?.error,
         },
-      );
+      ).catch(logItemWriteError);
       return {
         successful: [],
-        failed,
+        failed: invoiceBatch.map(e => ({
+          ...e,
+          error: fulfillResult?.error,
+          outcome: fulfillResult?.outcome,
+        })),
         totalPaid: 0,
         groupId: bulkId,
         error: fulfillResult?.error,
@@ -447,7 +458,7 @@ export async function bulkSparkPayment(
     }
 
     const txHash = fulfillResult.invoice;
-    await setAll('sent', { paymentId: txHash });
+    await setAll('sent', { paymentId: txHash }).catch(logItemWriteError);
     if (!txHash) {
       console.log(
         'bulkSparkPayment: no txHash in batchSendTokens response',
