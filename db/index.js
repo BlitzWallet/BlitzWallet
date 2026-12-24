@@ -1038,7 +1038,15 @@ export async function addContributionWithTransaction(
 ) {
   const db = getFirestore();
   const poolRef = doc(db, 'blitzPools', poolId);
-  const contribRef = doc(collection(db, 'blitzPools', poolId, 'contributions'));
+  // Its own id, so recording it again can't add it twice: the rules refuse to
+  // overwrite a contribution, which fails the whole transaction.
+  const contribRef = doc(
+    db,
+    'blitzPools',
+    poolId,
+    'contributions',
+    contribution.contributionId,
+  );
 
   try {
     await runTransaction(db, async tx => {
@@ -1058,7 +1066,10 @@ export async function addContributionWithTransaction(
       });
 
       tx.update(poolRef, {
-        currentAmount: poolData.currentAmount + amount,
+        // Closing sets the amount to what the pool's wallet held, and checking a
+        // closed pool again adds what came in since: don't count it twice.
+        currentAmount:
+          poolData.currentAmount + (poolData.status === 'closed' ? 0 : amount),
         contributorCount: poolData.contributorCount + 1,
         lastContributionAt: serverTimestamp(),
       });
@@ -1067,6 +1078,10 @@ export async function addContributionWithTransaction(
     console.log('Pool contribution transaction committed:', poolId);
     return true;
   } catch (e) {
+    // An earlier try may have landed with its reply lost. Only checked now: the
+    // rules don't let a contributor look up one that doesn't exist yet.
+    const landed = await getDoc(contribRef).catch(() => null);
+    if (landed?.exists()) return true;
     console.error('Contribution transaction failed:', e);
     crashlyticsRecordErrorReport(e.message);
     return false;

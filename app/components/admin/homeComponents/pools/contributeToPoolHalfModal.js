@@ -10,7 +10,6 @@ import { useSparkWallet } from '../../../../../context-store/sparkContext';
 import { useActiveCustodyAccount } from '../../../../../context-store/activeAccount';
 import { sparkPaymenWrapper } from '../../../../functions/spark/payments';
 import { getSparkPaymentFeeEstimate } from '../../../../functions/spark';
-import { addContributionWithTransaction } from '../../../../../db';
 import { v4 as uuidv4 } from 'uuid';
 import PresetAmountGrid from './presetAmountGrid';
 import PoolAmountKeypad from './components/poolAmountKeypad';
@@ -33,7 +32,7 @@ import GetThemeColors from '../../../../hooks/themeColors';
 import { useFlashnet } from '../../../../../context-store/flashnetContext';
 import { useGlobalContactsInfo } from '../../../../../context-store/globalContacts';
 import { Timestamp } from '@react-native-firebase/firestore';
-import { saveContributionLocal } from '../../../../functions/pools/poolsStorage';
+import { payPoolContribution } from '../../../../functions/pools/poolContributions';
 import useHandleBackPressNew from '../../../../hooks/useHandleBackPressNew';
 import { useUserBalanceContext } from '../../../../../context-store/userBalanceContext';
 import { validatePoolPayment } from './poolPaymentValidation';
@@ -234,54 +233,49 @@ export default function ContributeToPoolHalfModal({
           throw new Error(t('wallet.sendPages.acceptButton.balanceError'));
       }
 
-      const paymentResponse = await sparkPaymenWrapper({
-        address: pool.sparkAddress,
-        paymentType: 'spark',
-        amountSats: paymentAmountSats,
-        masterInfoObject,
-        memo: t('wallet.pools.pool_contribution_label', {
-          poolName: pool.poolTitle,
-        }),
-        userBalance: sparkInformation.userBalance,
-        sparkInformation,
-        mnemonic: currentWalletMnemoinc,
-        poolInfoRef,
-        usablePaymentMethod: paymentMethod,
-        swapPaymentQuote,
-        fee: sparkFee,
-        extraDetails: { isPoolPayment: true },
-      });
+      const creatorProfile = globalContactsInformation?.myProfile || {};
+      const paymentResponse = await payPoolContribution(
+        {
+          contributionId: uuidv4(),
+          poolId,
+          contributorName:
+            creatorProfile.name ||
+            creatorProfile.uniqueName ||
+            t('wallet.pools.blitzUser'),
+          contributorMessage: '',
+          amount: paymentAmountSats,
+          isBlitzUser: true,
+          blitzUserUUID: masterInfoObject.uuid,
+          createdAt: Timestamp.now(),
+        },
+        intentId =>
+          sparkPaymenWrapper({
+            address: pool.sparkAddress,
+            paymentType: 'spark',
+            amountSats: paymentAmountSats,
+            masterInfoObject,
+            memo: t('wallet.pools.pool_contribution_label', {
+              poolName: pool.poolTitle,
+            }),
+            userBalance: sparkInformation.userBalance,
+            sparkInformation,
+            mnemonic: currentWalletMnemoinc,
+            poolInfoRef,
+            usablePaymentMethod: paymentMethod,
+            swapPaymentQuote,
+            fee: sparkFee,
+            extraDetails: { isPoolPayment: true },
+            intentId,
+          }),
+      );
 
       if (!paymentResponse.didWork) {
         throw new Error(
-          paymentResponse.error || t('wallet.pools.paymentFailed'),
+          paymentResponse.outcome === 'unknown'
+            ? t('screens.inAccount.confirmTxPage.statusUnknownMessage')
+            : paymentResponse.error || t('wallet.pools.paymentFailed'),
         );
       }
-
-      const actualAmountSats = paymentResponse.response.details.amount;
-
-      const creatorProfile = globalContactsInformation?.myProfile || {};
-      const contribution = {
-        contributionId: uuidv4(),
-        poolId,
-        contributorName:
-          creatorProfile.name ||
-          creatorProfile.uniqueName ||
-          t('wallet.pools.blitzUser'),
-        contributorMessage: '',
-        amount: paymentResponse.amountOutSats ?? actualAmountSats,
-        isBlitzUser: true,
-        blitzUserUUID: masterInfoObject.uuid,
-        createdAt: Timestamp.now(),
-      };
-
-      await addContributionWithTransaction(
-        poolId,
-        contribution,
-        paymentAmountSats,
-      );
-
-      await saveContributionLocal(contribution);
 
       pushStep('success');
     } catch (err) {

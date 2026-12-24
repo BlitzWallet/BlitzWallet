@@ -35,10 +35,8 @@ import {
   queueSetCashedMessages,
   startContactPaymentMatchRetrySequance,
 } from '../app/functions/messaging/cachedMessages';
-import {
-  retryPaidUpdates,
-  retryWithBackoff,
-} from '../app/functions/messaging/publishMessage';
+import { retryPaidUpdates } from '../app/functions/messaging/publishMessage';
+import { retryWithBackoff } from '../app/functions/retryWithBackoff';
 import { settlePayAttempt } from '../app/functions/messaging/payContactRequest';
 import { db } from '../db/initializeFirebase';
 import { useKeysContext } from './keys';

@@ -57,8 +57,8 @@ const {
 const {
   addBulkUnpaidSparkContactTransactions,
 } = require('../../../app/functions/spark/transactions');
+const { RETRY } = require('../../../app/functions/retryWithBackoff');
 const {
-  RETRY,
   retryPaidUpdates,
   sendRequestPaid,
 } = require('../../../app/functions/messaging/publishMessage');

@@ -1,5 +1,6 @@
 import { bulkUpdateMessages, getPublicUser, updateMessage } from '../../../db';
 import { crashlyticsLogReport } from '../crashlyticsLogs';
+import { retryWithBackoff } from '../retryWithBackoff';
 
 /**
  * Maps message data to the `notification` object the proxy turns into a push
@@ -151,44 +152,6 @@ export function sendRequestPaid(params) {
     });
   paidPosts.set(uuid, post);
   return post;
-}
-
-// 5s, 10s, 20s ... capped at 5 min, about 20 min in all. What is retried is
-// saved with the request, so opening the app or reconnecting starts over.
-export const RETRY = {
-  maxAttempts: 10,
-  maxDelayMs: 300000,
-  // Jitter (50-100%) keeps every phone from posting at once after an outage.
-  delay: attempt =>
-    Math.min(5000 * 2 ** attempt, RETRY.maxDelayMs) * (0.5 + Math.random() / 2),
-};
-
-/**
- * Runs `attempt(item)` with backoff for each item until it resolves true.
- * Returns a cancel function.
- */
-export function retryWithBackoff(items, attempt) {
-  let left = items;
-  let tries = 0;
-  let cancelled = false;
-  let timer;
-
-  const schedule = () => {
-    if (cancelled || !left.length || tries >= RETRY.maxAttempts) return;
-    timer = setTimeout(async () => {
-      const done = await Promise.all(
-        left.map(item => attempt(item).catch(() => false)),
-      );
-      left = left.filter((_, i) => !done[i]);
-      schedule();
-    }, RETRY.delay(tries++));
-  };
-  schedule();
-
-  return () => {
-    cancelled = true;
-    clearTimeout(timer);
-  };
 }
 
 /** Retries unsent "paid" updates. Returns a cancel function. */

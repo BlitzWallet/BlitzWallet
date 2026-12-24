@@ -69,3 +69,21 @@ it('stores the funding swap ids on a USD-funded spark send', async () => {
     'q_1',
   );
 });
+
+it('reports the sats delivered as a number when the swap falls short', async () => {
+  const result = await sparkPaymenWrapper({
+    paymentType: 'spark',
+    address: 'spark1recipient',
+    amountSats: 2300, // the swap pays out '2238'
+    masterInfoObject: {},
+    usablePaymentMethod: 'USD',
+    swapPaymentQuote: { amountIn: 1_000_000 },
+    paymentInfo: { data: { expectedReceive: 'sats' } },
+    poolInfoRef: { currentPriceAInB: 447 },
+    sparkInformation: { identityPubKey: 'acc' },
+    mnemonic: 'm',
+  });
+
+  // Pools add this to their total: a string would be glued onto it.
+  expect(result.amountOutSats).toBe(2238);
+});

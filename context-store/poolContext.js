@@ -28,6 +28,10 @@ import {
   getPoolContributionsSince,
 } from '../db';
 import { useGlobalContextProvider } from './context';
+import {
+  CONTRIBUTION_RECORDED_EVENT,
+  poolContributionEmitter,
+} from '../app/functions/pools/poolContributions';
 import { getLocalStorageItem, setLocalStorageItem } from '../app/functions';
 import {
   MAX_INDEX_FOR_POOLS_DERIVE,
@@ -334,6 +338,18 @@ export function PoolProvider({ children }) {
       return false;
     }
   }, []);
+
+  // A contribution was settled in the background: show it without a refresh.
+  useEffect(() => {
+    const onRecorded = async poolId => {
+      await loadContributionsForPool(poolId);
+      syncPool(poolId, true);
+    };
+    poolContributionEmitter.on(CONTRIBUTION_RECORDED_EVENT, onRecorded);
+    return () => {
+      poolContributionEmitter.off(CONTRIBUTION_RECORDED_EVENT, onRecorded);
+    };
+  }, [loadContributionsForPool, syncPool]);
 
   const addContributionToCache = useCallback(async contribution => {
     try {

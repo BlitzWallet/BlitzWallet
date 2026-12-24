@@ -76,6 +76,7 @@ import { GlobalAppDataProvider } from './context-store/appData';
 import { PushNotificationProvider } from './context-store/notificationManager';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import GetThemeColors from './app/hooks/themeColors';
+import useSettlePoolContributions from './app/hooks/useSettlePoolContributions';
 import {
   BLITZ_PAYMENT_DEEP_LINK_SCHEMES,
   CONTACT_UNIVERSAL_LINK_REGEX,
@@ -340,6 +341,7 @@ function ResetStack(): JSX.Element | null {
   const [linkTrigger, setLinkTrigger] = useState(0);
   const { theme, darkModeType } = useGlobalThemeContext();
   const { didGetToHomepage, appState } = useAppStatus();
+  useSettlePoolContributions();
   const { publicKey, setAccountMnemonic } = useKeysContext();
   const didInitializeSettings = useRef(false);
   const lastBarKeyRef = useRef<string | null>(null);

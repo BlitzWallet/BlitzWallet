@@ -515,15 +515,15 @@ export const sparkPaymenWrapper = async ({
             intentId,
           });
         } else {
-          const finalSatAmount = isSwap
-            ? executionResponse.swap.amountOut >= amountSats
-              ? amountSats
-              : executionResponse.swap.amountOut
-            : amountSats;
+          const finalSatAmount = Number(
+            isSwap
+              ? Math.min(executionResponse.swap.amountOut, amountSats)
+              : amountSats,
+          );
           amountOutSats = finalSatAmount;
           sparkPayResponse = await sendSparkPayment({
             receiverSparkAddress: address,
-            amountSats: Number(finalSatAmount),
+            amountSats: finalSatAmount,
             mnemonic,
             intentId,
             // After a swap `fee` is the swap fee, not the Spark fee.

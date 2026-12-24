@@ -21,6 +21,7 @@ import { deleteGiftCardsTable } from './contacts/giftCardStorage';
 import { deleteAppDataTable } from './appData/appDataStorage';
 import {
   deleteContributionsTable,
+  deleteOpenContributionsTable,
   deletePoolTable,
 } from './pools/poolsStorage';
 import {
@@ -83,6 +84,7 @@ const tableDeletes = [
   deleteAppDataTable,
   deletePoolTable,
   deleteContributionsTable,
+  deleteOpenContributionsTable,
   deleteSavingsGoalsTable,
   deleteSavingsTransactionsTable,
   deleteSavingsPayoutsTable,
