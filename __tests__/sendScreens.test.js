@@ -495,6 +495,42 @@ describe('SendReview paylink', () => {
   });
 });
 
+// CONT-F02: the send must run inside the request's guard, with its intent id.
+describe('SendReview paying a request', () => {
+  const pay = async payRequestFunc => {
+    mockWrapper.mockResolvedValue({ didWork: true, response: { id: 'tx' } });
+    const publishMessageFunc = jest.fn(async () => true);
+    const renderer = await render(SendReviewScreen, {
+      paymentInfo: invoice,
+      fromPage: 'contacts',
+      publishMessageFunc,
+      payRequestFunc,
+    });
+    await act(async () => {
+      renderer.root.findByProps({ testID: 'slider' }).props.onSwipeSuccess();
+      await new Promise(res => setTimeout(res, 50));
+    });
+    return publishMessageFunc;
+  };
+
+  test('sends with the intent id of the saved attempt', async () => {
+    const told = await pay(send => send('intent-1'));
+    expect(mockWrapper).toHaveBeenCalledTimes(1);
+    expect(mockWrapper.mock.calls[0][0].intentId).toBe('intent-1');
+    expect(told).toHaveBeenCalledTimes(1);
+  });
+
+  test('sends nothing when the request refuses', async () => {
+    const told = await pay(() => Promise.reject(new Error('open already')));
+    expect(mockWrapper).not.toHaveBeenCalled();
+    expect(told).not.toHaveBeenCalled();
+    expect(mockNavigate.replace).toHaveBeenCalledWith(
+      'ConfirmPaymentScreen',
+      expect.objectContaining({ errorMessage: 'open already' }),
+    );
+  });
+});
+
 // SEND-F40: fast pay sent an invoice Branta had reported as tampered with.
 describe('Branta flagged payment', () => {
   const fastPayOn = () =>

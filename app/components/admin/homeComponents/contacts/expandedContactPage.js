@@ -74,7 +74,7 @@ const buildSections = (transactions, currentTime, t) => {
 
   transactions.slice(0, MAX_TRANSACTIONS).forEach((item, index) => {
     const entry = { item, index };
-    if (isAwaitingMyPayment(item?.message)) {
+    if (isAwaitingMyPayment(item?.message) && !item.payIntentId) {
       waiting.push(entry);
       return;
     }

@@ -4,12 +4,15 @@ import { useGlobalContextProvider } from '../../../../../../context-store/contex
 import { useNavigation } from '@react-navigation/native';
 import FormattedSatText from '../../../../../functions/CustomElements/satTextDisplay';
 import GetThemeColors from '../../../../../hooks/themeColors';
-import { getPublicUser, updateMessage } from '../../../../../../db';
-import { buildContactNotification } from '../../../../../functions/messaging/publishMessage';
+import {
+  sendRequestPaid,
+  sendRequestUpdate,
+} from '../../../../../functions/messaging/publishMessage';
+import { markRequestPaid } from '../../../../../functions/messaging/cachedMessages';
+import { payContactRequest } from '../../../../../functions/messaging/payContactRequest';
 import { useGlobalThemeContext } from '../../../../../../context-store/theme';
 import { useKeysContext } from '../../../../../../context-store/keys';
 import CustomButton from '../../../../../functions/CustomElements/button';
-import { useServerTimeOnly } from '../../../../../../context-store/serverTime';
 import { useTranslation } from 'react-i18next';
 import GiftCardTxItem from './giftCardTxItem';
 import { getTimeDisplay } from '../../../../../functions/contacts';
@@ -229,7 +232,6 @@ export default function ContactsTransactionItem(props) {
   const {
     selectedContact,
     transaction,
-    myProfile,
     currentTime,
     imageData,
     receivedPayment,
@@ -242,7 +244,6 @@ export default function ContactsTransactionItem(props) {
   const { contactsPrivateKey, publicKey } = useKeysContext();
   const { tokens } = GetThemeColors();
   const navigate = useNavigation();
-  const getServerTime = useServerTimeOnly();
   const { globalContactsInformation } = useGlobalContactsInfo();
 
   const [isLoading, setIsLoading] = useState({
@@ -322,100 +323,39 @@ export default function ContactsTransactionItem(props) {
     [timeCalculations],
   );
 
-  const updatePaymentStatus = useCallback(
-    async (transaction, usingOnPage, didPay, txid) => {
+  const requestSender = useMemo(
+    () => ({
+      myProfile: globalContactsInformation.myProfile,
+      publicKey,
+      privateKey: contactsPrivateKey,
+    }),
+    [globalContactsInformation.myProfile, publicKey, contactsPrivateKey],
+  );
+
+  const declineRequest = useCallback(
+    async request => {
+      setIsLoading(prev => ({ ...prev, declineBTN: true }));
       try {
-        if (usingOnPage) {
-          setIsLoading(prev => ({
-            ...prev,
-            [didPay ? 'sendBTN' : 'declineBTN']: true,
-          }));
-        }
-
-        const newMessage = {
-          ...transaction.message,
-          isRedeemed: didPay,
-          txid,
-          name:
-            globalContactsInformation.myProfile.name ||
-            globalContactsInformation.myProfile.uniqueName,
-        };
-
-        if (newMessage.senderProfileSnapshot) {
-          newMessage.senderProfileSnapshot.uniqueName =
-            globalContactsInformation.myProfile.uniqueName;
-        }
-        delete newMessage.didSend;
-        delete newMessage.wasSeen;
-
-        const retrivedContact = await getPublicUser(selectedContact.uuid);
-
-        if (!retrivedContact) {
-          throw new Error(t('errormessages.userDataFetchError'));
-        }
-
-        const currentTime = getServerTime();
-
-        const updateMessageParams = retrivedContact.isUsingEncriptedMessaging
-          ? {
-              newMessage,
-              fromPubKey: publicKey,
-              toPubKey: selectedContact.uuid,
-              retrivedContact,
-              privateKey: contactsPrivateKey,
-              currentTime,
-            }
-          : {
-              newMessage,
-              fromPubKey: transaction.fromPubKey,
-              toPubKey: transaction.toPubKey,
-              retrivedContact,
-              privateKey: contactsPrivateKey,
-              currentTime,
-            };
-
-        const didUpdateMessage = await updateMessage({
-          ...updateMessageParams,
-          notification: buildContactNotification({
-            isUpdate: true,
-            option: didPay ? 'paid' : 'declined',
-          }),
+        const didUpdateMessage = await sendRequestUpdate({
+          ...requestSender,
+          request,
+          didPay: false,
         });
-
-        if (!didUpdateMessage && usingOnPage) {
+        if (!didUpdateMessage) {
           navigate.navigate('ErrorScreen', {
             errorMessage: t('errormessages.updateContactMessageError'),
           });
         }
-        return !!didUpdateMessage;
       } catch (err) {
         console.error('Update payment status error:', err);
-        if (usingOnPage) {
-          navigate.navigate('ErrorScreen', {
-            errorMessage: t('errormessages.declinePaymentError'),
-          });
-        }
-        return false;
+        navigate.navigate('ErrorScreen', {
+          errorMessage: t('errormessages.declinePaymentError'),
+        });
       } finally {
-        if (usingOnPage) {
-          setIsLoading(prev => ({
-            ...prev,
-            [didPay ? 'sendBTN' : 'declineBTN']: false,
-          }));
-        }
+        setIsLoading(prev => ({ ...prev, declineBTN: false }));
       }
     },
-    [
-      selectedContact,
-      myProfile,
-      contactsPrivateKey,
-      publicKey,
-      getServerTime,
-      navigate,
-      masterInfoObject,
-      globalContactsInformation,
-      t,
-    ],
+    [requestSender, navigate, t],
   );
 
   const acceptPayRequest = useCallback(
@@ -481,11 +421,27 @@ export default function ContactsTransactionItem(props) {
           uuid: retrivedContact?.uuid,
         },
         fromPage: 'contacts',
-        publishMessageFunc: txid =>
-          updatePaymentStatus(transaction, false, true, txid),
+        payRequestFunc: send => payContactRequest(transaction, send),
+        publishMessageFunc: txid => {
+          // Saved first: if the post fails, Pay must still be gone.
+          // globalContacts retries the post until the contact is told.
+          markRequestPaid({ request: transaction, txid, myPubKey: publicKey });
+          return sendRequestPaid({
+            ...requestSender,
+            request: transaction,
+            txid,
+          });
+        },
       });
     },
-    [navigate, updatePaymentStatus, globalContactsInformation, imageData, t],
+    [
+      navigate,
+      requestSender,
+      publicKey,
+      globalContactsInformation,
+      imageData,
+      t,
+    ],
   );
 
   const handlePress = useCallback(() => {
@@ -535,6 +491,8 @@ export default function ContactsTransactionItem(props) {
     );
   }
 
+  // A payment may already be on its way: no Pay, and no Decline either.
+  const isPayUnknown = !!transaction.payIntentId;
   const payText = t('constants.pay');
   const declineText = t('constants.decline');
 
@@ -552,41 +510,47 @@ export default function ContactsTransactionItem(props) {
           'contacts.internalComponents.contactsTransactions.requestedAmount',
           { name: contactName, amount: requestAmount },
         )}
-        sub={[paymentDescription, timeDisplay].filter(Boolean).join(' · ')}
+        sub={[
+          paymentDescription,
+          isPayUnknown && t('screens.inAccount.confirmTxPage.statusUnknown'),
+          timeDisplay,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
       />
-      <AdaptiveButtonRow
-        pill
-        labels={[declineText, payText]}
-        containerStyle={styles.waitingButtons}
-      >
-        {({ buttonStyle }) => (
-          <>
-            <CustomButton
-              useLoading={isLoading.declineBTN}
-              loadingColor={tokens.ink}
-              actionFunction={() =>
-                updatePaymentStatus(transaction, true, false)
-              }
-              buttonStyles={[buttonStyle, { backgroundColor: tokens.ground }]}
-              enableElipsis={false}
-              textContent={declineText}
-              size={'compact'}
-              tone={'secondary'}
-            />
-            <CustomButton
-              useLoading={isLoading.sendBTN}
-              loadingColor={tokens.onAccent}
-              actionFunction={() =>
-                acceptPayRequest(transaction, selectedContact)
-              }
-              buttonStyles={buttonStyle}
-              enableElipsis={false}
-              textContent={payText}
-              size={'compact'}
-            />
-          </>
-        )}
-      </AdaptiveButtonRow>
+      {!isPayUnknown && (
+        <AdaptiveButtonRow
+          pill
+          labels={[declineText, payText]}
+          containerStyle={styles.waitingButtons}
+        >
+          {({ buttonStyle }) => (
+            <>
+              <CustomButton
+                useLoading={isLoading.declineBTN}
+                loadingColor={tokens.ink}
+                actionFunction={() => declineRequest(transaction)}
+                buttonStyles={[buttonStyle, { backgroundColor: tokens.ground }]}
+                enableElipsis={false}
+                textContent={declineText}
+                size={'compact'}
+                tone={'secondary'}
+              />
+              <CustomButton
+                useLoading={isLoading.sendBTN}
+                loadingColor={tokens.onAccent}
+                actionFunction={() =>
+                  acceptPayRequest(transaction, selectedContact)
+                }
+                buttonStyles={buttonStyle}
+                enableElipsis={false}
+                textContent={payText}
+                size={'compact'}
+              />
+            </>
+          )}
+        </AdaptiveButtonRow>
+      )}
     </View>
   );
 }

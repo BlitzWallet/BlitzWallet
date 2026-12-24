@@ -39,6 +39,7 @@ jest.mock('i18next', () => ({ t: k => k }));
 
 const {
   getCachedMessages,
+  markRequestPaid,
   queueSetCashedMessages,
   LOCALSTORAGE_LAST_RECEIVED_TIME_KEY: KEY,
 } = require('../../../app/functions/messaging/cachedMessages');
@@ -117,4 +118,49 @@ it('persists wasSeen on a saved non-request message (no mark-seen loop)', async 
   const written = JSON.parse(update[1][0]).message;
   expect(written.wasSeen).toBe(true);
   expect(written.amountMsat).toBe(1000);
+});
+
+// Delete a contact whose messages are the newest, then re-save an older one: a
+// cursor that moves back downloads the deleted messages again on next launch.
+describe('re-saving an older message keeps the cursor', () => {
+  const newest = Date.now() - DAY;
+  const older = {
+    fromPubKey: 'peer',
+    toPubKey: 'me',
+    timestamp: newest - 2 * DAY,
+    message: { uuid: 'r1', isRequest: true, isRedeemed: null, wasSeen: false },
+  };
+  const cursorAfter = async write => {
+    const saved = { contactPubKey: 'peer', message: JSON.stringify(older) };
+    mockDb.getFirstAsync.mockResolvedValueOnce(saved);
+    // Only the older message is left on the phone.
+    mockDb.getAllAsync.mockResolvedValue([row(older.timestamp, 1)]);
+    write();
+    await new Promise(r => setTimeout(r, 50));
+    return (await getCachedMessages()).lastMessageTimestamp;
+  };
+  const markSeen = () =>
+    queueSetCashedMessages({
+      newMessagesList: [
+        { ...older, message: { ...older.message, wasSeen: true } },
+      ],
+      myPubKey: 'me',
+    });
+
+  it.each([
+    [
+      'paying a request',
+      () => markRequestPaid({ request: older, txid: 'tx', myPubKey: 'me' }),
+    ],
+    ['opening an unread chat', markSeen],
+  ])('%s', async (_, write) => {
+    mockStore[KEY] = JSON.stringify(newest);
+    expect(await cursorAfter(write)).toBe(newest);
+  });
+
+  it('but still replaces a poisoned cursor', async () => {
+    mockStore[KEY] = JSON.stringify(Date.now() + 365 * DAY);
+    await cursorAfter(markSeen);
+    expect(JSON.parse(mockStore[KEY])).toBe(older.timestamp);
+  });
 });

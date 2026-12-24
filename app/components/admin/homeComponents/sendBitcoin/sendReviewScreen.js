@@ -81,6 +81,7 @@ export default function SendReviewScreen(props) {
     fromPage,
     deeplinkOrigin,
     publishMessageFunc,
+    payRequestFunc,
     paymentInfo,
     enteredPaymentInfo = {},
     contactInfo,
@@ -538,7 +539,12 @@ export default function SendReviewScreen(props) {
         },
       };
 
-      const paymentResponse = await sparkPaymenWrapper(paymentObject);
+      // A contact's request records the attempt first, so it can't be paid twice.
+      const paymentResponse = await (payRequestFunc
+        ? payRequestFunc(intentId =>
+            sparkPaymenWrapper({ ...paymentObject, intentId }),
+          )
+        : sparkPaymenWrapper(paymentObject));
       await waitForForground();
 
       // An auth reset landed mid-payment: this result is a bridge-cleanup, not a
@@ -693,6 +699,7 @@ export default function SendReviewScreen(props) {
     contactInfo,
     fromPage,
     effectivePublishMessageFunc,
+    payRequestFunc,
     navigate,
     errorMessageNavigation,
     resolvedPaymentMethod,
