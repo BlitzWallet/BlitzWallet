@@ -39,7 +39,6 @@ jest.mock('../../context-store/keys', () => ({
 const mockGlobal = {
   masterInfoObject: {
     didViewNWCMessage: true,
-    pinnedAccounts: [],
     nextAccountDerivationIndex: 3,
   },
   toggleMasterInfoObject: jest.fn(),
@@ -165,7 +164,6 @@ beforeEach(() => {
   mockKeys.accountMnemoinc = SEED;
   mockGlobal.masterInfoObject = {
     didViewNWCMessage: true,
-    pinnedAccounts: [],
     nextAccountDerivationIndex: 3,
   };
   mockAuth.authResetkey = 0;
@@ -248,7 +246,6 @@ describe('account writes route through writeCustodyAccounts', () => {
   it('removeAccount prunes the LNURL registry entry of an imported account', async () => {
     mockGlobal.masterInfoObject = {
       didViewNWCMessage: true,
-      pinnedAccounts: [],
       nextAccountDerivationIndex: 3,
       accountsLnurl: {
         abcde: { uuid: 'u-1', identityPubKey: '0x123' },
@@ -270,7 +267,6 @@ describe('account writes route through writeCustodyAccounts', () => {
   it('removeAccount leaves the registry alone for accounts without a stored seed', async () => {
     mockGlobal.masterInfoObject = {
       didViewNWCMessage: true,
-      pinnedAccounts: [],
       nextAccountDerivationIndex: 3,
       accountsLnurl: {
         abcde: { uuid: 'u-1', identityPubKey: '0x123' },
@@ -286,16 +282,13 @@ describe('account writes route through writeCustodyAccounts', () => {
     expect(mockWriteCustodyAccounts).toHaveBeenCalledWith([], SEED);
   });
 
-  it('session reset clears active flags through writeCustodyAccounts', async () => {
-    mockWriteCustodyAccounts.mockClear();
-    // A fresh mount with an active account triggers the session-reset effect.
+  it('ignores a legacy isActive flag: the app always runs on the main seed', async () => {
     mockLoadCustodyAccounts.mockResolvedValue([{ ...ACCOUNT, isActive: true }]);
     await mount();
 
-    expect(mockWriteCustodyAccounts).toHaveBeenCalledWith(
-      [{ ...ACCOUNT, isActive: false }],
-      SEED,
-    );
+    expect(ctx.custodyAccounts).toHaveLength(1);
+    expect(ctx.currentWalletMnemoinc).toBe(SEED);
+    expect(mockWriteCustodyAccounts).not.toHaveBeenCalled();
   });
 });
 
@@ -412,7 +405,6 @@ describe('serialized custody writes', () => {
   it('concurrent createAccount and cloud restore merge instead of clobbering', async () => {
     mockGlobal.masterInfoObject = {
       didViewNWCMessage: true,
-      pinnedAccounts: [],
       nextAccountDerivationIndex: 4,
     };
     mockGenerateAccountUuid.mockResolvedValue('restoreduuid0001');
@@ -449,7 +441,6 @@ describe('restoreDerivedAccount concurrency guard', () => {
   beforeEach(async () => {
     mockGlobal.masterInfoObject = {
       didViewNWCMessage: true,
-      pinnedAccounts: [],
       nextAccountDerivationIndex: 4,
     };
     mockLoadCustodyAccounts.mockResolvedValue([]);
@@ -515,7 +506,6 @@ describe('auto-restore completion flag', () => {
     mockAppStatus.didGetToHomepage = true;
     mockGlobal.masterInfoObject = {
       didViewNWCMessage: true,
-      pinnedAccounts: [],
       nextAccountDerivationIndex: 4,
     };
     // jest.clearAllMocks keeps implementations, so the "disk full" rejection
@@ -601,7 +591,6 @@ describe('cloud restore hardening (CPU DoS guards)', () => {
     );
     mockGlobal.masterInfoObject = {
       didViewNWCMessage: true,
-      pinnedAccounts: [],
       nextAccountDerivationIndex: 4,
     };
   });

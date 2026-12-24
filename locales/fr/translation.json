@@ -2347,14 +2347,6 @@
       }
     },
     "accountComponents": {
-      "homepage": {
-        "addNewAccount": "Ajouter",
-        "swap": "Transfert",
-        "viewSeed": "Voir la phrase de récupération",
-        "editAccount": "Modifier le compte",
-        "swapAccountError": "Vous avez besoin d'au moins deux comptes pour effectuer un transfert.",
-        "noAccountsFound": "Aucun compte ne correspond à votre recherche."
-      },
       "accountPaymentPage": {
         "noAmountError": "Veuillez saisir un montant à transférer",
         "noAccountError": "Veuillez sélectionner un compte à partir duquel les fonds seront transférés",
@@ -2375,7 +2367,6 @@
       "createAccountPage": {
         "editTitle": "Modifier le compte",
         "updateTitle": "Mise à jour du compte",
-        "cannotDeleteActiveAccountError": "Vous ne pouvez pas supprimer le compte actif. Veuillez sélectionner un autre compte avant de le supprimer.",
         "deleteAccountConfirmation": "Êtes-vous sûr de vouloir supprimer ce compte ?",
         "nameTakenError": "Ce nom est actuellement utilisé. Veuillez utiliser un autre nom de compte."
       },
@@ -2392,21 +2383,7 @@
         "showRecoveryPhraseLabel": "Afficher la phrase de récupération",
         "lightningAddressLabel": "Adresse du compte",
         "removeAccountLabel": "Supprimer le compte",
-        "activeAccountError": "Vous ne pouvez pas supprimer le compte actuellement actif. Veuillez passer à un autre compte avant de supprimer celui-ci.",
-        "account_pin": "Épingler le compte",
-        "account_unpin": "Désépingler le compte",
-        "pin_account_info": "Lorsque vous épinglez un compte, il apparaît sur la page principale des paramètres, ce qui vous permet de basculer rapidement entre votre compte principal et le compte épinglé.",
-        "accountTypeLabel": "Type de compte",
-        "accountType_derived": "Dérivé",
-        "accountType_imported": "Importé",
-        "accountType_main": "Principal",
-        "accountType_nwc": "Wallet Connect",
-        "accountTypeDerivedInfo": "Ce compte est créé à partir de votre phrase de récupération Blitz et sera restauré lorsque vous restaurerez votre portefeuille Blitz.",
-        "accountTypeImportedInfo": "Ce compte possède sa propre phrase de récupération et ne sera pas restauré lorsque vous restaurerez votre portefeuille Blitz. Assurez-vous de sauvegarder cette phrase.",
-        "accountTypeNwcInfo": "Il s'agit de votre compte Wallet Connect. Il est utilisé par les applications connectées à Blitz et peut toujours être restauré à partir de votre phrase de récupération Blitz principale.",
         "balanceLabel": "Solde",
-        "activeLabel": "Compte actif",
-        "activateButton": "Activer le compte",
         "addMoneyButton": "Ajouter de l'argent",
         "withdrawMoneyButton": "Retirer",
         "viewActivityLabel": "Voir l'historique du compte",
@@ -2451,10 +2428,6 @@
         "errorMessage": "Échec de la restauration du compte",
         "restoringLabel": "Restauration…",
         "subtitle": "Comptes que vous avez supprimés et que votre phrase de récupération peut restaurer."
-      },
-      "selectAltAccount": {
-        "from": "Sélectionnez le compte depuis lequel vous souhaitez envoyer.",
-        "to": "Sélectionnez le compte sur lequel vous souhaitez recevoir."
       },
       "removeAccountPage": {
         "title": "Supprimer le compte",

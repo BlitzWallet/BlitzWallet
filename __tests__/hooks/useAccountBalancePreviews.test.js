@@ -2,7 +2,6 @@ import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 
 // Mutable mock state the jest.mock factories below read lazily.
-let mockActiveAccount = { uuid: 'active-uuid' };
 let mockAccountsLnurl = {};
 let mockSnapshots = [];
 
@@ -13,10 +12,6 @@ jest.mock('@react-navigation/native', () => ({
       callback();
     }, [callback]);
   },
-}));
-
-jest.mock('../../context-store/activeAccount', () => ({
-  useActiveCustodyAccount: () => ({ activeAccount: mockActiveAccount }),
 }));
 
 jest.mock('../../context-store/context', () => ({
@@ -35,7 +30,10 @@ jest.mock('../../context-store/flashnetContext', () => ({
   useFlashnet: () => ({ swapUSDPriceDollars: 50000000 }),
 }));
 
-jest.mock('../../app/constants', () => ({ SATSPERBITCOIN: 100000000 }));
+jest.mock('../../app/constants', () => ({
+  MAIN_ACCOUNT_UUID: 'main-uuid',
+  SATSPERBITCOIN: 100000000,
+}));
 
 jest.mock('../../app/functions/spark/balanceSnapshots', () => ({
   getAllAccountBalanceSnapshots: jest.fn(async () => mockSnapshots),
@@ -66,12 +64,11 @@ async function renderHook() {
 describe('useAccountBalancePreviews.computeLastUpdated', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockActiveAccount = { uuid: 'active-uuid' };
     mockAccountsLnurl = {};
     mockSnapshots = [];
   });
 
-  test('returns the snapshot updatedAt for a non-active account', async () => {
+  test('returns the snapshot updatedAt for a non-main account', async () => {
     mockAccountsLnurl = {
       acct1: { uuid: 'acct-1', identityPubKey: 'pk-1' },
     };
@@ -87,9 +84,9 @@ describe('useAccountBalancePreviews.computeLastUpdated', () => {
     expect(hookResult.computeLastUpdated({ uuid: 'acct-1' })).toBe('Aug 22, 2024');
   });
 
-  test('returns null for the active account even when a snapshot exists', async () => {
+  test('returns null for the main account even when a snapshot exists', async () => {
     mockAccountsLnurl = {
-      acct1: { uuid: 'active-uuid', identityPubKey: 'pk-1' },
+      acct1: { uuid: 'main-uuid', identityPubKey: 'pk-1' },
     };
     mockSnapshots = [
       {
@@ -100,7 +97,7 @@ describe('useAccountBalancePreviews.computeLastUpdated', () => {
       },
     ];
     const hookResult = await renderHook();
-    expect(hookResult.computeLastUpdated({ uuid: 'active-uuid' })).toBeNull();
+    expect(hookResult.computeLastUpdated({ uuid: 'main-uuid' })).toBeNull();
   });
 
   test('returns null for an account with no snapshot', async () => {

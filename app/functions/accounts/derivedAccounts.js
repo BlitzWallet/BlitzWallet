@@ -54,35 +54,6 @@ export async function generateAccountUuid(accountMnemonic) {
 }
 
 /**
- * Check if account is derived from main seed
- * @param {Object} account - Account object
- * @returns {boolean} True if account is derived
- */
-export function isAccountDerived(account) {
-  return (
-    account &&
-    typeof account === 'object' &&
-    account.derivationIndex !== undefined &&
-    account.derivationIndex !== null
-  );
-}
-
-/**
- * Check if account is imported (standalone seed)
- * @param {Object} account - Account object
- * @returns {boolean} True if account is imported
- */
-export function isAccountImported(account) {
-  return (
-    account &&
-    typeof account === 'object' &&
-    account.mnemoinc !== undefined &&
-    account.mnemoinc !== null &&
-    account.derivationIndex === undefined
-  );
-}
-
-/**
  * Returns array of derivation indices that can be restored (gaps in account sequence)
  * @param {Array} custodyAccounts - Current account list
  * @param {number} nextAccountDerivationIndex - Highest index + 1 (from masterInfoObject)

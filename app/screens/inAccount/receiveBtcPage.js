@@ -73,8 +73,7 @@ export default function ReceivePaymentHome(props) {
   const signer = null;
   const { t } = useTranslation();
   const { tokens } = useTheme();
-  const { isUsingAltAccount, currentWalletMnemoinc } =
-    useActiveCustodyAccount();
+  const { currentWalletMnemoinc } = useActiveCustodyAccount();
   const { contactsPrivateKey, publicKey: contactsPublicKey } = useKeysContext();
   const { createAddress } = useAccumulationAddresses();
   const { bottomPadding } = useGlobalInsets();
@@ -131,7 +130,7 @@ export default function ReceivePaymentHome(props) {
   // When a USD amount falls below the swap minimum we show the LNURL instead of
   // prefilling a $1 invoice. The requested sats stay in the route param so
   // toggling back to Bitcoin restores the original invoice.
-  const canUseLnurl = !isUsingAltAccount && !paymentDescription;
+  const canUseLnurl = !paymentDescription;
   const isBelowUsdSwapMin =
     endReceiveType === 'USD' &&
     !!userReceiveAmount &&
