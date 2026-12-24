@@ -156,7 +156,10 @@ export default function BitrefillShopModal() {
   const { poolInfoRef } = useFlashnet();
   const { fiatStats } = useNodeContext();
   const isSendingPayment = useRef(false);
+  // Paid, or a dollar deposit that may have left: never pay these again.
   const paidPaymentUris = useRef(new Set());
+  // Tried from bitcoin with an unknown outcome: retry from bitcoin only.
+  const bitcoinOnlyUris = useRef(new Set());
   const initialLoadDone = useRef(false);
   const pendingPaymentIntentRef = useRef(null);
   const lastEmbedPathRef = useRef(null);
@@ -386,6 +389,19 @@ export default function BitrefillShopModal() {
         });
 
         if (!paymentResponse.didWork) {
+          if (paymentResponse.outcome === 'unknown') {
+            if (method === 'USD') {
+              // Dollars go out as a separate deposit that nothing dedupes.
+              paidPaymentUris.current.add(intent.paymentUri);
+              if (isMounted.current) setPendingIntent(null);
+              navigateError(
+                t('screens.inAccount.confirmTxPage.statusUnknownMessage'),
+              );
+              return;
+            }
+            // The invoice itself can only settle once, so bitcoin may retry.
+            bitcoinOnlyUris.current.add(intent.paymentUri);
+          }
           navigateError(
             paymentResponse.error || t('screens.bitrefill.paymentFailed'),
           );
@@ -417,8 +433,11 @@ export default function BitrefillShopModal() {
   );
 
   const openPaymentMethodSelection = useCallback(() => {
-    // Only one funding source in Bitcoin-only mode, so skip the picker.
-    if (masterInfoObject?.bitcoinOnlyMode) {
+    // Only one funding source, so skip the picker.
+    if (
+      masterInfoObject?.bitcoinOnlyMode ||
+      bitcoinOnlyUris.current.has(pendingPaymentIntentRef.current?.paymentUri)
+    ) {
       payWithMethod('BTC');
       return;
     }
