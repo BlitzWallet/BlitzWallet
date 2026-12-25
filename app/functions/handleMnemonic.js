@@ -49,18 +49,37 @@ function argon2Async(password, salt, params) {
   );
 }
 
-async function encryptMnemonicV3(mnemonic, secret) {
+// Reads a value back after writing it. The read-back, not the write's own
+// result, decides whether a switch happened: a write can report an error after
+// landing. One failed read must not report a switch that is already in force as
+// failed, so a read error or empty result is retried.
+async function readBack(key) {
+  let result;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    if (attempt) await new Promise(resolve => setTimeout(resolve, 100));
+    result = await retrieveData(key);
+    if (result.didWork && result.value) break;
+  }
+  return result;
+}
+
+// `login` ('pin' | 'biometric') records in the envelope itself which method
+// opens it, so the single encryptedMnemonic write is what switches methods and
+// the lock screen can never ask for a different one (resolveLoginSettings).
+// Not secret and not authenticated: it only picks which lock screen to show.
+async function encryptMnemonicV3(mnemonic, secret, login) {
   const salt = crypto.randomBytes(ARGON2_SALT_BYTES).toString('hex');
   const keyBuf = await argon2Async(
     secret,
     Buffer.from(salt, 'hex'),
     ARGON2_PARAMS,
   );
-  return encryptGCM(
+  const envelope = encryptGCM(
     mnemonic,
     { key: keyBuf, salt, params: ARGON2_PARAMS },
     MNEMONIC_AAD,
   );
+  return JSON.stringify({ ...JSON.parse(envelope), login });
 }
 
 // Both envelope decrypts return false when the cipher rejects the key (wrong
@@ -140,6 +159,28 @@ export function isEncryptedMnemonicFormat(value) {
   );
 }
 
+// The stored login settings, corrected to the method that actually locks the
+// seed: a switch that failed or was killed after its ciphertext write leaves
+// them on the old method, where every correct PIN would count as wrong.
+// Returns `settings` itself when there is nothing to correct (including
+// envelopes written before the `login` label existed).
+export function resolveLoginSettings(settings, encryptedMnemonic) {
+  if (!isV3MnemonicFormat(encryptedMnemonic)) return settings;
+  const { login } = JSON.parse(encryptedMnemonic);
+  if (login !== 'pin' && login !== 'biometric') return settings;
+  const isBiometricEnabled = login === 'biometric';
+  if (
+    settings.isSecurityEnabled &&
+    !!settings.isBiometricEnabled === isBiometricEnabled
+  )
+    return settings;
+  return {
+    isSecurityEnabled: true,
+    isPinEnabled: !isBiometricEnabled,
+    isBiometricEnabled,
+  };
+}
+
 // Detected envelope version for the §8 decrypt-failure breadcrumb, letting
 // support distinguish a genuine wrong secret from a downgrade (older build
 // reading a v3 envelope) or a mode-switch crash artifact.
@@ -157,10 +198,10 @@ function detectEnvelopeVersion(value) {
 // this, a migration in flight from login can land after (and clobber) a
 // concurrent PIN change → the new PIN can't decrypt → lockout. Never throws to
 // the caller — a failed write is logged and retried on the next login.
-async function migrateMnemonicToV3(decrypted, secret, staleValue) {
+async function migrateMnemonicToV3(decrypted, secret, staleValue, login) {
   try {
     crashlyticsLogReport('v3 mnemonic migration start');
-    const v3 = await encryptMnemonicV3(decrypted, secret);
+    const v3 = await encryptMnemonicV3(decrypted, secret, login);
     const current = await retrieveData('encryptedMnemonic');
     if (!current.didWork || current.value !== staleValue) {
       crashlyticsLogReport('v3 mnemonic migration skipped-concurrent-change');
@@ -230,11 +271,10 @@ export async function encryptAndStoreMnemonicWithBiometrics(mnemonic) {
       );
     }
 
-    const cipherText = await encryptMnemonicV3(mnemonic, key);
+    const cipherText = await encryptMnemonicV3(mnemonic, key, 'biometric');
 
-    const ok = await storeData('encryptedMnemonic', cipherText);
-    if (!ok) return false;
-    const readback = await retrieveData('encryptedMnemonic');
+    await storeData('encryptedMnemonic', cipherText);
+    const readback = await readBack('encryptedMnemonic');
     if (!readback.didWork || readback.value !== cipherText) return false;
     return true;
   } catch (err) {
@@ -277,7 +317,7 @@ export async function decryptMnemonicWithBiometrics() {
     // logging into a silent empty garbage-seed wallet.
     if (decrypted && validateMnemonic(decrypted, wordlist)) {
       if (!isV3MnemonicFormat(value)) {
-        await migrateMnemonicToV3(decrypted, key.value, value);
+        await migrateMnemonicToV3(decrypted, key.value, value, 'biometric');
       }
       return decrypted;
     }
@@ -298,22 +338,27 @@ export async function decryptMnemonicWithBiometrics() {
 export async function storeMnemonicWithPinSecurity(mnemonic, pin) {
   try {
     if (!validateMnemonic(mnemonic, wordlist)) return false;
-    const encrypted = await encryptMnemonicV3(mnemonic, JSON.stringify(pin));
+    const encrypted = await encryptMnemonicV3(
+      mnemonic,
+      JSON.stringify(pin),
+      'pin',
+    );
     // Ciphertext first, marker last: a crash between the two writes must never
     // leave the marker set over a stale ciphertext (that would send a correct
     // PIN down the decrypt path, fail, and count as wrong → lockout). With this
     // order a lost marker just self-heals on the next login. No PIN verifier is
     // stored — the Argon2+AES ciphertext already verifies the PIN (wrong PIN ⇒
     // GCM tag failure). PIN_MARKER only keeps needsToBeMigrated false.
-    const ok = await storeData('encryptedMnemonic', encrypted);
-    if (!ok) return false;
-    const readback = await retrieveData('encryptedMnemonic');
+    await storeData('encryptedMnemonic', encrypted);
+    const readback = await readBack('encryptedMnemonic');
     if (!readback.didWork || readback.value !== encrypted) return false;
-    const pinOk = await storeData('pinHash', PIN_MARKER);
-    if (!pinOk) return false;
-    const pinReadback = await retrieveData('pinHash');
-    if (!pinReadback.didWork || pinReadback.value !== PIN_MARKER) return false;
-    return true;
+    await storeData('pinHash', PIN_MARKER);
+    // The new PIN is already in force, so a wallet that still has any pinHash
+    // has switched: reporting failure would send the user back to a PIN that no
+    // longer works. An older value is replaced by the marker at next login.
+    // With none at all the app would see no wallet, so that is a failure.
+    const pinReadback = await readBack('pinHash');
+    return pinReadback.didWork && !!pinReadback.value;
   } catch (err) {
     console.log('error encrypting mnemonic with pin', err);
     return false;
@@ -356,7 +401,7 @@ export async function decryptMnemonicWithPin(pin) {
     if (decrypted && validateMnemonic(decrypted, wordlist)) {
       if (!isV3MnemonicFormat(value)) {
         // Legacy v2/EvpKDF — migrate to the authenticated v3 envelope.
-        await migrateMnemonicToV3(decrypted, pin, value);
+        await migrateMnemonicToV3(decrypted, pin, value, 'pin');
       }
       // Best-effort scrub of any stale raw-PIN sha256 oracle; must not sink a
       // valid login (B2).
@@ -399,11 +444,10 @@ export async function handleLoginSecuritySwitch(mnemoinc, pin, storageType) {
     } else {
       return false;
     }
-    const modeOk = await storeData(LOGIN_SECURITY_MODE_TYPE_KEY, storageType);
-    if (!modeOk) throw new Error('Unable to save login mode');
-    const modeReadback = await retrieveData(LOGIN_SECURITY_MODE_TYPE_KEY);
-    if (!modeReadback.didWork || modeReadback.value !== storageType)
-      throw new Error('Login mode readback failed');
+    // Best effort: the seed is already locked with the new method, so this must
+    // not turn the switch into a failure. Only a fallback for envelopes without
+    // a `login` label.
+    await storeData(LOGIN_SECURITY_MODE_TYPE_KEY, storageType);
     return true;
   } catch (error) {
     console.log('SecureStore Migration Error:', error);

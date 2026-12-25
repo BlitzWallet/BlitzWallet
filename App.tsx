@@ -58,6 +58,7 @@ import sha256Hash from './app/functions/hash';
 import {
   isEncryptedMnemonicFormat,
   isPasskeyMnemonicFormat,
+  resolveLoginSettings,
 } from './app/functions/handleMnemonic';
 import { GlobalContactsList } from './context-store/globalContacts';
 
@@ -824,13 +825,19 @@ function ResetStack(): JSX.Element | null {
       const isPinFromMode = loginModeType?.value === 'pin';
       const isBiometricFromMode = loginModeType?.value === 'biometric';
 
-      const parsedSettings = storedSettings ?? {
-        isSecurityEnabled: true,
-        isPinEnabled: isPinFromMode || (!isPinFromMode && !isBiometricFromMode),
-        isBiometricEnabled: isBiometricFromMode,
-      };
-      if (!storedSettings)
-        setLocalStorageItem(
+      // The envelope wins over the stored settings: a switch that was cut short
+      // leaves them on the method that no longer opens the seed.
+      const parsedSettings = resolveLoginSettings(
+        storedSettings ?? {
+          isSecurityEnabled: true,
+          isPinEnabled:
+            isPinFromMode || (!isPinFromMode && !isBiometricFromMode),
+          isBiometricEnabled: isBiometricFromMode,
+        },
+        mnemonic.value,
+      );
+      if (parsedSettings !== storedSettings)
+        await setLocalStorageItem(
           LOGIN_SECUITY_MODE_KEY,
           JSON.stringify(parsedSettings),
         );

@@ -92,6 +92,8 @@ const {
   isEncryptedMnemonicFormat,
   isLegacyEvpKDF,
   isPasskeyMnemonicFormat,
+  handleLoginSecuritySwitch,
+  resolveLoginSettings,
   PIN_MARKER,
 } = require('../../app/functions/handleMnemonic');
 
@@ -1079,5 +1081,156 @@ describe('biometric crypto', () => {
     const ok = await encryptAndStoreMnemonicWithBiometrics(MNEMONIC);
     expect(ok).toBe(true);
     expect(JSON.parse(storedCipher).v).toBe(3);
+  });
+});
+
+// SETA-F12: the encryptedMnemonic write is what switches the unlock method, so
+// whatever fails after it, the lock screen must ask for the method that opens
+// the stored seed.
+describe('login method switch is all or nothing', () => {
+  const PIN_MODE = {
+    isSecurityEnabled: true,
+    isPinEnabled: true,
+    isBiometricEnabled: false,
+  };
+  const BIOMETRIC_MODE = {
+    isSecurityEnabled: true,
+    isPinEnabled: false,
+    isBiometricEnabled: true,
+  };
+  const TYPE_KEY = 'LOGIN_SECURITY_MODE_TYPE';
+  let store;
+  let failWrites;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    // Every existing wallet has a pinHash: App.tsx sees no wallet without one.
+    store = new Map([['pinHash', PIN_MARKER]]);
+    failWrites = [];
+    storeData.mockImplementation(async (key, value) => {
+      if (failWrites.includes(key)) return false;
+      store.set(key, value);
+      return true;
+    });
+    retrieveData.mockImplementation(async key => ({
+      didWork: true,
+      value: store.get(key) ?? null,
+    }));
+  });
+
+  const switchTo = type =>
+    handleLoginSecuritySwitch(
+      MNEMONIC,
+      type === 'pin' ? PIN_ARRAY : '',
+      type,
+    );
+  const settingsOf = type => (type === 'pin' ? PIN_MODE : BIOMETRIC_MODE);
+  const unlock = type =>
+    type === 'pin'
+      ? decryptMnemonicWithPin(PIN_JSON)
+      : decryptMnemonicWithBiometrics();
+
+  describe.each([
+    ['pin', 'biometric'],
+    ['biometric', 'pin'],
+  ])('%s to %s', (from, to) => {
+    it.each([
+      [[], true],
+      [[TYPE_KEY], true],
+      [['pinHash'], true],
+      [['encryptedMnemonic'], false],
+    ])('failed writes %j: reports %s and stays openable', async (keys, ok) => {
+      expect(await switchTo(from)).toBe(true);
+      failWrites = keys;
+      expect(await switchTo(to)).toBe(ok);
+
+      // Restart with the settings the switch never got to update.
+      const settings = resolveLoginSettings(
+        settingsOf(from),
+        store.get('encryptedMnemonic'),
+      );
+      const inForce = ok ? to : from;
+      expect(settings).toEqual(settingsOf(inForce));
+      expect(await unlock(inForce)).toBe(MNEMONIC);
+    });
+  });
+
+  it.each([
+    ['biometric', 'encryptedMnemonic'],
+    ['pin', 'encryptedMnemonic'],
+    ['pin', 'pinHash'],
+  ])('to %s: one failed %s read-back is retried', async (to, key) => {
+    await switchTo(to === 'pin' ? 'biometric' : 'pin');
+    let written = false;
+    let failed = false;
+    storeData.mockImplementation(async (k, value) => {
+      store.set(k, value);
+      if (k === key) written = true;
+      return true;
+    });
+    retrieveData.mockImplementation(async k => {
+      if (k === key && written && !failed) {
+        failed = true;
+        return { didWork: false, value: false };
+      }
+      return { didWork: true, value: store.get(k) ?? null };
+    });
+    expect(await switchTo(to)).toBe(true);
+    expect(failed).toBe(true);
+  });
+
+  it.each(['pin', 'biometric'])(
+    'to %s: a write that landed but reported an error still counts',
+    async to => {
+      await switchTo(to === 'pin' ? 'biometric' : 'pin');
+      storeData.mockImplementation(async (k, value) => {
+        store.set(k, value);
+        return k !== 'encryptedMnemonic';
+      });
+      expect(await switchTo(to)).toBe(true);
+    },
+  );
+
+  it('a first PIN still fails when its marker was never stored', async () => {
+    // No pinHash at all makes App.tsx treat the device as having no wallet.
+    store.clear();
+    failWrites = ['pinHash'];
+    expect(await storeMnemonicWithPinSecurity(MNEMONIC, PIN_ARRAY)).toBe(false);
+  });
+
+  it('turns security back on for a locked seed', async () => {
+    await switchTo('biometric');
+    expect(
+      resolveLoginSettings(
+        {
+          isSecurityEnabled: false,
+          isPinEnabled: false,
+          isBiometricEnabled: false,
+        },
+        store.get('encryptedMnemonic'),
+      ),
+    ).toEqual(BIOMETRIC_MODE);
+  });
+
+  it.each([
+    ['an envelope from an older version', forgeV3(MNEMONIC, PIN_JSON)],
+    ['a v2 envelope', forgeV2(MNEMONIC, PIN_JSON)],
+    ['a passkey envelope', PASSKEY_ENVELOPE],
+    ['a plaintext seed', MNEMONIC],
+    ['no seed', null],
+    ['a failed read', false],
+  ])('keeps the stored settings for %s', (_, value) => {
+    expect(resolveLoginSettings(BIOMETRIC_MODE, value)).toBe(BIOMETRIC_MODE);
+  });
+
+  it('labels a migrated legacy envelope with the method that opened it', async () => {
+    store.set('encryptedMnemonic', forgeV2(MNEMONIC, PIN_JSON));
+    expect(await decryptMnemonicWithPin(PIN_JSON)).toBe(MNEMONIC);
+    expect(JSON.parse(store.get('encryptedMnemonic')).login).toBe('pin');
+
+    store.set('biometricEncryptionKey', 'key');
+    store.set('encryptedMnemonic', forgeV2(MNEMONIC, 'key'));
+    expect(await decryptMnemonicWithBiometrics()).toBe(MNEMONIC);
+    expect(JSON.parse(store.get('encryptedMnemonic')).login).toBe('biometric');
   });
 });
