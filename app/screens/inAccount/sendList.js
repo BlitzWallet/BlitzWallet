@@ -20,6 +20,7 @@ import { formatDisplayName } from '../../components/admin/homeComponents/contact
 import { useGlobalInsets } from '../../../context-store/insetsProvider';
 import { FADE_TOP } from '../../functions/CustomElements/redesign/TopFade';
 import { FADE } from '../../functions/CustomElements/redesign/BottomFade';
+import IconButton from '../../functions/CustomElements/redesign/IconButton';
 
 export default function SendList() {
   const { t } = useTranslation();
@@ -107,7 +108,18 @@ export default function SendList() {
       useTouchableWithoutFeedback={true}
     >
       <View style={[styles.container, { width: contentWidth }]}>
-        <TopBar fade title={t('constants.send')} />
+        <TopBar
+          fade
+          title={t('constants.send')}
+          right={
+            <IconButton
+              icon={'ScanLine'}
+              onPress={() =>
+                navigate.navigate('SendBTC', { preSelectedPaymentMethod })
+              }
+            />
+          }
+        />
         {sortedContacts.length ? (
           <CustomScrollView
             keyboardShouldPersistTaps="handled"

@@ -47,6 +47,7 @@
     "@scure/bip32": "1.7.0",
     "@scure/bip39": "1.6.0",
     "@shopify/react-native-skia": "2.14.0",
+    "@zkp2p/sdk": "0.19.0",
     "bech32": "2.0.0",
     "bip21": "3.0.0",
     "bitcoin-address-parser": "^1.1.0",
@@ -123,6 +124,7 @@
     "text-encoding": "0.7.0",
     "unique-names-generator": "4.7.1",
     "uuid": "14.0.1",
+    "viem": "2.58.13",
     "web-streams-polyfill": "4.5.1"
   },
   "devDependencies": {

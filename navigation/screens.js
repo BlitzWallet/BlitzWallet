@@ -98,6 +98,9 @@ import SparkHodlInvoiceTest from '../app/screens/sparkHodlInvoiceTest';
 import ConfirmDialog from '../app/functions/CustomElements/redesign/ConfirmDialog';
 import ReceiveHomeRedesign from '../app/screens/inAccount/ReceiveHomeRedesign';
 import ReceiveAddressPage from '../app/screens/inAccount/receiveAddressPage';
+import PaymentAppSendScreen from '../app/components/admin/homeComponents/paymentApps/paymentAppSendScreen';
+import PaymentAppStatusScreen from '../app/components/admin/homeComponents/paymentApps/paymentAppStatusScreen';
+import PaymentAppBuyScreen from '../app/components/admin/homeComponents/paymentApps/paymentAppBuyScreen';
 import ReceiveStablecoinNetworks from '../app/screens/inAccount/receiveStablecoinNetworks';
 import SendList from '../app/screens/inAccount/sendList';
 import MobileMoneyCountryScreen from '../app/components/admin/homeComponents/homeLightning/mobileMoneyCountryScreen';
@@ -240,6 +243,13 @@ const SLIDE_FROM_RIGHT_SCREENS = [
     component: StablecoinSendScreen,
     options: { gestureEnabled: false },
   },
+  {
+    name: 'PaymentAppSendScreen',
+    component: PaymentAppSendScreen,
+    options: { gestureEnabled: false },
+  },
+  { name: 'PaymentAppStatusScreen', component: PaymentAppStatusScreen },
+  { name: 'PaymentAppBuyScreen', component: PaymentAppBuyScreen },
   { name: 'AccumulationAddressesHome', component: AccumulationAddressesHome },
   { name: 'AccumulationAddressDetail', component: AccumulationAddressDetail },
   { name: 'SparkHodlInvoiceTest', component: SparkHodlInvoiceTest },

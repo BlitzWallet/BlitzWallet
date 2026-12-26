@@ -36,6 +36,7 @@ import {
   assetDividerInset,
 } from '../../../../functions/CustomElements/redesign/CurrencyIcon';
 import ReceiveAssetSheet from './ReceiveAssetSheet';
+import { PEER_PAY_ENABLED } from '../../../../functions/peer/constants';
 
 const DURATION = 250;
 
@@ -257,6 +258,26 @@ export default function ReceiveModal({ contentWidth }) {
                     showChevron
                   />,
                 ]}
+            {PEER_PAY_ENABLED && (
+              <ListRow
+                onPress={() =>
+                  navigate.navigate('CustomHalfModal', {
+                    wantedContent: 'paymentApps',
+                    mode: 'buy',
+                    sliderHight: 0.7,
+                  })
+                }
+                lead={
+                  <Disc
+                    icon="LayoutGrid"
+                    tone={mode === 'lightsOut' ? 'default' : 'white'}
+                  />
+                }
+                title={t('paymentApps.title')}
+                sub={t('paymentApps.titleSub')}
+                showChevron
+              />
+            )}
             {showTokensInformation && (
               <ListRow
                 onPress={() =>

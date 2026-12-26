@@ -23,6 +23,9 @@ import CustomButton from '../../../../functions/CustomElements/button';
 import BottomFade from '../../../../functions/CustomElements/redesign/BottomFade';
 import { hasStringAsync } from 'expo-clipboard';
 import useSendInputSubmit from './hooks/useSendInputSubmit';
+import { PAYMENT_APPS_ENABLED } from '../../../../functions/peer/constants';
+import { usePeerOperations } from '../../../../functions/peer/peerEngine';
+import { isFinished } from '../../../../functions/peer/peerStore';
 
 export default function SendModal({
   contentWidth,
@@ -40,6 +43,9 @@ export default function SendModal({
     preSelectedPaymentMethod,
   );
   const pasteOpacity = useSharedValue(1);
+  const { operations } = usePeerOperations();
+  const showApps =
+    PAYMENT_APPS_ENABLED || operations.some(op => !isFinished(op));
 
   const checkClipboard = useCallback(async () => {
     try {
@@ -103,15 +109,6 @@ export default function SendModal({
             <TouchableOpacity
               style={styles.button}
               onPress={() =>
-                navigate.navigate('SendBTC', { preSelectedPaymentMethod })
-              }
-            >
-              <ThemeIcon size={22} redesign iconName={'ScanLine'} />
-              <ThemeText styles={styles.text} content={t('constants.scan')} />
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.button}
-              onPress={() =>
                 navigate.navigate('GiftsStack', {
                   screen: 'CreateGift',
                   params: { preSelectedPaymentMethod },
@@ -127,6 +124,20 @@ export default function SendModal({
                 styles={styles.text}
                 content={t('screens.inAccount.sendList.phone')}
               />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.button}
+              onPress={() =>
+                navigate.navigate('CustomHalfModal', {
+                  wantedContent: 'paymentApps',
+                  mode: 'send',
+                  sliderHight: 0.7,
+                  preSelectedPaymentMethod,
+                })
+              }
+            >
+              <ThemeIcon size={22} redesign iconName={'LayoutGrid'} />
+              <ThemeText styles={styles.text} content={t('paymentApps.apps')} />
             </TouchableOpacity>
           </View>
           <View>

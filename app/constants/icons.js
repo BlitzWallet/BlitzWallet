@@ -19,6 +19,17 @@ import chain_tempo from '../assets/icons/chain-tempo.png';
 import chain_binance from '../assets/icons/chain-bnb.svg';
 import usdcLogo from '../assets/icons/usdc.svg';
 import usdtLogo from '../assets/icons/usdt.svg';
+import app_venmo from '../assets/icons/app-venmo.svg';
+import app_cashapp from '../assets/icons/app-cashapp.svg';
+import app_zelle from '../assets/icons/app-zelle.svg';
+import app_paypal from '../assets/icons/app-paypal.svg';
+import app_revolut from '../assets/icons/app-revolut.png';
+import app_wise from '../assets/icons/app-wise.png';
+import app_monzo from '../assets/icons/app-monzo.svg';
+import app_chime from '../assets/icons/app-chime.png';
+import app_xmoney from '../assets/icons/app-xmoney.svg';
+import app_upi from '../assets/icons/app-upi.png';
+import app_alipay from '../assets/icons/app-alipay.svg';
 import ios_maps_light from '../assets/apple_maps_light.png';
 import ios_maps_dark from '../assets/apple_maps_dark.png';
 import android_maps_light from '../assets/google_maps_light.png';
@@ -66,6 +77,19 @@ export default {
   chain_binance,
   usdcLogo,
   usdtLogo,
+
+  // payment apps
+  app_venmo,
+  app_cashapp,
+  app_zelle,
+  app_paypal,
+  app_revolut,
+  app_wise,
+  app_monzo,
+  app_chime,
+  app_xmoney,
+  app_upi,
+  app_alipay,
 
   // maps
   ios_maps_light,

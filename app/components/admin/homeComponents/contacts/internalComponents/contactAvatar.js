@@ -44,6 +44,7 @@ function pickPastel(pastels, seed = '') {
 // to its parent instead (ContactRingAvatar animates its children's size), with
 // the initials scaled to the measured width. A mobile-money contact with no
 // photo shows its country flag filling the disc, like the phone-pay country list.
+// `children` replaces all of that with other artwork, clipped to the circle.
 export default function ContactAvatar({
   name,
   uri,
@@ -53,6 +54,7 @@ export default function ContactAvatar({
   fontSize = 14,
   fill = false,
   address,
+  children,
 }) {
   const { tokens } = useGlobalThemeContext();
   // A uri that fails to load (web: a dead blob:/remote URL kept in the cache;
@@ -85,7 +87,9 @@ export default function ContactAvatar({
         },
       ]}
     >
-      {flagIsoCode ? (
+      {children ? (
+        children
+      ) : flagIsoCode ? (
         // Same flagcdn image react-native-country-flag uses, at 320px so large
         // avatars stay sharp. Covers the disc; the sides crop.
         <Image

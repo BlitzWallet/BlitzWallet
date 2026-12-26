@@ -40,6 +40,7 @@ import {
   projectBreezPayments,
 } from '../app/functions/spark/paymentIngest';
 import { stopExitEngine } from '../app/functions/unilateralExit/exitEngine';
+import { stopPeerEngine } from '../app/functions/peer/peerEngine';
 import { hasPendingTxDrift } from '../app/functions/spark/pendingTxDrift';
 import { useGlobalContactsInfo } from './globalContacts';
 import { initWallet } from '../app/functions/initiateWalletConnection';
@@ -911,6 +912,7 @@ const SparkWalletProvider = ({ children }) => {
       clearPendingInterval();
       detachWallet();
       stopExitEngine();
+      stopPeerEngine();
       if (shouldClearMnemonicCache) {
         // Closes every cached Breez wallet, including the main one.
         clearMnemonicCache();

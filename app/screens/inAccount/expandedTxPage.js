@@ -47,6 +47,13 @@ import ContactAvatar from '../../components/admin/homeComponents/contacts/intern
 import { getTokenIcon } from '../../functions/lrc20/utils';
 import formatDate from '../../functions/formatDate';
 import { txFiatAmount } from '../../functions/txFiatValue';
+import { usePeerOperation } from '../../functions/peer/peerEngine';
+import { isFinished } from '../../functions/peer/peerStore';
+import {
+  describeOperation,
+  operationName,
+} from '../../functions/peer/peerText';
+import PlatformLogo from '../../components/admin/homeComponents/paymentApps/platformLogo';
 
 // Sheet chrome around the content: grab area (10 + 5 + 5) + 34 bottom padding.
 const SHEET_CHROME = 54;
@@ -215,9 +222,16 @@ export default function ExpandedTx({
 
   const showLNOrchestraAsFailed = isOrchestraSwapFailed(transaction);
 
-  const isFailedPayment =
-    transaction.paymentStatus === 'failed' || showLNOrchestraAsFailed;
-  const isPending = transaction.paymentStatus === 'pending';
+  // A payment-app payment goes on after this transfer, so its operation, not
+  // the transfer, says whether it is done.
+  const paymentApp = usePeerOperation(transaction.details?.peerOperationId);
+
+  const isFailedPayment = paymentApp
+    ? paymentApp.phase === 'failed'
+    : transaction.paymentStatus === 'failed' || showLNOrchestraAsFailed;
+  const isPending = paymentApp
+    ? !isFinished(paymentApp)
+    : transaction.paymentStatus === 'pending';
   const isOutgoing = transaction.details.direction === 'OUTGOING';
 
   const showViewProgress =
@@ -225,7 +239,9 @@ export default function ExpandedTx({
     transaction.paymentType === 'bitcoin' &&
     !!transaction.details?.onChainTxid;
 
-  const secondaryLabel = isFailedPayment
+  const secondaryLabel = paymentApp
+    ? t('paymentApps.viewPayment')
+    : isFailedPayment
     ? contactSupportLabel
     : showViewProgress
     ? viewProgressLabel
@@ -436,9 +452,11 @@ export default function ExpandedTx({
     ? brantaMerchantName
     : isBulkPayment
     ? bulkNamesArray.join(', ')
-    : selectedContact?.name || selectedContact?.uniqueName;
+    : selectedContact?.name ||
+      selectedContact?.uniqueName ||
+      (paymentApp && operationName(paymentApp));
 
-  // External image first (merchant logo, contact photo, token logo), then
+  // External image first (merchant logo, contact photo, app or token logo), then
   // the asset's standard logo.
   const renderHeroIcon = () => {
     if (isBulkPayment && !transaction.details?.isGift) {
@@ -516,6 +534,13 @@ export default function ExpandedTx({
         </View>
       );
     }
+
+    if (paymentApp?.platform)
+      return (
+        <ContactAvatar size={56}>
+          <PlatformLogo platform={paymentApp.platform} size={56} />
+        </ContactAvatar>
+      );
 
     const externalImage = transaction.details?.brantaMerchantLogo;
     if (externalImage) {
@@ -688,6 +713,9 @@ export default function ExpandedTx({
       ? t('transactionLabelText.pending')
       : isFailedPayment
       ? t('transactionLabelText.failed')
+      : paymentApp
+      ? // Finished is not always paid: the money may have come back.
+        t(describeOperation(paymentApp).titleKey)
       : t('transactionLabelText.successful');
   const statusColor = isPending
     ? tokens.warn
@@ -891,7 +919,14 @@ export default function ExpandedTx({
                     tone="secondary"
                     buttonStyles={buttonStyle}
                     actionFunction={
-                      isFailedPayment
+                      paymentApp
+                        ? () =>
+                            handleBackPressFunction(() =>
+                              navigate.replace('PaymentAppStatusScreen', {
+                                id: paymentApp.id,
+                              }),
+                            )
+                        : isFailedPayment
                         ? handleContactSupport
                         : handleViewProgress
                     }

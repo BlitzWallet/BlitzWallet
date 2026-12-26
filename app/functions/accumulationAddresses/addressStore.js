@@ -9,6 +9,7 @@ const storageKey = publicKey => `ACCUMULATION_ADDRESSES_${publicKey}`;
 
 let state = { publicKey: null, addresses: [], loaded: false };
 let loadingFor = null;
+let loading = null;
 let persistChain = Promise.resolve();
 const listeners = new Set();
 
@@ -26,8 +27,15 @@ export const getSnapshot = () => state;
 
 export async function loadAccumulationAddresses(publicKey) {
   if (!publicKey) return;
-  if (state.publicKey === publicKey && (state.loaded || loadingFor === publicKey))
-    return;
+  if (state.publicKey === publicKey) {
+    if (state.loaded) return;
+    if (loadingFor === publicKey) return loading;
+  }
+  loading = readAddresses(publicKey);
+  return loading;
+}
+
+async function readAddresses(publicKey) {
   loadingFor = publicKey;
   setState({ publicKey, addresses: [], loaded: false });
   let list = [];

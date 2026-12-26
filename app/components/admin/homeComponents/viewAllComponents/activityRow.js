@@ -19,6 +19,8 @@ import { getStableTx } from '../../../../functions/spark/enrichedTxCache';
 import { crashlyticsLogReport } from '../../../../functions/crashlyticsLogs';
 import formatDate from '../../../../functions/formatDate';
 import { SkeletonRow } from '../../../../functions/CustomElements/redesign/Skeleton';
+import { usePeerOperation } from '../../../../functions/peer/peerEngine';
+import { isFinished } from '../../../../functions/peer/peerStore';
 import {
   isDisplayableRow,
   twoSidedTitleKey,
@@ -124,8 +126,15 @@ export default memo(function ActivityRow({
   neverHideBalance = true,
 }) {
   const { t } = useTranslation();
-  const { tx, time, isLRC20Payment, isFailed, showSwapConversion } = item;
+  const { tx, time, isLRC20Payment, showSwapConversion } = item;
   const details = tx.details;
+  // A payment-app payment is only done once its operation is, not when the
+  // transfer that funds it is.
+  const paymentApp = usePeerOperation(details.peerOperationId);
+  const isFailed = paymentApp ? paymentApp.phase === 'failed' : item.isFailed;
+  const isPending = paymentApp
+    ? !isFinished(paymentApp)
+    : tx.paymentStatus === 'pending';
   const isReceive = details.direction === 'INCOMING';
   const token = isLRC20Payment
     ? tokens?.[details.LRC20Token]?.tokenMetadata
@@ -145,7 +154,7 @@ export default memo(function ActivityRow({
 
   const icon = isFailed
     ? 'CircleX'
-    : tx.paymentStatus === 'pending' || showSwapConversion
+    : isPending || showSwapConversion
     ? 'Clock'
     : isReceive
     ? 'ArrowDown'

@@ -24,6 +24,7 @@ export default function Spinner({
   color,
   trackColor,
   accessibilityLabel,
+  duration = 900,
   style,
 }) {
   const { tokens } = useTheme();
@@ -40,7 +41,7 @@ export default function Spinner({
   useEffect(() => {
     rotation.value = withRepeat(
       withTiming(360, {
-        duration: 900,
+        duration,
         easing: Easing.linear,
         reduceMotion: ReduceMotion.Never,
       }),
@@ -50,7 +51,7 @@ export default function Spinner({
       ReduceMotion.Never,
     );
     return () => cancelAnimation(rotation);
-  }, [rotation]);
+  }, [rotation, duration]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${rotation.value}deg` }],

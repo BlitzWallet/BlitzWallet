@@ -35,6 +35,7 @@ import { clearNativeNWCState } from './nwc/sharedStorage';
 import { clearNwcWalletCache } from './nwc/wallet';
 import { wipeAllBreezStorage } from './spark/walletRuntime';
 import { stopExitEngine } from './unilateralExit/exitEngine';
+import { stopPeerEngine } from './peer/peerEngine';
 import {
   initializeAllDatabases,
   resetDatabaseInitialization,
@@ -92,6 +93,7 @@ const tableDeletes = [
   () => clearNativeNWCState(),
   () => clearNwcWalletCache(),
   () => stopExitEngine(),
+  () => stopPeerEngine(),
   deleteBreezIntentTables,
   // Closes every live Breez wallet first (no instance may outlive a reset or
   // the RNRestart after it), then deletes its stores.

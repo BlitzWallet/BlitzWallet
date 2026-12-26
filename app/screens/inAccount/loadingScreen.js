@@ -49,6 +49,7 @@ import CustomButton from '../../functions/CustomElements/button';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useReducedMotion, enterAnim, exitAnim } from '../../constants/motion';
 import { startExitEngine } from '../../functions/unilateralExit/exitEngine';
+import { startPeerEngine } from '../../functions/peer/peerEngine';
 
 export default function ConnectingToNodeLoadingScreen() {
   const reduced = useReducedMotion();
@@ -236,6 +237,11 @@ export default function ConnectingToNodeLoadingScreen() {
           );
         }
         startExitEngine(accountMnemoinc).catch(() => {});
+        startPeerEngine({
+          mnemonic: accountMnemoinc,
+          contactsPrivateKey: privateKey,
+          publicKey,
+        }).catch(() => {});
       } catch (err) {
         console.log('intializatiion error', err);
         // a displaced web tab must never run exit passes beside the owning tab

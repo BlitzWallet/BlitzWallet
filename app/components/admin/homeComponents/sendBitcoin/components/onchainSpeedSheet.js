@@ -5,10 +5,11 @@ import SheetHeader from '../../../../../functions/CustomElements/redesign/SheetH
 import ListCard from '../../../../../functions/CustomElements/redesign/ListCard';
 import PickRow from '../../../../../functions/CustomElements/redesign/PickRow';
 
-// On-chain speed picker for SendReview. `options` are built by the screen:
-// [{ value: 'fast' | 'medium' | 'slow', title, sub }].
+// Speed picker for the review screens. `options` are built by the screen:
+// [{ value, title, sub }].
 export default function OnchainSpeedSheet({
   options = [],
+  description,
   selectedSpeed,
   onSelectSpeed,
   handleBackPressFunction,
@@ -19,7 +20,7 @@ export default function OnchainSpeedSheet({
 
   return (
     <View>
-      <SheetHeader first title={title} />
+      <SheetHeader first title={title} sub={description} />
       <View accessibilityRole="radiogroup" accessibilityLabel={title}>
         <ListCard dividerInset={16} style={{ backgroundColor: tokens.surface }}>
           {options.map(option => (

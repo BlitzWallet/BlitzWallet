@@ -109,6 +109,9 @@ import ReceiveInfoSheet from '../../components/admin/homeComponents/receiveBitco
 import AddressSheet from '../../components/admin/homeComponents/sendBitcoin/components/addressSheet';
 import VerifiedSheet from '../../components/admin/homeComponents/sendBitcoin/components/verifiedSheet';
 import ReceiveAssetSheet from '../../components/admin/homeComponents/receiveBitcoin/ReceiveAssetSheet';
+import PaymentAppsSheet from '../../components/admin/homeComponents/paymentApps/paymentAppsSheet';
+import PaymentSpeedSheet from '../../components/admin/homeComponents/paymentApps/paymentSpeedSheet';
+import PaymentDetailsSheet from '../../components/admin/homeComponents/paymentApps/paymentDetailsSheet';
 import useContentWidth from './redesign/useContentWidth';
 import ExitFeeSheet from '../../components/admin/homeComponents/settingsContent/leaves/unilateralExit/feeSheet';
 import ExitTxSheet from '../../components/admin/homeComponents/settingsContent/leaves/unilateralExit/txSheet';
@@ -745,6 +748,7 @@ export default function CustomHalfModal(props) {
       case 'onchainSpeed':
         return (
           <OnchainSpeedSheet
+            description={props?.route?.params?.description}
             options={props?.route?.params?.options}
             selectedSpeed={props?.route?.params?.selectedSpeed}
             onSelectSpeed={props?.route?.params?.onSelectSpeed}
@@ -881,6 +885,36 @@ export default function CustomHalfModal(props) {
             handleBackPressFunction={handleBackPressFunction}
             setContentHeight={setContentHeight}
             canEditMemo={props?.route?.params?.canEditMemo}
+          />
+        );
+      case 'paymentApps':
+        return (
+          <PaymentAppsSheet
+            mode={props.route.params?.mode}
+            preSelectedPaymentMethod={
+              props.route.params?.preSelectedPaymentMethod
+            }
+            handleBackPressFunction={handleBackPressFunction}
+            setContentHeight={setContentHeight}
+          />
+        );
+      case 'paymentAppSpeed':
+        return (
+          <PaymentSpeedSheet
+            description={props.route.params?.description}
+            options={props.route.params?.options}
+            selectedSpeed={props.route.params?.selectedSpeed}
+            onSelectSpeed={props.route.params?.onSelectSpeed}
+            split={props.route.params?.split}
+            setContentHeight={setContentHeight}
+            handleBackPressFunction={handleBackPressFunction}
+          />
+        );
+      case 'paymentAppDetails':
+        return (
+          <PaymentDetailsSheet
+            id={props.route.params?.id}
+            setContentHeight={setContentHeight}
           />
         );
       case 'exitFeeAddress':

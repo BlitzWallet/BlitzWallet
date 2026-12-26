@@ -1,0 +1,183 @@
+/* eslint-env jest */
+// Picking an app that pays out in several currencies asks which one first;
+// the choice must reach the send screen, and back must retrace the steps.
+
+import React from 'react';
+import ReactTestRenderer, { act } from 'react-test-renderer';
+
+const mockReplace = jest.fn();
+const mockRegisterPayee = jest.fn(async () => {});
+let mockBack;
+
+jest.mock('@react-navigation/native', () => ({
+  useNavigation: () => ({ replace: mockReplace }),
+}));
+jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: k => k }) }));
+jest.mock('react-native-keyboard-controller', () => ({
+  KeyboardController: { dismiss: () => {} },
+  useKeyboardState: () => false,
+}));
+jest.mock('../../app/hooks/useHandleBackPressNew', () => callback => {
+  mockBack = callback;
+});
+jest.mock('../../app/constants', () => ({ SIZES: {} }));
+jest.mock('../../app/functions/CustomElements', () => ({
+  ThemeText: 'ThemeText',
+}));
+jest.mock('../../app/functions/CustomElements/button', () => 'CustomButton');
+jest.mock(
+  '../../app/functions/CustomElements/scrollView',
+  () => 'CustomScrollView',
+);
+jest.mock('../../app/functions/CustomElements/redesign/AnimatedStep', () => ({
+  __esModule: true,
+  default: ({ active, children }) => (active ? children : null),
+  useStepSheetHeight: () => {},
+  growThenStep: (_set, _from, _to, change) => change(),
+}));
+jest.mock('../../app/functions/CustomElements/redesign/CurrencyIcon', () => ({
+  ASSET_ICON_DENSE: 36,
+  assetDividerInset: () => 0,
+}));
+jest.mock(
+  '../../app/functions/CustomElements/redesign/ConsentRow',
+  () => 'ConsentRow',
+);
+jest.mock(
+  '../../app/functions/CustomElements/redesign/EmptyState',
+  () => 'EmptyState',
+);
+jest.mock(
+  '../../app/functions/CustomElements/redesign/IconButton',
+  () => 'IconButton',
+);
+jest.mock(
+  '../../app/functions/CustomElements/redesign/ListCard',
+  () => 'ListCard',
+);
+jest.mock(
+  '../../app/functions/CustomElements/redesign/ListRow',
+  () => 'ListRow',
+);
+jest.mock(
+  '../../app/functions/CustomElements/redesign/SheetHeader',
+  () => 'SheetHeader',
+);
+jest.mock(
+  '../../app/functions/CustomElements/redesign/Spinner',
+  () => 'Spinner',
+);
+jest.mock(
+  '../../app/functions/CustomElements/redesign/UserInput',
+  () => 'UserInput',
+);
+jest.mock(
+  '../../app/components/admin/homeComponents/currencyPicker/currencyCoin',
+  () => 'CurrencyCoin',
+);
+jest.mock(
+  '../../app/components/admin/homeComponents/paymentApps/platformLogo',
+  () => 'PlatformLogo',
+);
+jest.mock('../../context-store/theme', () => ({
+  useTheme: () => ({ tokens: {}, mode: 'light' }),
+}));
+jest.mock('../../context-store/appStatus', () => ({
+  useAppStatus: () => ({ screenDimensions: { height: 800 } }),
+}));
+jest.mock('../../context-store/keys', () => ({ useKeysContext: () => ({}) }));
+jest.mock('../../app/functions/peer/peerText', () => ({
+  errorKey: () => 'error',
+}));
+jest.mock('../../app/functions/peer/peerClient', () => ({
+  currencyName: code => `${code} name`,
+  getPlatformsByVolume: async () => [
+    { platform: 'venmo', currencies: ['USD'] },
+    { platform: 'wise', currencies: ['EUR', 'GBP', 'USD'] },
+  ],
+  isHandleChecked: () => true,
+  parseHandle: () => ({ payee: 'payee', label: '@payee' }),
+  registerPayee: (...args) => mockRegisterPayee(...args),
+}));
+
+const PaymentAppsSheet =
+  require('../../app/components/admin/homeComponents/paymentApps/paymentAppsSheet').default;
+
+let tree;
+const settle = () =>
+  act(async () => {
+    await jest.advanceTimersByTimeAsync(300);
+  });
+const title = () => tree.root.findByType('SheetHeader').props.title;
+const press = async name => {
+  act(() =>
+    tree.root
+      .findAllByType('ListRow')
+      .find(row => row.props.title === name)
+      .props.onPress(),
+  );
+  await settle();
+};
+const back = async () => {
+  let handled;
+  act(() => {
+    handled = mockBack();
+  });
+  await settle();
+  return handled;
+};
+
+beforeEach(async () => {
+  jest.useFakeTimers();
+  jest.clearAllMocks();
+  act(() => {
+    tree = ReactTestRenderer.create(
+      <PaymentAppsSheet
+        setContentHeight={() => {}}
+        handleBackPressFunction={run => run()}
+      />,
+    );
+  });
+  await settle();
+});
+afterEach(() => {
+  act(() => tree.unmount());
+  jest.useRealTimers();
+});
+
+test('several currencies: the picked one reaches the send screen', async () => {
+  await press('Wise');
+  expect(title()).toBe('paymentApps.selectCurrency');
+  const row = tree.root.findAllByType('ListRow')[1];
+  expect([row.props.title, row.props.sub]).toEqual(['GBP', 'GBP name']);
+
+  await press('GBP');
+  expect(title()).toBe('paymentApps.whoTitle');
+  await act(async () =>
+    tree.root.findByType('CustomButton').props.actionFunction(),
+  );
+  expect(mockRegisterPayee).toHaveBeenCalledWith(
+    expect.objectContaining({ platform: 'wise', currency: 'GBP' }),
+  );
+  expect(mockReplace).toHaveBeenCalledWith(
+    'PaymentAppSendScreen',
+    expect.objectContaining({ currency: 'GBP' }),
+  );
+});
+
+test('back retraces recipient, currency, list', async () => {
+  await press('Wise');
+  await press('EUR');
+  expect(await back()).toBe(true);
+  expect(title()).toBe('paymentApps.selectCurrency');
+  expect(await back()).toBe(true);
+  expect(title()).toBe('paymentApps.sendTitle');
+  expect(await back()).toBe(false);
+});
+
+test('one currency: no currency step either way', async () => {
+  await press('Venmo');
+  expect(title()).toBe('paymentApps.whoTitle');
+  await back();
+  expect(title()).toBe('paymentApps.sendTitle');
+});
