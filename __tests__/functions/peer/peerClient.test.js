@@ -70,37 +70,16 @@ const plan = (...pairs) => ({
   txs: pairs.map(([, tx]) => tx),
 });
 
-describe('a single payment', () => {
+describe('a sale', () => {
   afterEach(() => jest.restoreAllMocks());
 
-  it('can be taken by a buyer typing the whole amount, at any speed', async () => {
+  it('is always left open to several buyers', async () => {
     const prepare = jest
       .spyOn(getPeer().sell, 'prepare')
       .mockRejectedValue(new Error('stop'));
-    for (const premiumBps of [0, 50, 100]) {
-      for (let cents = 100n; cents <= 2_000n; cents++) {
-        const typed = cents * 10_000n;
-        const amount = saleAmountFor(typed, premiumBps);
-        await prepareSale({ amount, premiumBps, singleBuyer: true }).catch(
-          () => {},
-        );
-        const { min, max } = prepare.mock.lastCall[0].intentAmountRange;
-        const rate = 10_000n - BigInt(premiumBps);
-        // What Peer turns the typed dollars into, rounded either way.
-        const down = (typed * 10_000n) / rate;
-        const up = (typed * 10_000n + rate - 1n) / rate;
-        if (down < min || up > max || max !== amount || amount - min >= 10_000n)
-          throw new Error(`${cents} at ${premiumBps}: ${min}-${max}`);
-      }
-    }
-  });
-
-  it('is left open to several buyers only when split', async () => {
-    const prepare = jest
-      .spyOn(getPeer().sell, 'prepare')
-      .mockRejectedValue(new Error('stop'));
-    await prepareSale({ amount: AMOUNT, singleBuyer: false }).catch(() => {});
+    await prepareSale({ amount: AMOUNT, premiumBps: 50 }).catch(() => {});
     // The SDK's own range: from 1 USDC up to all of it.
+    expect(prepare.mock.lastCall[0]).toMatchObject({ amount: AMOUNT });
     expect(prepare.mock.lastCall[0]).not.toHaveProperty('intentAmountRange');
   });
 

@@ -310,20 +310,6 @@ it('refuses a sale too small to find a buyer', async () => {
   await expect(quote(10_000_000n)).resolves.toBeTruthy();
 });
 
-it('offers a payment to several buyers only when the user split it', async () => {
-  const { prepareSale } = require('../../../app/functions/peer/peerClient');
-  for (const [kind, split, singleBuyer] of [
-    ['send', false, true],
-    ['send', true, false],
-    ['cashout', false, false],
-  ]) {
-    await engine.quotePayment({ amount: AMOUNT, kind, split });
-    expect(prepareSale.mock.lastCall[0].singleBuyer).toBe(singleBuyer);
-  }
-  await goLive({ split: true });
-  expect(prepareSale.mock.lastCall[0].singleBuyer).toBe(false);
-});
-
 it('switched off: starts nothing new but finishes what is running', async () => {
   const id = await pay();
   mockEnabled = false;
@@ -619,15 +605,14 @@ describe('order', () => {
       filledAmount: String(AMOUNT - left),
     });
 
-  it('closes a split payment whose rest no buyer can take', async () => {
+  it('closes a part-paid payment whose rest no buyer can take', async () => {
     mockWorld.returnMinimum = '200';
-    const id = await goLive({ split: true });
+    const id = await goLive();
     payPart(900_000n);
     for (let i = 0; i < 6; i++) await settle(180_000);
     expect(op(id)).toMatchObject({
       phase: 'delivered',
       reason: 'LEFT_ON_BASE',
-      split: true,
     });
     expect(mockWorld.orders.get('0xescrow_1').returnedAmount).toBe('900000');
     const kinds = mockWorld.submitted.map(s => s.kind);
@@ -636,7 +621,7 @@ describe('order', () => {
   });
 
   it('waits while a buyer can still take the rest, or is paying', async () => {
-    const id = await goLive({ split: true });
+    const id = await goLive();
     payPart(1_000_000n);
     for (let i = 0; i < 3; i++) await settle(180_000);
     expect(op(id).phase).toBe('live');
@@ -650,7 +635,7 @@ describe('order', () => {
 
   it('lets a part-paid payment be taken back however little is left', async () => {
     mockWorld.returnMinimum = '200';
-    const id = await goLive({ split: true });
+    const id = await goLive();
     payPart(1_500_000n);
     await settle();
     await engine.takeBack(id);

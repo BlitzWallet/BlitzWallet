@@ -379,7 +379,6 @@ async function advanceDepositing(op) {
     currency: op.currency,
     payee: op.payee,
     premiumBps: op.premiumBps,
-    singleBuyer: op.kind === 'send' && !op.split,
   });
   const approve = steps.find(s => s.kind === 'approve');
   const deposit = steps.find(s => s.kind === 'createDeposit');
@@ -825,7 +824,6 @@ export async function quotePayment({
   currency,
   payee,
   premiumBps,
-  split,
   method,
   priceMicrosPerSat,
   spendable,
@@ -841,7 +839,6 @@ export async function quotePayment({
     currency,
     payee,
     premiumBps,
-    singleBuyer: kind === 'send' && !split,
   });
   const fee = await withBaseSigner(session.mnemonic, signer =>
     previewFee(
@@ -883,7 +880,6 @@ export async function startPayment({
   payAmount,
   gasBudget,
   premiumBps,
-  split,
   expectedReceive,
   etaSeconds,
   total,
@@ -909,7 +905,6 @@ export async function startPayment({
     payAmount: payAmount.toString(),
     gasBudget: gasBudget.toString(),
     premiumBps,
-    split: !!split,
     expectedReceive,
     etaSeconds,
     total,

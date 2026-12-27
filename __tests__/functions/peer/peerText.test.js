@@ -148,9 +148,8 @@ it('says where the rest of a part-paid payment went', () => {
 });
 
 it('shows a split that adds up, each part a buyer could take', () => {
-  expect(splitExample(4, false)).toEqual([4]);
   for (let cents = 200; cents <= 5_000; cents++) {
-    const parts = splitExample(cents / 100, true);
+    const parts = splitExample(cents / 100);
     expect(parts.length).toBeGreaterThan(1);
     expect(parts.reduce((a, b) => a + b, 0)).toBeCloseTo(cents / 100, 6);
     expect(Math.min(...parts)).toBeGreaterThan(0.994);
@@ -185,13 +184,11 @@ describe('payment progress', () => {
       expect(describeProgress(value)).toBeNull();
   });
 
-  it('counts the four steps', () => {
+  it('counts the steps until there is a sale', () => {
     for (const [value, step, labelKey, canClose] of [
       [op({ phase: 'funding' }), 1, 'progress.converting', false],
       [op({ phase: 'depositing' }), 2, 'states.starting', false],
       [op({ order: null }), 3, 'progress.waiting', true],
-      [op({ order: order('awaiting-buyer') }), 3, 'progress.waiting', true],
-      [op({ order: order('matched') }), 4, 'states.matched', true],
     ]) {
       expect(describeProgress(value)).toMatchObject({
         mode: 'steps',
@@ -202,6 +199,17 @@ describe('payment progress', () => {
       });
       expect(typeof text(`paymentApps.${labelKey}`)).toBe('string');
     }
+  });
+
+  it('fills up once the sale is known', () => {
+    expect(progress('awaiting-buyer')).toMatchObject({
+      mode: 'fill',
+      labelKey: 'paymentApps.progress.waiting',
+    });
+    expect(progress('matched', { pendingAmount: '100' })).toMatchObject({
+      mode: 'fill',
+      labelKey: 'paymentApps.states.matched',
+    });
   });
 
   it('goes back to waiting when a buyer backs out', () => {
@@ -248,7 +256,7 @@ describe('payment progress', () => {
     for (const extra of [
       { etaSeconds: null },
       { liveAt: undefined },
-      { order: order('matched') },
+      { order: order('matched', { pendingAmount: '100' }) },
     ])
       expect(describeProgress({ ...waiting, ...extra }, 1e9).slow).toBe(false);
   });

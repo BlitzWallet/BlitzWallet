@@ -68,10 +68,7 @@ import {
   platformName,
   SMALL_SALE_MICROS,
 } from '../../../../functions/peer/constants';
-import {
-  estimatePayout,
-  getMinimumMicros,
-} from '../../../../functions/peer/peerClient';
+import { estimatePayout } from '../../../../functions/peer/peerClient';
 import {
   quotePayment,
   startPayment,
@@ -133,9 +130,6 @@ export default function PaymentAppSendScreen() {
   const [lockedMicros, setLockedMicros] = useState(null);
   const [quoting, setQuoting] = useState(false);
   const [premiumBps, setPremiumBps] = useState(0);
-  // On by default: few buyers want one exact amount, so a payment that has to
-  // be taken whole can wait a long time.
-  const [wantsSplit, setWantsSplit] = useState(true);
   const [sending, setSending] = useState(false);
   const progressRef = useRef(null);
   const requestRef = useRef(0);
@@ -193,13 +187,8 @@ export default function PaymentAppSendScreen() {
         ).toFixed(2),
   );
   const micros = lockedMicros ?? enteredMicros;
-  // Two buyers each have to pay at least the smallest order.
-  const splitMinimum = 2 * Number(getMinimumMicros());
-  const split = kind === 'send' && wantsSplit && micros >= splitMinimum;
   const amountSats = price > 0 ? microsToSats(micros, price) : 0;
-  // Measured on sales buyers can take part of; says nothing about one they can't.
-  const etaSeconds =
-    kind === 'cashout' || split ? estimate?.etaSeconds ?? null : null;
+  const etaSeconds = estimate?.etaSeconds ?? null;
   const spendable =
     method === 'BTC'
       ? Number(bitcoinBalance)
@@ -250,7 +239,7 @@ export default function PaymentAppSendScreen() {
   }, [micros, platform, currency]);
 
   const requestQuote = useCallback(
-    async (speed = premiumBps, isSplit = split) => {
+    async (speed = premiumBps) => {
       const request = ++requestRef.current;
       setQuoting(true);
       setReview(null);
@@ -262,7 +251,6 @@ export default function PaymentAppSendScreen() {
           currency,
           payee,
           premiumBps: speed,
-          split: isSplit,
           method,
           priceMicrosPerSat: price,
           spendable,
@@ -289,7 +277,6 @@ export default function PaymentAppSendScreen() {
       currency,
       payee,
       premiumBps,
-      split,
       method,
       price,
       spendable,
@@ -384,19 +371,11 @@ export default function PaymentAppSendScreen() {
         title: t(`paymentApps.${key}`),
         sub: `${t('constants.fee')} ${value / 100}%`,
       })),
-      // A cash-out is always open to several buyers.
+      // Someone else is being paid: show that it may arrive in parts.
       split: kind === 'send' && {
-        enabled: split,
-        available: micros >= splitMinimum,
-        minimum: formatFiat(splitMinimum / 1e6, 'USD', ctx),
         platform,
         receives: estimate?.receiveAmount ?? micros / 1e6,
         currency: estimate ? currency : 'USD',
-        onChange: next => {
-          if (sendingRef.current) return;
-          setWantsSplit(next);
-          requestQuoteRef.current(undefined, next);
-        },
       },
     });
   // The amount in the balance being spent, when it was typed in something else.
@@ -449,7 +428,6 @@ export default function PaymentAppSendScreen() {
         payAmount: BigInt(micros),
         gasBudget: review.gasBudget,
         premiumBps,
-        split,
         expectedReceive: estimate
           ? { amount: estimate.receiveAmount, currency }
           : null,

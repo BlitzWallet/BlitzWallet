@@ -4368,12 +4368,8 @@
     "speedFastest": "Snabbast",
     "speedHint": "En högre avgift gör det mer sannolikt att betalningen görs tidigare. Du betalar den utöver beloppet, så hela summan kommer fram.",
     "split": {
-      "title": "Dela upp betalningen",
-      "short": "Uppdelad",
       "hint": "Flera köpare kan betala var sin del. Då kan en köpare hittas snabbare, men pengarna kan komma som flera mindre betalningar vid olika tidpunkter. Du kan ta tillbaka det som inte har betalats än.",
-      "minimum": "För betalningar på minst {{amount}}",
       "example": "Så kan det komma fram",
-      "one": "En betalning via {{app}}",
       "part": "{{app}}-betalning {{number}} av {{total}}"
     },
     "staleRate": "Kursen kan vara inaktuell. Slutbeloppet kan avvika.",

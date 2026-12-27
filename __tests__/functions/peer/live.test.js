@@ -33,7 +33,6 @@ live('live services', () => {
       platform: 'zelle',
       currency: 'USD',
       payee: 'blitz-integration-test@example.com',
-      singleBuyer: true,
       premiumBps: 100,
     });
     expect(steps.map(s => s.kind)).toEqual(['approve', 'createDeposit']);

@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { TYPE } from '../../../../constants';
@@ -14,8 +13,8 @@ import { splitExample } from '../../../../functions/peer/peerText';
 import OnchainSpeedSheet from '../sendBitcoin/components/onchainSpeedSheet';
 import PlatformLogo from './platformLogo';
 
-// Speed, and for a payment to someone else whether several buyers may each pay
-// part of it. The example shows what would arrive either way.
+// Speed, and for a payment to someone else an example of the parts it may
+// arrive in: any sale can be shared by several buyers.
 export default function PaymentSpeedSheet({
   split,
   setContentHeight,
@@ -25,13 +24,7 @@ export default function PaymentSpeedSheet({
   const { t } = useTranslation();
   const { tokens } = useTheme();
   const { masterInfoObject } = useGlobalContextProvider();
-  const [enabled, setEnabled] = useState(!!split?.enabled);
-
-  const toggle = () => {
-    setEnabled(!enabled);
-    split.onChange(!enabled);
-  };
-  const parts = split ? splitExample(split.receives, enabled) : [];
+  const parts = split ? splitExample(split.receives) : [];
 
   return (
     <CustomScrollView
@@ -48,56 +41,31 @@ export default function PaymentSpeedSheet({
       />
       {!!split && (
         <View style={styles.split}>
+          <ThemeText
+            styles={[styles.heading, { color: tokens.ink }]}
+            content={t('paymentApps.split.example')}
+          />
           <ListCard>
-            {split.available ? (
+            {parts.map((amount, index) => (
               <ListRow
-                title={t('paymentApps.split.title')}
-                trailing="switch"
-                value={enabled}
-                onPress={toggle}
+                key={index}
+                lead={<PlatformLogo platform={split.platform} size={36} />}
+                title={formatFiat(amount, split.currency, {
+                  masterInfoObject,
+                })}
+                sub={t('paymentApps.split.part', {
+                  app: platformName(split.platform),
+                  number: index + 1,
+                  total: parts.length,
+                })}
               />
-            ) : (
-              <ListRow
-                title={t('paymentApps.split.title')}
-                sub={t('paymentApps.split.minimum', { amount: split.minimum })}
-              />
-            )}
+            ))}
           </ListCard>
           <ThemeText
             variant="hint"
             styles={styles.hint}
             content={t('paymentApps.split.hint')}
           />
-          {split.available && (
-            <>
-              <ThemeText
-                styles={[styles.heading, { color: tokens.ink }]}
-                content={t('paymentApps.split.example')}
-              />
-              <ListCard>
-                {parts.map((amount, index) => (
-                  <ListRow
-                    key={index}
-                    lead={<PlatformLogo platform={split.platform} size={36} />}
-                    title={formatFiat(amount, split.currency, {
-                      masterInfoObject,
-                    })}
-                    sub={
-                      enabled
-                        ? t('paymentApps.split.part', {
-                            app: platformName(split.platform),
-                            number: index + 1,
-                            total: parts.length,
-                          })
-                        : t('paymentApps.split.one', {
-                            app: platformName(split.platform),
-                          })
-                    }
-                  />
-                ))}
-              </ListCard>
-            </>
-          )}
         </View>
       )}
     </CustomScrollView>
@@ -111,7 +79,6 @@ const styles = StyleSheet.create({
   hint: { marginTop: 8, marginHorizontal: 4 },
   heading: {
     ...TYPE.rowTitle,
-    marginTop: 20,
     marginBottom: 10,
     includeFontPadding: false,
   },

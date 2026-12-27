@@ -4369,12 +4369,8 @@
     "speedFastest": "Lo más rápido",
     "speedHint": "Con una comisión más alta es más probable que se pague antes. La pagas aparte, así que llega el importe completo.",
     "split": {
-      "title": "Dividir el pago",
-      "short": "Dividido",
       "hint": "Varios compradores pueden pagar una parte cada uno. Así puede aparecer un comprador antes, pero el dinero puede llegar en varios pagos más pequeños y en momentos distintos. Puedes recuperar lo que aún no se haya pagado.",
-      "minimum": "Para pagos de {{amount}} o más",
       "example": "Lo que podría llegar",
-      "one": "Un pago por {{app}}",
       "part": "Pago {{number}} de {{total}} por {{app}}"
     },
     "staleRate": "Este tipo de cambio puede no estar al día. El importe final puede variar.",

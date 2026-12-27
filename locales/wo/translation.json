@@ -4368,12 +4368,8 @@
     "speedFastest": "Gën a gaaw",
     "speedHint": "Njëg lu gën a kawe dafay tax ñu gën a gaaw fey ko. Yaay fey njëg li ci kaw, kon xaalis bi lépp dina yegg.",
     "split": {
-      "title": "Séddale fey bi",
-      "short": "Séddale",
       "hint": "Bàyyil jëndkat yu bari ñu fey ci, ku nekk wàll. Loolu mën na gaawal gis ab jëndkat, waaye mën na ñëw ni fey yu tuuti yu bari ci jamono yu wuute. Mën nga jotaat wàll wu ñu feyagul.",
-      "minimum": "Ngir fey yu {{amount}} wala lu ko ëpp",
       "example": "Li mën a yegg",
-      "one": "Benn fey ci {{app}}",
       "part": "Fey {{app}} {{number}} ci {{total}}"
     },
     "staleRate": "Taux bii mën na bañ a yeesaat. Lim bu mujj bi mën na wuute.",

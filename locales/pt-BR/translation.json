@@ -4369,12 +4369,8 @@
     "speedFastest": "Mais rápido",
     "speedHint": "Uma taxa maior aumenta a chance de o pagamento ser feito antes. Você paga à parte, então o valor chega inteiro.",
     "split": {
-      "title": "Dividir pagamento",
-      "short": "Dividido",
       "hint": "Vários compradores podem pagar uma parte cada. Isso pode achar um comprador mais rápido, mas o valor pode chegar em vários pagamentos menores, em momentos diferentes. Você pode pegar de volta o que ainda não foi pago.",
-      "minimum": "Para pagamentos de {{amount}} ou mais",
       "example": "O que pode chegar",
-      "one": "Um pagamento por {{app}}",
       "part": "Pagamento {{number}} de {{total}} por {{app}}"
     },
     "staleRate": "Esta cotação pode estar desatualizada. O valor final pode mudar.",

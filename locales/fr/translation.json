@@ -4369,12 +4369,8 @@
     "speedFastest": "Très rapide",
     "speedHint": "Des frais plus élevés augmentent les chances d'un paiement plus rapide. Vous les payez en plus : le montant arrive en entier.",
     "split": {
-      "title": "Fractionner le paiement",
-      "short": "Fractionné",
       "hint": "Plusieurs acheteurs peuvent payer chacun une partie. Un acheteur peut être trouvé plus vite, mais l'argent peut arriver en plusieurs petits paiements, à des moments différents. Vous pouvez récupérer ce qui n'a pas encore été payé.",
-      "minimum": "Pour les paiements de {{amount}} ou plus",
       "example": "Ce qui pourrait arriver",
-      "one": "Un paiement {{app}}",
       "part": "Paiement {{app}} {{number}} sur {{total}}"
     },
     "staleRate": "Ce taux n’est peut-être pas à jour. Le montant final peut différer.",

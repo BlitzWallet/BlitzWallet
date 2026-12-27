@@ -4368,12 +4368,8 @@
     "speedFastest": "Am schnellsten",
     "speedHint": "Mit einer höheren Gebühr wird die Zahlung eher früher ausgeführt. Du zahlst sie zusätzlich, sodass der volle Betrag ankommt.",
     "split": {
-      "title": "Zahlung aufteilen",
-      "short": "Aufgeteilt",
       "hint": "Mehrere Käufer können jeweils einen Teil zahlen. So findet sich eventuell schneller ein Käufer, aber der Betrag kann in mehreren kleineren Zahlungen zu verschiedenen Zeiten ankommen. Noch nicht gezahlte Teile kannst du zurückholen.",
-      "minimum": "Für Zahlungen ab {{amount}}",
       "example": "Was ankommen könnte",
-      "one": "Eine Zahlung über {{app}}",
       "part": "{{app}}-Zahlung {{number}} von {{total}}"
     },
     "staleRate": "Dieser Kurs ist evtl. veraltet. Der endgültige Betrag kann abweichen.",

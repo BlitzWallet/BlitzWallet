@@ -284,20 +284,12 @@ export async function prepareSale({
   currency,
   payee,
   premiumBps,
-  singleBuyer,
 }) {
   const plan = await getPeer().sell.prepare({
     amount,
     receive: { platform, currency, payee },
-    // The SDK default lets buyers split a sale into pieces from 1 USDC. Fine
-    // when cashing out; someone being paid should get one payment. Buyers type
-    // whole cents, which rarely convert to this exact amount, so allow for the
-    // rounding.
-    ...(singleBuyer
-      ? {
-          intentAmountRange: { min: amount - DUST_MICROS + 1n, max: amount },
-        }
-      : {}),
+    // No intentAmountRange: the SDK then lets several buyers each take a part,
+    // from 1 USDC up. A sale one buyer must take whole can wait a long time.
     ...(premiumBps ? { premiumBps } : {}),
   });
   return validatePlan(plan, { amount });

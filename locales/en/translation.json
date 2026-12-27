@@ -4368,12 +4368,8 @@
     "speedFastest": "Fastest",
     "speedHint": "A higher fee makes it more likely to be paid sooner. You pay it on top, so the full amount still arrives.",
     "split": {
-      "title": "Split payment",
-      "short": "Split",
-      "hint": "Let several buyers each pay part of it. That can find a buyer sooner, but it may arrive as several smaller payments at different times. You can take back any part that hasn’t been paid.",
-      "minimum": "For payments of {{amount}} or more",
+      "hint": "Several buyers can each pay part of it. That finds a buyer sooner, but it may arrive as several smaller payments at different times. You can take back any part that hasn’t been paid.",
       "example": "What could arrive",
-      "one": "One {{app}} payment",
       "part": "{{app}} payment {{number}} of {{total}}"
     },
     "staleRate": "This rate may be out of date. The final amount can differ.",

@@ -4369,12 +4369,8 @@
     "speedFastest": "Velocissimo",
     "speedHint": "Con una commissione più alta è più probabile che il pagamento avvenga prima. La paghi in aggiunta, quindi arriva l'importo intero.",
     "split": {
-      "title": "Dividi il pagamento",
-      "short": "Diviso",
       "hint": "Più acquirenti possono pagare una parte ciascuno. Così si può trovare prima un acquirente, ma l'importo può arrivare in più pagamenti piccoli e in momenti diversi. Puoi riprendere la parte non ancora pagata.",
-      "minimum": "Per pagamenti da {{amount}} in su",
       "example": "Cosa potrebbe arrivare",
-      "one": "Un pagamento {{app}}",
       "part": "Pagamento {{app}} {{number}} di {{total}}"
     },
     "staleRate": "Questo tasso potrebbe non essere aggiornato. L’importo finale può variare.",

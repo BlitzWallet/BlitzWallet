@@ -156,7 +156,7 @@ export function describeProgress(op, now = Date.now()) {
         !!order.fills?.some(f => f.status === 'PRUNED');
   const filled = BigInt(order?.filledAmount || '0');
   const total = BigInt(order?.totalAmount || '0');
-  const fill = !!order && (op.kind === 'cashout' || !!op.split || filled > 0n);
+  const fill = !!order;
 
   const step = !live
     ? op.phase === 'funding'
@@ -187,9 +187,8 @@ export function describeProgress(op, now = Date.now()) {
   };
 }
 
-/** An example of the payments that arrive: one, or parts of at least 1 each. */
-export function splitExample(total, split) {
-  if (!split) return [total];
+/** An example of the payments that arrive, in parts of at least 1 each. */
+export function splitExample(total) {
   const rest = (total >= 5 ? [0.3, 0.2] : [0.5]).map(
     share => Math.round(total * share * 100) / 100,
   );

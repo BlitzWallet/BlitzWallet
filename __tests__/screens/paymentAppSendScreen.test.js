@@ -326,7 +326,7 @@ test.each([
   expect(text.includes(BTC_ROW)).toBe(!!extra?.startsWith(BTC_ROW));
 });
 
-test('a send is open to several buyers unless turned off', async () => {
+test('a send shows that it may arrive in parts', async () => {
   mockEstimate.mockResolvedValue({ receiveAmount: 1, etaSeconds: 60 });
   render('USD');
   type('30');
@@ -334,20 +334,14 @@ test('a send is open to several buyers unless turned off', async () => {
     await jest.advanceTimersByTimeAsync(600);
   });
   await review();
-  expect(mockQuote.mock.calls.at(-1)[0].split).toBe(true);
-  expect(rowText()).toContain('paymentApps.split.short · eta 60');
+  expect(rowText()).toContain('eta 60');
 
   const row = tree.root.findAll(
     node => node.props.accessibilityHint && node.props.onPress,
   )[0];
   act(() => row.props.onPress());
   const [, sheet] = mockNavigate.mock.calls.at(-1);
-  expect(sheet.split.enabled).toBe(true);
-  await act(async () => sheet.split.onChange(false));
-  expect(mockQuote.mock.calls.at(-1)[0].split).toBe(false);
-  // The usual time is for sales buyers can share.
-  expect(rowText()).not.toContain('eta 60');
-  expect(rowText()).toContain('paymentApps.etaUnknown');
+  expect(sheet.split).toMatchObject({ platform: 'wise', receives: 1 });
 });
 
 test('says small payments can take longer, below 25 dollars only', () => {
