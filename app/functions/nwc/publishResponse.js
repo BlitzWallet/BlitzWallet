@@ -47,8 +47,15 @@ export async function publishToSingleRelay(events, relayUrl) {
     });
 
     // Wait for all events to be published
-    await Promise.allSettled(publishPromises);
+    const results = await Promise.allSettled(publishPromises);
+    const successful = results.filter(r => r.status === 'fulfilled').length;
+    return {
+      successful,
+      total: events.length,
+      failed: events.length - successful,
+    };
   } catch (error) {
     console.error('Error during bulk publishing:', error);
+    return { successful: 0, total: events.length, failed: events.length };
   }
 }

@@ -228,6 +228,11 @@ export default function CreateNWCAmount(props) {
       }
     } catch (error) {
       console.error('Error saving NWC account:', error);
+      if (!isEditing) {
+        navigate.navigate('ErrorScreen', {
+          errorMessage: t('settings.nwc.authRequest.errors.saveFailed'),
+        });
+      }
     } finally {
       setIsSaving(false);
     }

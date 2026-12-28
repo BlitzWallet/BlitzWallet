@@ -260,10 +260,30 @@ export async function saveNWCAccount({
     Buffer.from(privateKey, 'hex'),
   );
 
-  const relays = new Set([NOSTR_RELAY_URL, ...(authRequest?.relays || [])]);
-  await Promise.all(
-    [...relays].map(relay => publishToSingleRelay([signedEvent], relay)),
+  // A new connection nobody can discover must not be saved. Edits still are:
+  // permissions and limits are enforced here, so revoking has to work offline.
+  const isNew = !savedData?.publicKey;
+  const published = await publishToSingleRelay([signedEvent], NOSTR_RELAY_URL);
+  if (isNew && !published.successful) {
+    throw new Error('NWC info event was not published');
+  }
+
+  // Told only after the Blitz relay has it, so an app never pairs with a
+  // connection that was refused above. It listens on any one of its relays.
+  const clientRelays = authRequest?.relays || [];
+  const otherRelays = [...new Set(clientRelays)].filter(
+    relay => relay !== NOSTR_RELAY_URL,
   );
+  const results = await Promise.all(
+    otherRelays.map(relay => publishToSingleRelay([signedEvent], relay)),
+  );
+  if (
+    otherRelays.length &&
+    !clientRelays.includes(NOSTR_RELAY_URL) &&
+    !results.some(result => result.successful)
+  ) {
+    throw new Error('NWC info event did not reach the app');
+  }
 
   return {
     accounts: {
