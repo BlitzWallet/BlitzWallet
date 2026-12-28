@@ -508,7 +508,13 @@ export async function bulkPaymentRequest(recipients, memo, senderInfo) {
   const payloads = [];
   const failed = [];
 
-  for (const { contact, amountSats, amountCents, currency } of recipients) {
+  for (const {
+    contact,
+    amountSats,
+    amountCents,
+    currency,
+    requestedFiat,
+  } of recipients) {
     if (!contact?.uuid) {
       failed.push({ contact, amountSats, error: 'Contact has no UUID' });
       continue;
@@ -537,6 +543,7 @@ export async function bulkPaymentRequest(recipients, memo, senderInfo) {
             currency === 'USD' && amountCents != null
               ? (amountCents / 100).toFixed(2)
               : null,
+          ...(requestedFiat && { requestedFiat }),
         },
         globalContactsInformation,
         selectedContact: contact,

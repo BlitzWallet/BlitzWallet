@@ -986,6 +986,14 @@ export default function useContactPayment({
       sendObject.description = descriptionValue;
       sendObject.isRequest = true;
       sendObject.paymentDenomination = paymentMethod;
+      // What was asked for, so the payer pays exactly this whatever bitcoin
+      // costs by then. Older apps ignore it and pay amountMsat.
+      if (primaryDisplay.denomination === 'fiat' && Number(amountValue) > 0) {
+        sendObject.requestedFiat = {
+          amount: String(Number(amountValue)),
+          currency: primaryDisplay.forceCurrency,
+        };
+      }
 
       // The post may have landed with only its reply lost. Contacts keep one
       // row per uuid, so trying the same request again must not change it.
@@ -1029,6 +1037,8 @@ export default function useContactPayment({
       setIsLoading(false);
     }
   }, [
+    amountValue,
+    primaryDisplay,
     buildBasePaymentObjects,
     contactsPrivateKey,
     convertedSendAmount,

@@ -36,7 +36,10 @@ import ThemeIcon from '../../../../functions/CustomElements/themeIcon';
 import SkeletonBar from '../../../../functions/CustomElements/redesign/SkeletonBar';
 import { bulkUpdateSparkTransactions } from '../../../../functions/spark/transactions';
 import { satsToDollars } from '../../../../functions/spark/flashnet';
-import { usdbSendMicros } from '../../../../functions/spark/swapAmountUtils';
+import {
+  dollarsToMicros,
+  usdbSendMicros,
+} from '../../../../functions/spark/swapAmountUtils';
 import { useAuthContext } from '../../../../../context-store/authContext';
 import { useGlobalInsets } from '../../../../../context-store/insetsProvider';
 import GetThemeColors from '../../../../hooks/themeColors';
@@ -527,6 +530,10 @@ export default function SendReviewScreen(props) {
         usablePaymentMethod: resolvedPaymentMethod,
         paymentInfo,
         fiatValueConvertedSendAmount,
+        requestedUsdbMicros:
+          enteredPaymentInfo?.payingContactsRequest && typedUsdAmount != null
+            ? dollarsToMicros(typedUsdAmount)
+            : undefined,
         poolInfoRef,
         extraDetails: {
           ...(paymentInfo?.isUsingBranta
@@ -704,6 +711,7 @@ export default function SendReviewScreen(props) {
     errorMessageNavigation,
     resolvedPaymentMethod,
     fiatValueConvertedSendAmount,
+    typedUsdAmount,
     paymentValidation,
     displayAmount,
     primaryDisplay,

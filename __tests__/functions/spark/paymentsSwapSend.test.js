@@ -6,8 +6,10 @@ jest.mock('../../../app/functions/spark', () => ({
     response: { id: 'pay-1', updatedTime: 1_700_000_000_000 },
     payment: { fees: 0 },
   })),
+  sendSparkTokens: jest.fn(async () => ({ didWork: true, response: 'tx-1' })),
 }));
 jest.mock('../../../app/functions/spark/flashnet', () => ({
+  ...jest.requireActual('../../../app/functions/spark/swapAmountUtils'),
   executeSwap: jest.fn(async () => ({
     didWork: true,
     swap: {
@@ -86,4 +88,43 @@ it('reports the sats delivered as a number when the swap falls short', async () 
 
   // Pools add this to their total: a string would be glued onto it.
   expect(result.amountOutSats).toBe(2238);
+});
+
+describe('dollars paid from bitcoin', () => {
+  const { sendSparkTokens } = require('../../../app/functions/spark');
+  const { executeSwap } = require('../../../app/functions/spark/flashnet');
+  // $5 at $100,000 when Pay was tapped; bitcoin is $99,000 by the slide.
+  const send = extra => {
+    sendSparkTokens.mockClear();
+    executeSwap.mockClear();
+    executeSwap.mockResolvedValueOnce({
+      didWork: true,
+      swap: { swapId: 'q', amountOut: '5010000', feeAmount: '0' },
+    });
+    return sparkPaymenWrapper({
+      paymentType: 'spark',
+      address: 'spark1recipient',
+      amountSats: 5000,
+      masterInfoObject: {},
+      usablePaymentMethod: 'BTC',
+      swapPaymentQuote: { amountIn: 5000, satFee: 28, bitcoinBalance: 1e6 },
+      paymentInfo: { data: { expectedReceive: 'tokens' } },
+      poolInfoRef: { currentPriceAInB: 990 },
+      sparkInformation: { identityPubKey: 'acc' },
+      mnemonic: 'm',
+      ...extra,
+    });
+  };
+
+  it('delivers exactly the dollars a contact requested', async () => {
+    await send({ requestedUsdbMicros: 5_000_000 });
+    expect(executeSwap.mock.calls[0][1].requiredOut).toBe(5_000_000);
+    expect(sendSparkTokens.mock.calls[0][0].tokenAmount).toBe(5_000_000);
+  });
+
+  it('other sends still deliver their sats at the current price', async () => {
+    await send();
+    expect(executeSwap.mock.calls[0][1].requiredOut).toBe(4_950_000);
+    expect(sendSparkTokens.mock.calls[0][0].tokenAmount).toBe(4_950_000);
+  });
 });

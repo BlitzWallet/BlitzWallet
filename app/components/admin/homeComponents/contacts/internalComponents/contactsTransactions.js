@@ -20,7 +20,18 @@ import getReceiveAddressAndContactForContactsPayment from './getReceiveAddressAn
 import { useGlobalContactsInfo } from '../../../../../../context-store/globalContacts';
 import { getTransactionContent } from '../contactsPageComponents/transactionText';
 import { PARENT_ACCOUNT_TRANSFER_MARKER } from '../../../../../functions/messaging/parentAccountTransferMessage';
-import { formatSats, formatUsd } from '../../../../../functions/displayAmount';
+import {
+  formatFiat,
+  formatSats,
+  formatUsd,
+} from '../../../../../functions/displayAmount';
+import {
+  getRequestedFiat,
+  loadRequestRate,
+} from '../../../../../functions/contacts/requestedFiat';
+import { fiatToSats } from '../../../../../functions/money';
+import useDisplayUsdRate from '../../../../../hooks/useDisplayUsdRate';
+import ThemeText from '../../../../../functions/CustomElements/textTheme';
 import { useNodeContext } from '../../../../../../context-store/nodeContext';
 import ListRow from '../../../../../functions/CustomElements/redesign/ListRow';
 import Disc from '../../../../../functions/CustomElements/redesign/Disc';
@@ -68,6 +79,7 @@ const ConfirmedOrSentTransaction = React.memo(
     contactName,
     onPress,
     claim,
+    fiatText,
   }) => {
     const { t } = useTranslation();
     const { tokens, backgroundOffset } = GetThemeColors();
@@ -150,6 +162,17 @@ const ConfirmedOrSentTransaction = React.memo(
       ],
     );
 
+    const sign =
+      didDeclinePayment || masterInfoObject.userBalanceDenomination === 'hidden'
+        ? ''
+        : isOutgoingPayment
+        ? '-'
+        : '+';
+    const amountStyle = {
+      ...styles.amount,
+      ...(didDeclinePayment && { color: tokens.danger }),
+    };
+
     if (txParsed.giftCardInfo) {
       return (
         <GiftCardTxItem
@@ -193,26 +216,23 @@ const ConfirmedOrSentTransaction = React.memo(
         sub={[
           paymentDescription,
           isUnreceivedClaim &&
-            t('contacts.internalComponents.contactsTransactions.waitingToArrive'),
+            t(
+              'contacts.internalComponents.contactsTransactions.waitingToArrive',
+            ),
           timeText,
         ]
           .filter(Boolean)
           .join(' · ')}
         trailing={
-          claim && !claim.received ? null : (
+          claim && !claim.received ? null : fiatText ? (
+            <ThemeText
+              styles={{ ...amountStyle, paddingHorizontal: 5 }}
+              content={`${sign}${fiatText}`}
+            />
+          ) : (
             <FormattedSatText
-              frontText={
-                didDeclinePayment ||
-                masterInfoObject.userBalanceDenomination === 'hidden'
-                  ? ''
-                  : isOutgoingPayment
-                  ? '-'
-                  : '+'
-              }
-              styles={{
-                ...styles.amount,
-                ...(didDeclinePayment && { color: tokens.danger }),
-              }}
+              frontText={sign}
+              styles={amountStyle}
               balance={balanceValue}
               neverHideBalance={true}
               useMillionDenomination
@@ -240,6 +260,7 @@ export default function ContactsTransactionItem(props) {
 
   const { t } = useTranslation();
   const { fiatStats } = useNodeContext();
+  const usdRate = useDisplayUsdRate();
   const { masterInfoObject } = useGlobalContextProvider();
   const { contactsPrivateKey, publicKey } = useKeysContext();
   const { tokens } = GetThemeColors();
@@ -264,6 +285,10 @@ export default function ContactsTransactionItem(props) {
 
   const txParsed = transaction.message;
   const paymentDescription = txParsed?.description || '';
+  const requestedFiat = useMemo(
+    () => (txParsed?.isRequest ? getRequestedFiat(txParsed) : null),
+    [txParsed],
+  );
 
   // Memoized computed values
   const isCompletedTransaction = useMemo(
@@ -299,12 +324,16 @@ export default function ContactsTransactionItem(props) {
       if (claimSats == null) return '';
       return sats(claimSats);
     }
+    if (requestedFiat) {
+      return formatFiat(requestedFiat.amount, requestedFiat.currency, ctx);
+    }
     if (txParsed?.paymentDenomination === 'USD') {
       return formatUsd(parseFloat(txParsed?.amountDollars || 0), ctx);
     }
     return sats(txParsed?.amountMsat / 1000);
   }, [
     claim,
+    requestedFiat,
     txParsed?.paymentDenomination,
     txParsed?.amountDollars,
     txParsed?.amountMsat,
@@ -362,7 +391,31 @@ export default function ContactsTransactionItem(props) {
     async (transaction, selectedContact) => {
       setIsLoading(prev => ({ ...prev, sendBTN: true }));
 
-      const sendingAmount = transaction.message.amountMsat / 1000;
+      // Fiat requests pay that fiat at today's rate. Without a rate nothing is
+      // sent: the message's sats are from the day the request was made.
+      let sendingAmount = transaction.message.amountMsat / 1000;
+      let requestRate = null;
+      if (requestedFiat) {
+        requestRate = await loadRequestRate(
+          requestedFiat.currency,
+          usdRate,
+          contactsPrivateKey,
+          publicKey,
+          masterInfoObject,
+        );
+        if (!requestRate) {
+          setIsLoading(prev => ({ ...prev, sendBTN: false }));
+          navigate.navigate('ErrorScreen', {
+            errorMessage: t('contacts.sendAndRequestPage.fiatRateLoadFailed'),
+          });
+          return;
+        }
+        // At least 1: with no amount the send page would ask for one.
+        sendingAmount = Math.max(
+          fiatToSats(requestedFiat.amount, requestRate),
+          1,
+        );
+      }
       const myProfileMessage = t(
         'contacts.internalComponents.contactsTransactions.acceptProfileMessage',
         {
@@ -405,10 +458,19 @@ export default function ContactsTransactionItem(props) {
       navigate.navigate('ConfirmPaymentScreen', {
         btcAdress: receiveAddress,
         comingFromAccept: true,
+        ...(requestedFiat && {
+          paymentDisplayCurrency: requestedFiat.currency,
+          paymentDisplayFiatStats: requestRate,
+        }),
         enteredPaymentInfo: {
           fromContacts: true,
           payingContactsRequest: true,
           amount: sendingAmount,
+          ...(requestedFiat && {
+            displayAmount: requestedFiat.amount,
+            displayDenomination: 'fiat',
+            displayCurrency: requestedFiat.currency,
+          }),
           description: myProfileMessage,
           inputCurrency: transaction.message.paymentDenomination || 'BTC',
           endReceiveType: transaction.message.paymentDenomination || 'BTC',
@@ -438,6 +500,10 @@ export default function ContactsTransactionItem(props) {
       navigate,
       requestSender,
       publicKey,
+      contactsPrivateKey,
+      masterInfoObject,
+      requestedFiat,
+      usdRate,
       globalContactsInformation,
       imageData,
       t,
@@ -482,6 +548,7 @@ export default function ContactsTransactionItem(props) {
         isPendingRequest={isPendingRequest}
         contactName={contactName}
         claim={claim}
+        fiatText={requestedFiat ? requestAmount : ''}
         onPress={
           paymentDescription && !txParsed?.[PARENT_ACCOUNT_TRANSFER_MARKER]
             ? handlePress

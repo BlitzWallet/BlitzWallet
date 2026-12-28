@@ -400,9 +400,23 @@ export default function CreateSplitBill(props) {
           amountCents: null,
           currency: 'BTC',
           proportion,
+          ...(primaryDisplay.denomination === 'fiat' && {
+            requestedFiat: {
+              amount: String(convertSatsToDisplay(share)),
+              currency: primaryDisplay.forceCurrency,
+            },
+          }),
         };
       }),
-    [selectedContacts, shares, total, isUSD, poolInfoRef],
+    [
+      selectedContacts,
+      shares,
+      total,
+      isUSD,
+      poolInfoRef,
+      primaryDisplay,
+      convertSatsToDisplay,
+    ],
   );
 
   const handleConfirm = useCallback(async () => {

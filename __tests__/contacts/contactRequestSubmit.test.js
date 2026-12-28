@@ -3,6 +3,7 @@ import ReactTestRenderer, { act } from 'react-test-renderer';
 
 const mockPublish = jest.fn();
 let mockUuid = 0;
+let mockDisplay = { denomination: 'sats' };
 
 jest.mock('../../app/functions/messaging/publishMessage', () => ({
   publishMessage: (...args) => mockPublish(...args),
@@ -84,7 +85,7 @@ jest.mock(
 jest.mock('../../app/hooks/useCurrencyDisplay', () => ({
   __esModule: true,
   default: () => ({
-    primaryDisplay: { denomination: 'sats' },
+    primaryDisplay: mockDisplay,
     conversionFiatStats: {},
     convertDisplayToSats: Number,
     convertSatsToDisplay: String,
@@ -154,7 +155,10 @@ async function setup() {
 }
 const sent = i => mockPublish.mock.calls[i][0].data;
 
-beforeEach(() => mockPublish.mockReset());
+beforeEach(() => {
+  mockPublish.mockReset();
+  mockDisplay = { denomination: 'sats' };
+});
 
 test('a request the server did not take is reported as failed', async () => {
   mockPublish.mockResolvedValue(false);
@@ -186,4 +190,26 @@ test('an edited request gets a new uuid', async () => {
   await submit();
   expect(sent(1).amountMsat).toBe(3000000);
   expect(sent(1).uuid).not.toBe(sent(0).uuid);
+});
+
+test('a request typed in a fiat currency carries that amount', async () => {
+  mockPublish.mockResolvedValue(true);
+  mockDisplay = { denomination: 'fiat', forceCurrency: 'BRL' };
+  const { setAmount, submit } = await setup();
+  await setAmount('50.');
+  await submit();
+  expect(sent(0).requestedFiat).toEqual({ amount: '50', currency: 'BRL' });
+  // What older apps read is still there.
+  expect(sent(0)).toMatchObject({
+    amountMsat: 50000,
+    paymentDenomination: 'BTC',
+    amountDollars: null,
+  });
+});
+
+test('a request typed in sats carries no fiat amount', async () => {
+  mockPublish.mockResolvedValue(true);
+  const { submit } = await setup();
+  await submit();
+  expect(sent(0)).not.toHaveProperty('requestedFiat');
 });
