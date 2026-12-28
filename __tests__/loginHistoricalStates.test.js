@@ -18,23 +18,36 @@ const mockDevice = {
   isPromptCancelled: false,
   prompts: 0,
   isKdfBroken: false,
+  // (op, key) => how that keychain call goes wrong, if it does.
+  fault: null,
 };
 
 jest.mock('expo-secure-store', () => {
   const id = (key, options) => `${options?.keychainService || 'app'}|${key}`;
+  const run = (op, key, land) => {
+    const fault = mockDevice.fault?.(op, key);
+    if (fault === 'fails') throw new Error('keychain');
+    // A write that reports success without storing, or a read of nothing.
+    if (fault === 'does nothing') return null;
+    const result = land();
+    if (fault === 'fails after landing') throw new Error('keychain');
+    return result;
+  };
   return {
     AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 1,
-    getItemAsync: async (key, options) => {
-      const value = mockDevice.keychain.get(id(key, options)) ?? null;
-      if (key === 'biometricEncryptionKey' && value) {
-        mockDevice.prompts += 1;
-        if (mockDevice.isPromptCancelled) throw new Error('cancelled');
-      }
-      return value;
-    },
-    setItemAsync: async (key, value, options) => {
-      mockDevice.keychain.set(id(key, options), value);
-    },
+    getItemAsync: async (key, options) =>
+      run('read', key, () => {
+        const value = mockDevice.keychain.get(id(key, options)) ?? null;
+        if (key === 'biometricEncryptionKey' && value) {
+          mockDevice.prompts += 1;
+          if (mockDevice.isPromptCancelled) throw new Error('cancelled');
+        }
+        return value;
+      }),
+    setItemAsync: async (key, value, options) =>
+      run('write', key, () => {
+        mockDevice.keychain.set(id(key, options), value);
+      }),
     deleteItemAsync: async (key, options) => {
       mockDevice.keychain.delete(id(key, options));
     },
@@ -172,6 +185,7 @@ const {
   decryptMnemonicWithBiometrics,
   encryptMnemonic,
   encryptAndStoreMnemonicWithBiometrics,
+  handleLoginSecuritySwitch,
   isEncryptedMnemonicFormat,
   readLoginState,
   storeMnemonicWithPinSecurity,
@@ -270,6 +284,7 @@ function install({ seed, pinHash, mode, settings, hasBiometricKey }) {
     isPromptCancelled: false,
     isKdfBroken: false,
     prompts: 0,
+    fault: null,
   });
   mockWipe.mockClear();
   const [value, method] = seeds[seed];
@@ -636,5 +651,88 @@ describe('a seed left by an abandoned setup', () => {
     mockDevice.keychain.set(`${SERVICE}mnemonic`, SEED);
     mockDevice.keychain.set(`${SERVICE}pin`, PIN_HASHES.raw);
     expect(await unlock()).toBe('pin');
+  });
+});
+
+// One keychain call at a time goes wrong while the seed is being re-locked.
+// Whatever happens, the wallet must open after a restart.
+describe('a keychain fault while moving to biometrics', () => {
+  const FAULTS = {
+    read: ['fails', 'does nothing'],
+    write: ['fails', 'fails after landing', 'does nothing'],
+  };
+
+  // Runs `action` from the state `setup` leaves, once per call it makes and way
+  // that call can fail, then `check`s what is left.
+  async function withEveryFault(setup, action, check) {
+    const calls = [];
+    await setup();
+    mockDevice.fault = (op, key) => {
+      calls.push([op, key]);
+    };
+    await action();
+    for (const [index, [op, key]] of calls.entries())
+      for (const fault of FAULTS[op]) {
+        await setup();
+        let count = 0;
+        mockDevice.fault = () => (count++ === index ? fault : null);
+        const result = await action();
+        mockDevice.fault = null;
+        await check(result, `${op} ${key} #${index} ${fault}`);
+      }
+    return calls.map(call => call.join(' '));
+  }
+
+  // SETA-F34: a failed seed read used to mark the migration as done.
+  test.each(Object.keys(PIN_HASHES))(
+    'an old plaintext wallet still migrates later (%s pinHash)',
+    async pinHash => {
+      const failures = [];
+      let app;
+      const calls = await withEveryFault(
+        async () => {
+          install({
+            seed: 'plaintext',
+            settings: BIOMETRIC_ON,
+            pinHash: PIN_HASHES[pinHash],
+          });
+          app = await launch();
+        },
+        async () => {
+          await app.useBiometrics();
+          await app.close();
+        },
+        async (_, name) => {
+          const next = await unlock();
+          if (next !== 'biometric') failures.push({ name, next });
+        },
+      );
+      expect(failures).toEqual([]);
+      expect(calls).toContain('read encryptedMnemonic');
+      expect(calls).toContain('write biometricEncryptionKey');
+    },
+  );
+
+  // SETA-F35: the seed used to be locked with a key that was never stored.
+  test('switching from a PIN never strands the seed', async () => {
+    const failures = [];
+    const calls = await withEveryFault(
+      () => install({ seed: 'labelled v3, PIN', settings: PIN_ON }),
+      () => handleLoginSecuritySwitch(SEED, '', 'biometric'),
+      async (result, name) => {
+        const next = await unlock();
+        const isKeyLost =
+          name.startsWith('write biometricEncryptionKey') &&
+          !name.endsWith('landing');
+        if (
+          !['pin', 'biometric'].includes(next) ||
+          (result === true && next !== 'biometric') ||
+          (isKeyLost && (result !== false || next !== 'pin'))
+        )
+          failures.push({ name, result, next });
+      },
+    );
+    expect(failures).toEqual([]);
+    expect(calls).toContain('write biometricEncryptionKey');
   });
 });
