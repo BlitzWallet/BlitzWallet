@@ -219,3 +219,16 @@ it.each(['USD', 'BTC'])(
     expect(pickers()).toHaveLength(2);
   },
 );
+
+// APPS-F16: the picker reports the choice only once its sheet has closed.
+it('an order that replaced the confirmed one is not paid', async () => {
+  mockPay.mockResolvedValue({ didWork: true });
+  await order();
+  const confirmFirst = pickers()[0][1].onSelectMethod;
+  await order('lightning:lnbc2');
+  await act(async () => confirmFirst('BTC'));
+  expect(mockPay).not.toHaveBeenCalled();
+
+  await pick('BTC');
+  expect(mockPay.mock.calls[0][0].address).toBe('lnbc2');
+});

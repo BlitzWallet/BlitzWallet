@@ -441,8 +441,9 @@ export default function BitrefillShopModal() {
       payWithMethod('BTC');
       return;
     }
+    const intent = pendingPaymentIntentRef.current;
     const amount = formatSats(
-      pendingPaymentIntentRef.current?.amountSats || 0,
+      intent?.amountSats || 0,
       { masterInfoObject, fiatStats },
       { as: 'sats' },
     );
@@ -451,7 +452,12 @@ export default function BitrefillShopModal() {
       selectedPaymentMethod: null,
       sub: t('screens.bitrefill.orderAmount', { amount }),
       confirmText: `${t('constants.pay')} ${noWrapDigits(amount)}`,
-      onSelectMethod: method => payWithMethod(method),
+      onSelectMethod: method => {
+        // Runs once the sheet has closed: never pay an order that replaced the
+        // confirmed one meanwhile.
+        if (pendingPaymentIntentRef.current !== intent) return;
+        return payWithMethod(method);
+      },
     });
   }, [naivgate, payWithMethod, t, masterInfoObject, fiatStats]);
 
