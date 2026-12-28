@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { checkSendIntentStatus } from '../spark';
 import {
   closePayAttempt,
+  markRequestDeclined,
   markRequestPaid,
   openPayAttempt,
 } from './cachedMessages';
@@ -10,22 +11,62 @@ import {
 // Intent ids this app is sending right now: too early to judge them.
 const sending = new Set();
 
+// Request uuids whose decline is on its way. Kept here rather than on the card,
+// which is remounted when you leave the page or a new message arrives.
+const declining = new Set();
+const declineListeners = new Set();
+const notifyDeclines = () => declineListeners.forEach(listener => listener());
+
+export const isDeclining = uuid => declining.has(uuid);
+export const subscribeToDeclines = listener => {
+  declineListeners.add(listener);
+  return () => declineListeners.delete(listener);
+};
+
+/**
+ * Sends a decline with `send()`, which resolves whether the contact was told.
+ * The request can't be paid while it runs, or after it succeeds.
+ */
+export async function declineContactRequest(request, send) {
+  const { uuid } = request.message;
+  declining.add(uuid);
+  notifyDeclines();
+  try {
+    const sent = await send();
+    // The server's copy can lag; don't offer Pay again while waiting for it.
+    if (sent) {
+      await markRequestDeclined(uuid).catch(err =>
+        console.log('error saving declined request', err),
+      );
+    }
+    return sent;
+  } finally {
+    declining.delete(uuid);
+    notifyDeclines();
+  }
+}
+
 /**
  * Pays a contact's request at most once. The attempt is saved with the request
  * before `send(intentId)` runs and only a definite failure takes it back, so a
  * lost reply or an app kill leaves the request blocked, not payable again.
- * Throws, without sending, when it is already paid or an attempt is open.
+ * Throws, without sending, when it is already paid or declined, a decline is
+ * running, or an attempt is open.
  */
 export async function payContactRequest(request, send) {
   const { uuid } = request.message;
   const intentId = uuidv4();
-  const refused = await openPayAttempt(uuid, intentId);
+  const refused = declining.has(uuid)
+    ? 'declined'
+    : await openPayAttempt(uuid, intentId);
   if (refused) {
     throw new Error(
       i18next.t(
-        refused === 'paid'
-          ? 'wallet.sendPages.sendPaymentScreen.alreadyPaidInvoiceError'
-          : 'screens.inAccount.confirmTxPage.statusUnknownMessage',
+        {
+          paid: 'wallet.sendPages.sendPaymentScreen.alreadyPaidInvoiceError',
+          declined: 'transactionLabelText.requestDeclined',
+          open: 'screens.inAccount.confirmTxPage.statusUnknownMessage',
+        }[refused],
       ),
     );
   }

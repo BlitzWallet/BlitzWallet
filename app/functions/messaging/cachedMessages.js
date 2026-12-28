@@ -189,12 +189,23 @@ const editSavedRequest = (uuid, change) =>
     processQueue();
   });
 
+// The contact has been told I declined: show it without waiting for the
+// server's copy.
+export const markRequestDeclined = uuid =>
+  editSavedRequest(uuid, saved =>
+    saved && saved.message.isRedeemed == null
+      ? { ...saved, message: { ...saved.message, isRedeemed: false } }
+      : null,
+  );
+
 // Saves that a payment for this request is about to be sent. Resolves why it
-// may not be ('paid' | 'open'), or null when it is saved and may go.
+// may not be ('paid' | 'declined' | 'open'), or null when it is saved and may
+// go.
 export const openPayAttempt = async (uuid, intentId) => {
   let refused = null;
   await editSavedRequest(uuid, saved => {
     if (saved?.message.isRedeemed) refused = 'paid';
+    else if (saved?.message.isRedeemed === false) refused = 'declined';
     else if (!saved || saved.payIntentId) refused = 'open';
     return refused ? null : { ...saved, payIntentId: intentId };
   });
@@ -359,6 +370,13 @@ const setCashedMessages = async ({ newMessagesList, myPubKey }) => {
             // stay as first received.
             if (hasSavedMessage.contactPubKey !== contactsPubKey) continue;
             const isRequest = !!parsedMessage.message?.isRequest;
+            // Paid is final: a decline that timed out can still land after I paid.
+            if (
+              isRequest &&
+              parsedMessage.message.isRedeemed &&
+              newMessage.message.isRedeemed === false
+            )
+              continue;
             // Without this the contact page's mark-seen write is dropped and
             // it re-queues the same unseen messages forever.
             const markSeen =

@@ -48,6 +48,8 @@ const {
   queueSetCashedMessages,
 } = require('../../../app/functions/messaging/cachedMessages');
 const {
+  declineContactRequest,
+  isDeclining,
   payContactRequest,
   settlePayAttempt,
 } = require('../../../app/functions/messaging/payContactRequest');
@@ -216,5 +218,75 @@ describe('settlePayAttempt', () => {
     const newer = await attempt();
     await settlePayAttempt(old, 'me');
     expect((await open())[0].payIntentId).toBe(newer.payIntentId);
+  });
+});
+
+// Decline and Pay must never both go through (CONT-F08).
+describe('declineContactRequest', () => {
+  const slowDecline = () => {
+    let finish;
+    const done = declineContactRequest(
+      request,
+      () => new Promise(r => (finish = r)),
+    );
+    return { done, finish: value => finish(value) };
+  };
+
+  it('pays nothing while the decline is on its way', async () => {
+    const decline = slowDecline();
+    const send = jest.fn();
+    await expect(payContactRequest(request, send)).rejects.toThrow(
+      'requestDeclined',
+    );
+    expect(send).not.toHaveBeenCalled();
+    decline.finish(true);
+    await decline.done;
+  });
+
+  it('shows declined, and pays nothing, before the server copy', async () => {
+    expect(await declineContactRequest(request, async () => true)).toBe(true);
+    expect(saved().message.isRedeemed).toBe(false);
+    expect(isDeclining('r1')).toBe(false);
+    const send = jest.fn();
+    await expect(payContactRequest(request, send)).rejects.toThrow(
+      'requestDeclined',
+    );
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['is refused', async () => false],
+    [
+      'throws',
+      async () => {
+        throw new Error('offline');
+      },
+    ],
+  ])('gives Pay back when the decline %s', async (_, decline) => {
+    await declineContactRequest(request, decline).catch(() => {});
+    expect(saved().message.isRedeemed).toBe(null);
+    const send = jest.fn(async () => LOST);
+    await payContactRequest(request, send);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  // A decline that timed out here can still reach the server, after I paid.
+  it('keeps a paid request paid when a lost decline lands late', async () => {
+    markRequestPaid({ request, txid: 'tx', myPubKey: 'me' });
+    queueSetCashedMessages({
+      newMessagesList: [
+        {
+          fromPubKey: 'me',
+          toPubKey: 'peer',
+          timestamp: 6000,
+          message: { uuid: 'r1', isRedeemed: false },
+        },
+      ],
+      myPubKey: 'me',
+    });
+    await settle();
+    expect(saved().message).toMatchObject({ isRedeemed: true, txid: 'tx' });
+    // The contact still has to be told it was paid.
+    expect(getUnsentPaidRequests(await getCachedMessages())).toHaveLength(1);
   });
 });

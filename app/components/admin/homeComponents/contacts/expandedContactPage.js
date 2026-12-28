@@ -259,7 +259,9 @@ export default function ExpandedContactsPage(props) {
         <ListCard>
           {section.items.map(({ item, index }) => (
             <ContactsTransactionItem
-              key={index}
+              // Not the position: a new message would move the loading
+              // state onto another request.
+              key={item.message?.uuid ?? index}
               transaction={item}
               id={index}
               selectedContact={selectedContact}

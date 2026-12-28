@@ -3,6 +3,8 @@ import ReactTestRenderer, { act } from 'react-test-renderer';
 
 const mockNavigate = jest.fn();
 const mockLoad = jest.fn();
+const mockUpdate = jest.fn();
+const mockAddress = jest.fn();
 const mockComponents = {};
 
 jest.mock('@react-navigation/native', () => ({
@@ -51,9 +53,13 @@ jest.mock('../../app/functions/saveAndUpdateFiatData', () => ({
   __esModule: true,
   default: (...args) => mockLoad(...args),
 }));
-jest.mock('../../app/functions/messaging/publishMessage', () => ({}));
-jest.mock('../../app/functions/messaging/cachedMessages', () => ({}));
-jest.mock('../../app/functions/messaging/payContactRequest', () => ({}));
+jest.mock('../../app/functions/messaging/publishMessage', () => ({
+  sendRequestUpdate: (...args) => mockUpdate(...args),
+}));
+jest.mock('../../app/functions/messaging/cachedMessages', () => ({
+  markRequestDeclined: async () => {},
+}));
+jest.mock('../../app/functions/spark', () => ({}));
 jest.mock('../../app/functions/messaging/parentAccountTransferMessage', () => ({
   PARENT_ACCOUNT_TRANSFER_MARKER: 'parentTransfer',
 }));
@@ -61,7 +67,7 @@ jest.mock(
   '../../app/components/admin/homeComponents/contacts/internalComponents/getReceiveAddressAndKindForPayment',
   () => ({
     __esModule: true,
-    default: async () => ({ didWork: true, receiveAddress: 'spark1alice' }),
+    default: (...args) => mockAddress(...args),
   }),
 );
 jest.mock(
@@ -144,6 +150,11 @@ const pay = async message => {
 beforeEach(() => {
   mockNavigate.mockReset();
   mockLoad.mockReset();
+  mockAddress.mockReset();
+  mockAddress.mockResolvedValue({
+    didWork: true,
+    receiveAddress: 'spark1alice',
+  });
   mockLoad.mockImplementation(async code => ({
     didWork: true,
     fiatRateResponse: { coin: code, value: { BRL: 550000, EUR: 90000 }[code] },
@@ -222,6 +233,41 @@ test('a paid fiat request keeps its amount in the history', async () => {
     isRedeemed: true,
   });
   expect(tree.root.findByType('ThemeText').props.content).toBe('-R$50,00');
+});
+
+// CONT-F08: tapping Pay during Decline paid and declined the same request.
+describe('Pay and Decline lock each other out', () => {
+  const button = name => mockComponents[`constants.${name}`];
+
+  test('while declining, also after leaving the page and back', async () => {
+    let finish;
+    mockUpdate.mockReturnValue(new Promise(r => (finish = r)));
+    await render({});
+    await act(async () => {
+      button('decline').actionFunction();
+    });
+    expect(button('pay').disabled).toBe(true);
+    expect(button('decline').useLoading).toBe(true);
+
+    await act(async () => tree.unmount());
+    await render({});
+    expect(button('pay').disabled).toBe(true);
+    expect(button('decline').useLoading).toBe(true);
+
+    await act(async () => finish(true));
+    expect(button('pay').disabled).toBe(false);
+    expect(button('decline').useLoading).toBe(false);
+  });
+
+  test('while Pay is loading', async () => {
+    mockAddress.mockReturnValue(new Promise(() => {}));
+    await render({});
+    await act(async () => {
+      button('pay').actionFunction();
+    });
+    expect(button('pay').useLoading).toBe(true);
+    expect(button('decline').disabled).toBe(true);
+  });
 });
 
 // The contact writes "paid" on my request, so only my wallet can confirm it.

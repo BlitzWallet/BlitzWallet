@@ -1,4 +1,9 @@
-import React, { useCallback, useState, useMemo } from 'react';
+import React, {
+  useCallback,
+  useState,
+  useMemo,
+  useSyncExternalStore,
+} from 'react';
 import { View, StyleSheet } from 'react-native';
 import { useGlobalContextProvider } from '../../../../../../context-store/context';
 import { useNavigation } from '@react-navigation/native';
@@ -9,7 +14,12 @@ import {
   sendRequestUpdate,
 } from '../../../../../functions/messaging/publishMessage';
 import { markRequestPaid } from '../../../../../functions/messaging/cachedMessages';
-import { payContactRequest } from '../../../../../functions/messaging/payContactRequest';
+import {
+  declineContactRequest,
+  isDeclining,
+  payContactRequest,
+  subscribeToDeclines,
+} from '../../../../../functions/messaging/payContactRequest';
 import { useGlobalThemeContext } from '../../../../../../context-store/theme';
 import { useKeysContext } from '../../../../../../context-store/keys';
 import CustomButton from '../../../../../functions/CustomElements/button';
@@ -288,10 +298,10 @@ export default function ContactsTransactionItem(props) {
   const navigate = useNavigation();
   const { globalContactsInformation } = useGlobalContactsInfo();
 
-  const [isLoading, setIsLoading] = useState({
-    sendBTN: false,
-    declineBTN: false,
-  });
+  const [isPayLoading, setIsPayLoading] = useState(false);
+  const isDeclineLoading = useSyncExternalStore(subscribeToDeclines, () =>
+    isDeclining(transaction.message?.uuid),
+  );
 
   const timeCalculations = useMemo(() => {
     const timeDifferenceMs = Math.abs(currentTime - transaction.timestamp);
@@ -387,13 +397,10 @@ export default function ContactsTransactionItem(props) {
 
   const declineRequest = useCallback(
     async request => {
-      setIsLoading(prev => ({ ...prev, declineBTN: true }));
       try {
-        const didUpdateMessage = await sendRequestUpdate({
-          ...requestSender,
-          request,
-          didPay: false,
-        });
+        const didUpdateMessage = await declineContactRequest(request, () =>
+          sendRequestUpdate({ ...requestSender, request, didPay: false }),
+        );
         if (!didUpdateMessage) {
           navigate.navigate('ErrorScreen', {
             errorMessage: t('errormessages.updateContactMessageError'),
@@ -404,8 +411,6 @@ export default function ContactsTransactionItem(props) {
         navigate.navigate('ErrorScreen', {
           errorMessage: t('errormessages.declinePaymentError'),
         });
-      } finally {
-        setIsLoading(prev => ({ ...prev, declineBTN: false }));
       }
     },
     [requestSender, navigate, t],
@@ -413,7 +418,7 @@ export default function ContactsTransactionItem(props) {
 
   const acceptPayRequest = useCallback(
     async (transaction, selectedContact) => {
-      setIsLoading(prev => ({ ...prev, sendBTN: true }));
+      setIsPayLoading(true);
 
       // Fiat requests pay that fiat at today's rate. Without a rate nothing is
       // sent: the message's sats are from the day the request was made.
@@ -428,7 +433,7 @@ export default function ContactsTransactionItem(props) {
           masterInfoObject,
         );
         if (!requestRate) {
-          setIsLoading(prev => ({ ...prev, sendBTN: false }));
+          setIsPayLoading(false);
           navigate.navigate('ErrorScreen', {
             errorMessage: t('contacts.sendAndRequestPage.fiatRateLoadFailed'),
           });
@@ -469,7 +474,7 @@ export default function ContactsTransactionItem(props) {
       });
 
       if (!didWork) {
-        setIsLoading(prev => ({ ...prev, sendBTN: false }));
+        setIsPayLoading(false);
         navigate.navigate('ErrorScreen', {
           errorMessage: error,
           useTranslationString: true,
@@ -477,7 +482,7 @@ export default function ContactsTransactionItem(props) {
         return;
       }
 
-      setIsLoading(prev => ({ ...prev, sendBTN: false }));
+      setIsPayLoading(false);
 
       navigate.navigate('ConfirmPaymentScreen', {
         btcAdress: receiveAddress,
@@ -618,7 +623,8 @@ export default function ContactsTransactionItem(props) {
           {({ buttonStyle }) => (
             <>
               <CustomButton
-                useLoading={isLoading.declineBTN}
+                useLoading={isDeclineLoading}
+                disabled={isPayLoading}
                 loadingColor={tokens.ink}
                 actionFunction={() => declineRequest(transaction)}
                 buttonStyles={[buttonStyle, { backgroundColor: tokens.ground }]}
@@ -628,7 +634,8 @@ export default function ContactsTransactionItem(props) {
                 tone={'secondary'}
               />
               <CustomButton
-                useLoading={isLoading.sendBTN}
+                useLoading={isPayLoading}
+                disabled={isDeclineLoading}
                 loadingColor={tokens.onAccent}
                 actionFunction={() =>
                   acceptPayRequest(transaction, selectedContact)
