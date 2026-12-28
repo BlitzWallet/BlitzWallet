@@ -48,13 +48,14 @@ export const isAwaitingMyPayment = message =>
   !!message.isRequest &&
   message.isRedeemed == null;
 
-// A payment the contact says they sent me. The message alone proves nothing:
-// anyone can write one, so its amount is only shown from my wallet's own
-// record of the matching incoming payment.
+// A payment the contact says they sent me, on its own or for my request. The
+// message alone proves nothing: anyone can write one, so its amount is only
+// shown from my wallet's own record of the matching incoming payment.
 export const isIncomingPaymentClaim = message =>
   !!message &&
-  !message.isRequest &&
-  !message.didSend &&
+  (message.isRequest
+    ? !!message.didSend && !!message.isRedeemed
+    : !message.didSend) &&
   !message.giftCardInfo &&
   !message[PARENT_ACCOUNT_TRANSFER_MARKER];
 
@@ -66,6 +67,25 @@ export const receivedAmount = payment =>
     : payment.isToken
     ? { dollars: payment.amount / Math.pow(10, payment.decimals) }
     : { sats: payment.amount };
+
+// The wallet's payment for the claim at `index` (messages are newest first).
+// One payment settles one request: not a request when it was already a payment
+// of its own, or already settled an older request.
+export const findReceivedPayment = (messages, index, received) => {
+  const { message } = messages[index];
+  const payment = received?.get(message?.txid);
+  const isReused =
+    !!payment &&
+    message.isRequest &&
+    messages.some(
+      ({ message: other }, i) =>
+        isIncomingPaymentClaim(other) &&
+        (!other.isRequest || i > index) &&
+        // Not by txid: a token payment is known by more than one.
+        received.get(other.txid) === payment,
+    );
+  return isReused ? undefined : payment;
+};
 
 const ConfirmedOrSentTransaction = React.memo(
   ({
@@ -119,10 +139,11 @@ const ConfirmedOrSentTransaction = React.memo(
         txParsed?.[PARENT_ACCOUNT_TRANSFER_MARKER] &&
         typeof txParsed.isDeposit === 'boolean';
       if (isUnreceivedClaim) {
-        return t(
-          'contacts.internalComponents.contactsTransactions.paymentFrom',
-          { name: contactName },
-        );
+        return txParsed.isRequest
+          ? t('transactionLabelText.requestSent')
+          : t('contacts.internalComponents.contactsTransactions.paymentFrom', {
+              name: contactName,
+            });
       }
       if (!isTransfer && !txParsed.isRequest) {
         return t(
@@ -305,7 +326,8 @@ export default function ContactsTransactionItem(props) {
     () =>
       isIncomingPaymentClaim(txParsed)
         ? {
-            checking: !!isCheckingPayments,
+            // A request never reads "paid" before the wallet confirms it.
+            checking: !!isCheckingPayments && !txParsed.isRequest,
             received: receivedAmount(receivedPayment),
           }
         : undefined,
@@ -318,7 +340,8 @@ export default function ContactsTransactionItem(props) {
     const ctx = { masterInfoObject, fiatStats };
     const sats = value =>
       formatSats(value, ctx, { compact: true, reveal: true });
-    if (claim) {
+    // A request's sheet says what was requested, paid or not.
+    if (claim && !txParsed.isRequest) {
       const { dollars, sats: claimSats } = claim.received || {};
       if (dollars != null) return formatUsd(dollars, ctx);
       if (claimSats == null) return '';
@@ -334,6 +357,7 @@ export default function ContactsTransactionItem(props) {
   }, [
     claim,
     requestedFiat,
+    txParsed?.isRequest,
     txParsed?.paymentDenomination,
     txParsed?.amountDollars,
     txParsed?.amountMsat,
@@ -548,7 +572,7 @@ export default function ContactsTransactionItem(props) {
         isPendingRequest={isPendingRequest}
         contactName={contactName}
         claim={claim}
-        fiatText={requestedFiat ? requestAmount : ''}
+        fiatText={requestedFiat && !claim ? requestAmount : ''}
         onPress={
           paymentDescription && !txParsed?.[PARENT_ACCOUNT_TRANSFER_MARKER]
             ? handlePress

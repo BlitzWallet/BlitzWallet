@@ -22,6 +22,7 @@ import {
 import ContactsTransactionItem, {
   isIncomingPaymentClaim,
   isAwaitingMyPayment,
+  findReceivedPayment,
 } from './internalComponents/contactsTransactions';
 import {
   GlobalThemeView,
@@ -266,7 +267,11 @@ export default function ExpandedContactsPage(props) {
               currentTime={currentTime}
               imageData={imageData}
               isCheckingPayments={!receivedPayments}
-              receivedPayment={receivedPayments?.get(item.message?.txid)}
+              receivedPayment={findReceivedPayment(
+                contactTransactions,
+                index,
+                receivedPayments,
+              )}
             />
           ))}
         </ListCard>

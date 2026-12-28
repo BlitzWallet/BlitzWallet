@@ -123,13 +123,14 @@ const request = message => ({
 });
 
 let tree;
-const render = message =>
+const render = (message, props) =>
   act(async () => {
     tree = ReactTestRenderer.create(
       <ContactsTransactionItem
         selectedContact={contact}
         transaction={request(message)}
         currentTime={2}
+        {...props}
       />,
     );
   });
@@ -221,4 +222,49 @@ test('a paid fiat request keeps its amount in the history', async () => {
     isRedeemed: true,
   });
   expect(tree.root.findByType('ThemeText').props.content).toBe('-R$50,00');
+});
+
+// The contact writes "paid" on my request, so only my wallet can confirm it.
+describe('my request, marked paid by the contact', () => {
+  const mine = { didSend: true, isRedeemed: true, txid: 'tx1' };
+  const fiat = { requestedFiat: { amount: '50', currency: 'BRL' } };
+
+  test.each([
+    ['no payment', {}],
+    [
+      'a pending payment',
+      { receivedPayment: { status: 'pending', amount: 9 } },
+    ],
+    ['wallet still checking', { isCheckingPayments: true }],
+  ])('%s: not paid, no amount', async (_, props) => {
+    for (const message of [mine, { ...mine, ...fiat }]) {
+      await render(message, props);
+      expect(mockComponents.row.title).toBe('transactionLabelText.requestSent');
+      expect(mockComponents.row.sub).toContain('waitingToArrive');
+      expect(mockComponents.row.trailing).toBeNull();
+    }
+  });
+
+  test('received: paid, with what the wallet got', async () => {
+    const receivedPayment = { status: 'completed', amount: 7, isToken: false };
+    for (const message of [mine, { ...mine, ...fiat }]) {
+      await render(message, { receivedPayment });
+      expect(mockComponents.row.title).toBe('transactionLabelText.requestPaid');
+      expect(mockComponents.row.trailing.props).toMatchObject({
+        frontText: '+',
+        balance: 7,
+      });
+    }
+  });
+
+  test('unanswered and declined requests keep their amount', async () => {
+    await render({ ...mine, isRedeemed: null, txid: undefined });
+    expect(mockComponents.row.title).toBe('transactionLabelText.requestSent');
+    expect(mockComponents.row.trailing.props.balance).toBe(10000);
+    await render({ ...mine, isRedeemed: false, txid: undefined });
+    expect(mockComponents.row.title).toBe(
+      'transactionLabelText.requestDeclined',
+    );
+    expect(mockComponents.row.trailing.props.balance).toBe(10000);
+  });
 });
