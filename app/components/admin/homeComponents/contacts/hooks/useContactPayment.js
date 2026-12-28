@@ -120,6 +120,8 @@ export default function useContactPayment({
   // clear; only the latest token clears the loading state.
   const autoResolveTokenRef = useRef(0);
   const quoteId = useRef(null);
+  // The last request that wasn't confirmed as sent: { details, uuid }.
+  const unsentRequestRef = useRef(null);
   const poolInfoRefSnapshotRef = useRef(poolInfoRef);
   const userChangedPaymentMethodRef = useRef(Boolean(explicitPaymentMethod));
   const previousExplicitMethodRef = useRef(explicitPaymentMethod);
@@ -985,7 +987,16 @@ export default function useContactPayment({
       sendObject.isRequest = true;
       sendObject.paymentDenomination = paymentMethod;
 
-      await publishMessage({
+      // The post may have landed with only its reply lost. Contacts keep one
+      // row per uuid, so trying the same request again must not change it.
+      const { uuid, ...rest } = sendObject;
+      const details = JSON.stringify(rest);
+      if (unsentRequestRef.current?.details === details) {
+        sendObject.uuid = unsentRequestRef.current.uuid;
+      }
+      unsentRequestRef.current = { details, uuid: sendObject.uuid };
+
+      const didSend = await publishMessage({
         toPubKey: selectedContact.uuid,
         fromPubKey: globalContactsInformation.myProfile.uuid,
         data: sendObject,
@@ -997,7 +1008,14 @@ export default function useContactPayment({
         currentTime: base.currentTime,
         masterInfoObject,
       });
+      if (!didSend) {
+        return {
+          didWork: false,
+          errorMessage: t('errormessages.requestError'),
+        };
+      }
 
+      unsentRequestRef.current = null;
       return { didWork: true };
     } catch (err) {
       console.log(err, 'publishing message error');
