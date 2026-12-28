@@ -1,7 +1,20 @@
+import { USDB_TOKEN_ID } from '../../constants';
 import sha256Hash from '../hash';
 import { getLocalStorageItem, setLocalStorageItem } from '../localStorage';
 
 const TOKEN_CACHE_KEY = 'spark_wallet_tokens_cache';
+
+// The SDK only reports tokens currently held, so a restored wallet with no
+// dollars would have no USDB metadata and its past USD payments would be hidden.
+const DEFAULT_USDB_TOKEN = {
+  balance: 0,
+  tokenMetadata: {
+    tokenName: 'USDB',
+    tokenTicker: 'USDB',
+    tokenIdentifier: USDB_TOKEN_ID,
+    decimals: 6,
+  },
+};
 
 export const getCachedTokens = async () => {
   try {
@@ -50,7 +63,7 @@ export const migrateCachedTokens = async mnemonic => {
 
 export const mergeTokensWithCache = (currentTokens, cachedTokens, mnemonic) => {
   const hashedMnemoinc = sha256Hash(mnemonic);
-  let merged = {};
+  let merged = { [USDB_TOKEN_ID]: DEFAULT_USDB_TOKEN };
   const selctedCashedTokens = cachedTokens[hashedMnemoinc]
     ? cachedTokens[hashedMnemoinc]
     : {};
