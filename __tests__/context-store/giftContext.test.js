@@ -118,7 +118,7 @@ jest.mock('../../app/functions/messaging/encodingAndDecodingMessages', () => ({
   encriptMessage: jest.fn(() => 'ENCRYPTED_CIPHERTEXT'),
 }));
 
-const { GiftProvider } = require('../../context-store/giftContext');
+const { GiftProvider, useGifts } = require('../../context-store/giftContext');
 
 async function flush() {
   await act(async () => {
@@ -199,5 +199,119 @@ describe('giftContext — active gift restore', () => {
     expect(persisted.encryptedText).toBe('ENCRYPTED_CIPHERTEXT');
     expect('restoreKey' in persisted).toBe(false);
     expect(JSON.stringify(persisted)).not.toContain(mockMnemonic);
+  });
+});
+
+// APPS-F10: money is only sent after a save returns true, so a save that did not
+// return true must not leave an (unfunded) gift behind.
+describe.each([
+  ['single', 1],
+  ['bulk', 3],
+])('giftContext — saving a new gift (%s)', (_, count) => {
+  let local, cloud, ctx;
+  const newGifts = () =>
+    Array.from({ length: count }, (__, i) => ({
+      uuid: `new-${i}`,
+      giftNum: 1001 + i,
+      claimURL: 'https://secret',
+      expireTime: Date.now() + 100000,
+    }));
+  const save = () =>
+    count === 1
+      ? ctx.saveGiftToCloud(newGifts()[0])
+      : ctx.bulkSaveGiftsToCloud(newGifts());
+  const cloudWrite = count === 1 ? 'addGiftToDatabase' : 'bulkAddGiftsToDatabase';
+  const localWrite = count === 1 ? 'saveGiftLocal' : 'bulkSaveGiftsLocal';
+
+  beforeEach(async () => {
+    local = {};
+    cloud = {};
+    const put = store => async gifts => {
+      [].concat(gifts).forEach(g => (store[g.uuid] = g));
+      return true;
+    };
+    const remove = store => async uuids => {
+      [].concat(uuids).forEach(id => delete store[id]);
+      return true;
+    };
+    mockStorage[localWrite].mockImplementation(put(local));
+    mockStorage.deleteGiftLocal.mockImplementation(remove(local));
+    mockStorage.bulkDeleteGiftsLocal.mockImplementation(remove(local));
+    mockDb[cloudWrite].mockImplementation(put(cloud));
+    mockDb.deleteGift.mockImplementation(remove(cloud));
+    mockDb.bulkDeleteGiftsFromDatabase.mockImplementation(remove(cloud));
+    const Probe = () => {
+      ctx = useGifts();
+      return null;
+    };
+    await act(async () => {
+      ReactTestRenderer.create(
+        React.createElement(GiftProvider, null, React.createElement(Probe)),
+      );
+    });
+  });
+
+  const run = async () => {
+    let result;
+    await act(async () => {
+      result = await save();
+    });
+    await flush();
+    return result;
+  };
+  const expectNothingLeft = () => {
+    expect(Object.keys(local)).toEqual([]);
+    expect(Object.keys(cloud)).toEqual([]);
+    expect(ctx.giftsArray).toEqual([]);
+  };
+
+  test('success: saved in both places and listed, the link stays on the device', async () => {
+    expect(await run()).toBe(true);
+    expect(Object.keys(local)).toHaveLength(count);
+    expect(Object.keys(cloud)).toHaveLength(count);
+    expect(ctx.giftsArray).toHaveLength(count);
+    expect(local['new-0'].claimURL).toBe('https://secret');
+  });
+
+  test('cloud write refused: nothing is left', async () => {
+    mockDb[cloudWrite].mockImplementation(async () => false);
+    expect(await run()).toBe(false);
+    expectNothingLeft();
+  });
+
+  test('cloud write landed but its reply was lost: nothing is left', async () => {
+    const write = mockDb[cloudWrite].getMockImplementation();
+    mockDb[cloudWrite].mockImplementation(async g => {
+      await write(g);
+      return false;
+    });
+    expect(await run()).toBe(false);
+    expectNothingLeft();
+  });
+
+  test('local write fails: nothing is left', async () => {
+    mockStorage[localWrite].mockImplementation(async () => {
+      if (count === 1) throw new Error('disk');
+      return false;
+    });
+    expect(await run()).toBe(false);
+    expectNothingLeft();
+  });
+
+  test('app closed while the cloud write hangs: no local gift', async () => {
+    mockDb[cloudWrite].mockImplementation(() => new Promise(() => {}));
+    save();
+    await flush();
+    expect(Object.keys(local)).toEqual([]);
+  });
+
+  test('cleanup that hangs offline does not hold back the error', async () => {
+    mockDb[cloudWrite].mockImplementation(async () => false);
+    mockDb.deleteGift.mockImplementation(() => new Promise(() => {}));
+    mockDb.bulkDeleteGiftsFromDatabase.mockImplementation(
+      () => new Promise(() => {}),
+    );
+    expect(await run()).toBe(false);
+    expect(Object.keys(local)).toEqual([]);
   });
 });

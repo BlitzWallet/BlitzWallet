@@ -97,16 +97,20 @@ export function GiftProvider({ children }) {
   const saveGiftToCloud = useCallback(async giftObj => {
     try {
       const localObject = JSON.parse(JSON.stringify(giftObj));
-      const localResponse = await saveGiftLocal(localObject);
       delete giftObj.claimURL;
-      const serverResponse = await addGiftToDatabase(giftObj);
-
-      if (!serverResponse || !localResponse)
+      // Cloud first: a refused or hanging write must not leave a gift on the
+      // device that was never funded.
+      if (
+        !(await addGiftToDatabase(giftObj)) ||
+        !(await saveGiftLocal(localObject))
+      )
         throw new Error('Unable to save gift');
       dispatch({ type: 'ADD_OR_UPDATE_GIFT', payload: localObject });
       return true;
     } catch (err) {
       console.log('error saving gift to cloud');
+      // The write may have landed. Not awaited: offline, a delete never settles.
+      deleteGift(giftObj.uuid);
       return false;
     }
   }, []);
@@ -114,16 +118,17 @@ export function GiftProvider({ children }) {
   const bulkSaveGiftsToCloud = useCallback(async gifts => {
     try {
       const localObjects = gifts.map(g => JSON.parse(JSON.stringify(g)));
-      const [localResponse, serverResponse] = await Promise.all([
-        bulkSaveGiftsLocal(localObjects),
-        bulkAddGiftsToDatabase(gifts),
-      ]);
-      if (!localResponse || !serverResponse)
+      // Cloud first, see saveGiftToCloud.
+      if (
+        !(await bulkAddGiftsToDatabase(gifts)) ||
+        !(await bulkSaveGiftsLocal(localObjects))
+      )
         throw new Error('Unable to bulk save gifts');
       dispatch({ type: 'BULK_ADD_GIFTS', payload: localObjects });
       return true;
     } catch (err) {
       console.log('error bulk saving gifts to cloud', err);
+      bulkDeleteGiftsFromDatabase(gifts.map(g => g.uuid));
       return false;
     }
   }, []);
