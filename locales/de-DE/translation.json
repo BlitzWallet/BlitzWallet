@@ -1919,6 +1919,7 @@
       "text5": "Gerät hat kein biometrisches Profil. Erstellen Sie eines in den Einstellungen, um fortzufahren.",
       "text6": "Fehler beim Anmelden mit Biometrie.",
       "text7": "Gerät unterstützt keine biometrische Anmeldung.",
+      "switchUnconfirmed": "Die Änderung konnte nicht bestätigt werden. Schließe die App, öffne sie erneut und probiere zuerst die neue Methode.",
       "unsuccessfulLoginSwitch": "Anmeldetyp konnte nicht gewechselt werden.",
       "toggleSecurityModeError": "Beim Wechseln Ihrer Sicherheitseinstellungen ist etwas schiefgelaufen. Bitte versuchen Sie es erneut.",
       "noBiometricsError": "Gerät unterstützt keine biometrische Anmeldung.",

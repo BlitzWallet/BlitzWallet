@@ -1024,9 +1024,12 @@ describe('biometric crypto', () => {
     // Absent keys resolve as didWork:true + null value (expo-secure-store),
     // distinct from the read-error shape pinned above — this is the
     // first-time-enrollment half of the boundary.
-    retrieveData.mockImplementation(() =>
-      Promise.resolve({ didWork: true, value: null }),
-    );
+    retrieveData.mockResolvedValue({ didWork: true, value: null });
+    // Once written, the new key is read back before it is used.
+    storeData.mockImplementation(async (_, value) => {
+      retrieveData.mockResolvedValue({ didWork: true, value });
+      return true;
+    });
 
     const key = await generateAndStoreEncryptionKeyForMnemoinc();
     expect(key).toMatch(/^[0-9a-f]{64}$/);
@@ -1158,7 +1161,6 @@ describe('login method switch is all or nothing', () => {
   it.each([
     ['biometric', 'encryptedMnemonic'],
     ['pin', 'encryptedMnemonic'],
-    ['pin', 'pinHash'],
   ])('to %s: one failed %s read-back is retried', async (to, key) => {
     await switchTo(to === 'pin' ? 'biometric' : 'pin');
     let written = false;
@@ -1191,13 +1193,6 @@ describe('login method switch is all or nothing', () => {
     },
   );
 
-  it('a first PIN still fails when its marker was never stored', async () => {
-    // No pinHash at all makes App.tsx treat the device as having no wallet.
-    store.clear();
-    failWrites = ['pinHash'];
-    expect(await storeMnemonicWithPinSecurity(MNEMONIC, PIN_ARRAY)).toBe(false);
-  });
-
   it('turns security back on for a locked seed', async () => {
     await switchTo('biometric');
     expect(
@@ -1214,13 +1209,19 @@ describe('login method switch is all or nothing', () => {
 
   it.each([
     ['an envelope from an older version', forgeV3(MNEMONIC, PIN_JSON)],
-    ['a v2 envelope', forgeV2(MNEMONIC, PIN_JSON)],
     ['a passkey envelope', PASSKEY_ENVELOPE],
     ['a plaintext seed', MNEMONIC],
     ['no seed', null],
     ['a failed read', false],
   ])('keeps the stored settings for %s', (_, value) => {
     expect(resolveLoginSettings(BIOMETRIC_MODE, value)).toBe(BIOMETRIC_MODE);
+  });
+
+  it('knows a v2 envelope is locked by a PIN, whatever the settings say', () => {
+    const value = forgeV2(MNEMONIC, PIN_JSON);
+    expect(resolveLoginSettings(BIOMETRIC_MODE, value, 'biometric')).toEqual(
+      PIN_MODE,
+    );
   });
 
   it('labels a migrated legacy envelope with the method that opened it', async () => {

@@ -1919,6 +1919,7 @@
       "text5": "Device does not have a Biometric profile. Create one in Settings to continue.",
       "text6": "Error logging in with Biometrics",
       "text7": "Device does not support Biometric login",
+      "switchUnconfirmed": "We couldn't confirm the change. Close and reopen the app, and try the new method first.",
       "unsuccessfulLoginSwitch": "Unable to switch login type",
       "toggleSecurityModeError": "Something went wrong while switching your security settings. Please try again.",
       "noBiometricsError": "Device does not support Biometric login",

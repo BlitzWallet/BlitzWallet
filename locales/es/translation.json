@@ -1916,6 +1916,7 @@
       "text5": "El dispositivo no tiene un perfil biométrico. Crea uno en configuración para continuar.",
       "text6": "Error al iniciar sesión con biometría",
       "text7": "El dispositivo no admite inicio de sesión biométrico",
+      "switchUnconfirmed": "No pudimos confirmar el cambio. Cierra y vuelve a abrir la app y prueba primero el método nuevo.",
       "unsuccessfulLoginSwitch": "No se puede cambiar el tipo de inicio de sesión",
       "toggleSecurityModeError": "Ocurrió un error al cambiar tu configuración de seguridad. Intenta de nuevo.",
       "noBiometricsError": "El dispositivo no admite inicio de sesión biométrico",

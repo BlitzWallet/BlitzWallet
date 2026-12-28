@@ -1919,6 +1919,7 @@
       "text5": "L'appareil n'a pas de profil biométrique. Créez-en un dans les paramètres pour continuer.",
       "text6": "Erreur de connexion avec la biométrie",
       "text7": "L'appareil ne prend pas en charge la connexion biométrique",
+      "switchUnconfirmed": "Impossible de confirmer le changement. Fermez puis rouvrez l’application et essayez d’abord la nouvelle méthode.",
       "unsuccessfulLoginSwitch": "Impossible de changer de type de connexion",
       "toggleSecurityModeError": "Un problème s'est produit lors de la modification de vos paramètres de sécurité. Veuillez réessayer.",
       "noBiometricsError": "L'appareil ne prend pas en charge la connexion biométrique",

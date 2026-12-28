@@ -3,7 +3,7 @@ jest.mock('../../app/constants', () => ({
   NWC_SECURE_STORE_KEY: 'NWC_SECURE_STORE_KEY',
 }));
 jest.mock('../../app/functions/localStorage', () => ({
-  getLocalStorageItem: jest.fn(),
+  readLocalStorageItem: jest.fn(),
   setLocalStorageItem: jest.fn(async () => true),
 }));
 jest.mock('../../app/functions/secureStore', () => ({
@@ -19,10 +19,13 @@ jest.mock('../../app/functions/nwc/eventLedger', () => ({
 
 const { splitAndStoreNWCData, getNWCData } = require('../../app/functions/nwc');
 const {
-  getLocalStorageItem,
+  readLocalStorageItem,
   setLocalStorageItem,
 } = require('../../app/functions/localStorage');
 const { retrieveData, storeData } = require('../../app/functions/secureStore');
+const {
+  writeNativeNWCConfig,
+} = require('../../app/functions/nwc/sharedStorage');
 const { getPublicKey } = require('nostr-tools');
 
 describe('splitAndStoreNWCData', () => {
@@ -75,7 +78,7 @@ describe('splitAndStoreNWCData', () => {
 
   test('backfills clientPubkey from the stored secret for existing accounts', async () => {
     const secret = '01'.repeat(32);
-    getLocalStorageItem.mockResolvedValue(
+    readLocalStorageItem.mockResolvedValue(
       JSON.stringify({
         accounts: {
           abc: { accountName: 'Main', publicKey: 'abc' },
@@ -94,6 +97,96 @@ describe('splitAndStoreNWCData', () => {
     expect(setLocalStorageItem).toHaveBeenCalledWith(
       'NWC_LOACAL_STORE_KEY',
       expect.stringContaining(getPublicKey(secret)),
+    );
+  });
+});
+
+describe('NWC secrets with a failing secure-store read', () => {
+  const { getNWCAccountInformation } = require('../../app/functions/nwc');
+  const local = JSON.stringify({ accounts: { abc: { accountName: 'Main' } } });
+  const failed = { didWork: false, value: false };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    readLocalStorageItem.mockResolvedValue(local);
+    retrieveData.mockResolvedValue(failed);
+  });
+
+  test('account information is not replaced with an empty value', async () => {
+    expect((await getNWCAccountInformation()).didWork).toBe(false);
+    expect(storeData).not.toHaveBeenCalled();
+  });
+
+  test('saving accounts loaded without secrets writes nothing', async () => {
+    const data = await getNWCData();
+    await expect(splitAndStoreNWCData(data)).rejects.toThrow();
+    expect(storeData).not.toHaveBeenCalled();
+    expect(setLocalStorageItem).not.toHaveBeenCalled();
+  });
+
+  test('a rejected secure-store write fails the save', async () => {
+    storeData.mockResolvedValueOnce(false);
+    await expect(
+      splitAndStoreNWCData({ accounts: { abc: { privateKey: 'pk' } } }),
+    ).rejects.toThrow();
+    expect(setLocalStorageItem).not.toHaveBeenCalled();
+  });
+
+  test('a rejected local write fails the save', async () => {
+    setLocalStorageItem.mockResolvedValueOnce(false);
+    await expect(
+      splitAndStoreNWCData({ accounts: { abc: { privateKey: 'pk' } } }),
+    ).rejects.toThrow();
+    expect(writeNativeNWCConfig).not.toHaveBeenCalled();
+  });
+
+  test('saving keeps the stored secrets the loaded data lacks', async () => {
+    retrieveData.mockResolvedValue({
+      didWork: true,
+      value: JSON.stringify({ abc: { privateKey: 'pk', secret: 'sec' } }),
+    });
+    await splitAndStoreNWCData(JSON.parse(local));
+    expect(storeData).toHaveBeenCalledWith(
+      'NWC_SECURE_STORE_KEY',
+      JSON.stringify({ abc: { privateKey: 'pk', secret: 'sec' } }),
+    );
+  });
+});
+
+describe('NWC connections with a failing local read', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    readLocalStorageItem.mockRejectedValue(new Error('storage unavailable'));
+    retrieveData.mockResolvedValue({
+      didWork: true,
+      value: JSON.stringify({ abc: { privateKey: 'pk', secret: 'sec' } }),
+    });
+  });
+
+  test('adding a connection does not overwrite the unread ones', async () => {
+    const loaded = await getNWCData();
+    await expect(
+      splitAndStoreNWCData({
+        ...loaded,
+        accounts: { new: { privateKey: 'x' } },
+      }),
+    ).rejects.toThrow('Unable to read NWC data');
+    expect(storeData).not.toHaveBeenCalled();
+    expect(setLocalStorageItem).not.toHaveBeenCalled();
+  });
+
+  test('a user with no connections yet can still add one', async () => {
+    readLocalStorageItem.mockResolvedValue(null);
+    const loaded = await getNWCData();
+    await splitAndStoreNWCData({
+      ...loaded,
+      accounts: { new: { privateKey: 'x' } },
+    });
+    expect(storeData).toHaveBeenCalledWith(
+      'NWC_SECURE_STORE_KEY',
+      JSON.stringify({ new: { privateKey: 'x' } }),
     );
   });
 });

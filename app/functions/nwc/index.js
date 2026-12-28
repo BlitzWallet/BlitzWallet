@@ -3,7 +3,7 @@ import {
   NWC_LOACAL_STORE_KEY,
   NWC_SECURE_STORE_KEY,
 } from '../../constants';
-import { getLocalStorageItem, setLocalStorageItem } from '../localStorage';
+import { readLocalStorageItem, setLocalStorageItem } from '../localStorage';
 import { retrieveData, storeData } from '../secureStore';
 import { finalizeEvent, getPublicKey } from 'nostr-tools';
 import { randomBytes } from 'react-native-quick-crypto';
@@ -18,7 +18,10 @@ export async function getNWCAccountInformation() {
   try {
     const localNWCInformation = await retrieveData(NWC_SECURE_STORE_KEY);
 
-    if (localNWCInformation.didWork && localNWCInformation.value !== null) {
+    // Writing the empty default below after a failed read would destroy keys.
+    if (!localNWCInformation.didWork) throw new Error('Unable to read NWC data');
+
+    if (localNWCInformation.value !== null) {
       return { didWork: true, data: JSON.parse(localNWCInformation.value) };
     } else {
       await storeData(NWC_SECURE_STORE_KEY, JSON.stringify({}));
@@ -76,6 +79,9 @@ export function splitAndStoreNWCData(obj) {
 }
 
 async function storeNWCData(obj) {
+  // Saving over connections that could not be read would destroy their keys.
+  if (obj.unreadable) throw new Error('Unable to read NWC data');
+
   let sensitiveData = {};
   const nonSensitiveData = JSON.parse(JSON.stringify(obj));
 
@@ -91,12 +97,32 @@ async function storeNWCData(obj) {
     }
   }
 
-  await storeData(NWC_SECURE_STORE_KEY, JSON.stringify(sensitiveData));
+  // Accounts loaded while secure storage was unreadable carry no secrets: keep
+  // the stored ones, and write nothing if they cannot be read.
+  // (NWC-08 connections have no `secret`, so only `privateKey` marks it.)
+  const incomplete = Object.entries(sensitiveData).filter(
+    ([, fields]) => !('privateKey' in fields),
+  );
+  if (incomplete.length) {
+    const stored = await retrieveData(NWC_SECURE_STORE_KEY);
+    if (!stored.didWork) throw new Error('Unable to read NWC secrets');
+    const previous = JSON.parse(stored.value || '{}');
+    for (const [accountId, fields] of incomplete) {
+      sensitiveData[accountId] = { ...previous[accountId], ...fields };
+    }
+  }
 
-  await setLocalStorageItem(
+  const didStore = await storeData(
+    NWC_SECURE_STORE_KEY,
+    JSON.stringify(sensitiveData),
+  );
+  if (didStore === false) throw new Error('Unable to save NWC secrets');
+
+  const didStoreLocal = await setLocalStorageItem(
     NWC_LOACAL_STORE_KEY,
     JSON.stringify(nonSensitiveData),
   );
+  if (didStoreLocal === false) throw new Error('Unable to save NWC data');
 
   writeNativeNWCConfig(nonSensitiveData);
 }
@@ -114,10 +140,17 @@ export async function getNWCData() {
 }
 
 async function readNWCData() {
-  const [sensitiveJson, nonSensitiveJson] = await Promise.all([
-    retrieveData(NWC_SECURE_STORE_KEY).then(data => data.value),
-    getLocalStorageItem(NWC_LOACAL_STORE_KEY),
-  ]);
+  let sensitiveJson, nonSensitiveJson;
+  try {
+    [sensitiveJson, nonSensitiveJson] = await Promise.all([
+      retrieveData(NWC_SECURE_STORE_KEY).then(data => data.value),
+      readLocalStorageItem(NWC_LOACAL_STORE_KEY),
+    ]);
+  } catch (err) {
+    // Not the same as having no connections. Login must go on without them.
+    console.error('Error reading NWC data', err);
+    return { data: { unreadable: true }, didUpdate: false };
+  }
 
   if (!nonSensitiveJson) return { data: {}, didUpdate: false };
 

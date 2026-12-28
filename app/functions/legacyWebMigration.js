@@ -27,6 +27,7 @@ import {
 import {
   getAllLocalKeys,
   getLocalStorageItem,
+  readLocalStorageItem,
   removeLocalStorageItem,
 } from './localStorage';
 
@@ -83,7 +84,18 @@ function deleteLegacyDatabases() {
  * @returns {Promise<{status: 'ok'|'wrong-password'|'absent'|'failed', mnemonic?: string}>}
  */
 export async function migrateLegacyWallet(password) {
-  const storedKey = await getLocalStorageItem(LEGACY_WALLET_KEY);
+  // Both reads decide what gets deleted below, so a failed one stops here.
+  let storedKey;
+  let rawCustody;
+  try {
+    [storedKey, rawCustody] = await Promise.all([
+      readLocalStorageItem(LEGACY_WALLET_KEY),
+      readLocalStorageItem(CUSTODY_ACCOUNTS_STORAGE_KEY),
+    ]);
+  } catch (err) {
+    console.log('legacy wallet read error', err);
+    return { status: 'failed' };
+  }
   if (!storedKey) return { status: 'absent' };
 
   const mnemonic = decryptMnemonic(unwrapLegacyString(storedKey), password);
@@ -95,7 +107,6 @@ export async function migrateLegacyWallet(password) {
 
   // Read the old account list before anything is deleted. Derived accounts
   // could be re-derived from the seed, but imported ones exist nowhere else.
-  const rawCustody = await getLocalStorageItem(CUSTODY_ACCOUNTS_STORAGE_KEY);
   const custodyAccounts = rawCustody
     ? await loadCustodyAccounts(rawCustody, mnemonic)
     : [];
@@ -131,4 +142,18 @@ export async function migrateLegacyWallet(password) {
   await deleteLegacyDatabases();
 
   return { status: 'ok', mnemonic };
+}
+
+/**
+ * Finishes a migration that saved the new wallet but was cut short before
+ * deleting the old copy: the seed, still openable under its weaker encryption.
+ * Only a copy proven to hold this same wallet is removed. The other legacy keys
+ * are caches, or (CUSTODY_ACCOUNTS) still readable by this app.
+ */
+export async function removeMigratedLegacySeed(mnemonic, password) {
+  const stored = await getLocalStorageItem(LEGACY_WALLET_KEY);
+  if (!stored) return;
+  if (decryptMnemonic(unwrapLegacyString(stored), password) === mnemonic) {
+    await removeLocalStorageItem(LEGACY_WALLET_KEY);
+  }
 }

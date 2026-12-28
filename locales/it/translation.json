@@ -1919,6 +1919,7 @@
       "text5": "Il dispositivo non ha un profilo Biometrico. Creane uno nelle impostazioni per continuare.",
       "text6": "Errore nel login con Biometrici",
       "text7": "Il dispositivo non supporta il login Biometrico",
+      "switchUnconfirmed": "Non è stato possibile confermare la modifica. Chiudi e riapri l’app e prova prima il nuovo metodo.",
       "unsuccessfulLoginSwitch": "Impossibile cambiare il tipo di login",
       "toggleSecurityModeError": "Qualcosa è andato storto nel cambiare le tue impostazioni di sicurezza. Riprova.",
       "noBiometricsError": "Il dispositivo non supporta il login Biometrico",

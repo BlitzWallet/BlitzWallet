@@ -6,11 +6,12 @@ import {
   useMemo,
   useCallback,
 } from 'react';
+import { navigationRef } from '../navigation/navigationService';
 import { useTranslation } from 'react-i18next';
 import { sendDataToDB } from '../db/interactionManager';
 import { useKeysContext } from './keys';
 import { addDataToCollection, getDataFromCollection } from '../db';
-import { splitAndStoreNWCData } from '../app/functions/nwc';
+import { getNWCData, splitAndStoreNWCData } from '../app/functions/nwc';
 import { NWC_NATIVE_HANDLER_VERSION } from '../app/functions/nwc/sharedStorage';
 import { firebaseAuth } from '../db/initializeFirebase';
 import { useAppStatus } from './appStatus';
@@ -33,7 +34,7 @@ const GlobalContextProvider = ({ children }) => {
   const { appState, didGetToHomepage } = useAppStatus();
 
   const toggleNWCInformation = useCallback(
-    async newData => {
+    async (newData, { waitForSync = false } = {}) => {
       // Allways add push notification data if it doesn't exist in new Data
       if (
         masterInfoObject?.NWC?.pushNotifications &&
@@ -59,6 +60,19 @@ const GlobalContextProvider = ({ children }) => {
         };
       }
 
+      // Save before showing or syncing: the native handler reads what is on
+      // the device, so an unsaved change must not look applied.
+      try {
+        await splitAndStoreNWCData({ ...masterInfoObject?.NWC, ...newData });
+      } catch (err) {
+        console.log('NWC save error', err);
+        navigationRef.current?.navigate('ErrorScreen', {
+          errorMessage: 'errormessages.genericError',
+          useTranslationString: true,
+        });
+        return false;
+      }
+
       setMasterInfoObject(prev => ({
         ...prev,
         NWC: {
@@ -66,8 +80,6 @@ const GlobalContextProvider = ({ children }) => {
           ...newData,
         },
       }));
-
-      splitAndStoreNWCData({ ...masterInfoObject?.NWC, ...newData });
 
       let formattedNewData = newData;
       if (newData.accounts) {
@@ -82,7 +94,11 @@ const GlobalContextProvider = ({ children }) => {
         };
       }
 
-      await addDataToCollection(formattedNewData, 'NWC', publicKey);
+      // Resolves only on server ack, so callers opt in: awaiting it offline
+      // would hang their screen on a change already saved on the device.
+      const sync = addDataToCollection(formattedNewData, 'NWC', publicKey);
+      if (waitForSync) await sync;
+      return true;
     },
     [publicKey, masterInfoObject?.NWC],
   );
@@ -122,6 +138,31 @@ const GlobalContextProvider = ({ children }) => {
     },
     [masterInfoObject.accountsLnurl, publicKey],
   );
+
+  // NWC connections that could not be read at login: read them again after 1, 2,
+  // 4, 8, 16 and 32 seconds, then give up until the app is next opened.
+  const isNWCUnreadable = !!masterInfoObject.NWC?.unreadable;
+  useEffect(() => {
+    if (!isNWCUnreadable || appState !== 'active') return;
+    let timer;
+    let cancelled = false;
+    const retry = attempt => {
+      if (attempt === 6) return;
+      timer = setTimeout(async () => {
+        const data = await getNWCData().catch(() => ({ unreadable: true }));
+        if (cancelled) return;
+        if (data.unreadable) return retry(attempt + 1);
+        setMasterInfoObject(prev =>
+          prev.NWC?.unreadable ? { ...prev, NWC: data } : prev,
+        );
+      }, 1000 * 2 ** attempt);
+    };
+    retry(0);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [isNWCUnreadable, appState]);
 
   // Native NWC handlers: on every foreground, refresh their config snapshot
   // (strings follow the current language), advertise support to the backend

@@ -201,7 +201,7 @@ export default function CreateNWCAmount(props) {
         budgetRenewalSettings,
         existingAccounts: masterInfoObject?.NWC?.accounts || {},
       });
-      toggleNWCInformation(result);
+      if (!(await toggleNWCInformation(result))) return;
       if (isEditing) {
         navigate.goBack();
       } else {

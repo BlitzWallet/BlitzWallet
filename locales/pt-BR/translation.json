@@ -1919,6 +1919,7 @@
       "text5": "O dispositivo não possui um perfil biométrico. Crie um nas configurações para continuar.",
       "text6": "Erro ao acessar usando biometria",
       "text7": "O dispositivo não suporta acesso usando biometria",
+      "switchUnconfirmed": "Não foi possível confirmar a alteração. Feche e abra o app novamente e tente primeiro o novo método.",
       "unsuccessfulLoginSwitch": "Não é possível alternar o tipo de acesso",
       "toggleSecurityModeError": "Ocorreu um erro ao alterar suas configurações de segurança. Tente novamente.",
       "noBiometricsError": "O dispositivo não suporta acesso com biometria",

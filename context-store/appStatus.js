@@ -100,7 +100,8 @@ const AppStatusProvider = ({ children }) => {
         //   : 0;
 
         if (
-          timeInBackground > BACKGROUND_THRESHOLD_MS
+          // Negative when the clock was set back while away: lock then too.
+          Math.abs(timeInBackground) > BACKGROUND_THRESHOLD_MS
           //  ||
           // (timeSinceLastReset > FORCE_RESET_SPAARK_STATE_MS &&
           //   timeInBackground > 45 * 1000)

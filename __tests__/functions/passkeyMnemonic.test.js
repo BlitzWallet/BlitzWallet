@@ -432,16 +432,11 @@ describe('writes', () => {
     expect(mockStore.has('pinHash')).toBe(false);
   });
 
-  test('a marker read-back mismatch -> failed', async () => {
+  test('one failed envelope read-back is retried', async () => {
     installAuthenticator();
     const { credentialId } = await createPasskey();
-    getItemAsync
-      .mockImplementationOnce(async key => mockStore.get(key)) // ciphertext ok
-      .mockResolvedValueOnce('not-the-marker');
-
-    expect(await storeMnemonicWithPasskey(MNEMONIC, credentialId)).toBe(
-      'failed',
-    );
+    getItemAsync.mockRejectedValueOnce(new Error('unreadable'));
+    expect(await storeMnemonicWithPasskey(MNEMONIC, credentialId)).toBe('ok');
   });
 
   test('a mode switch overwrites the password envelope in one write', async () => {
@@ -528,23 +523,24 @@ test('confirmation after midnight keeps the credential creation date', async () 
   expect((await getStoredPasskeyInfo()).createdAt).toBe(createdAt);
 });
 
-test.each(['encryptedMnemonic', 'pinHash'])(
-  'a failed %s write never reports success',
-  async failedKey => {
-    const auth = installAuthenticator();
-    const { credentialId } = await createPasskey();
-    setItemAsync.mockImplementationOnce(async (key, value) => {
-      if (key === failedKey) throw new Error('write failed');
-      mockStore.set(key, value);
-    });
-    if (failedKey === 'pinHash')
-      setItemAsync.mockRejectedValueOnce(new Error('write failed'));
-    expect(await storeMnemonicWithPasskey(MNEMONIC, credentialId)).toBe(
-      'failed',
-    );
-    expect(auth.get).toHaveBeenCalledTimes(1);
-    expect(
-      global.PublicKeyCredential.signalUnknownCredential,
-    ).not.toHaveBeenCalled();
-  },
-);
+test('a failed encryptedMnemonic write never reports success', async () => {
+  const auth = installAuthenticator();
+  const { credentialId } = await createPasskey();
+  setItemAsync.mockRejectedValueOnce(new Error('write failed'));
+  expect(await storeMnemonicWithPasskey(MNEMONIC, credentialId)).toBe('failed');
+  expect(auth.get).toHaveBeenCalledTimes(1);
+  expect(
+    global.PublicKeyCredential.signalUnknownCredential,
+  ).not.toHaveBeenCalled();
+});
+
+// The envelope is what switches the unlock method; pinHash is not.
+test('a failed pinHash write still reports the switch that happened', async () => {
+  installAuthenticator();
+  const { credentialId } = await createPasskey();
+  setItemAsync.mockImplementation(async (key, value) => {
+    if (key === 'pinHash') throw new Error('write failed');
+    mockStore.set(key, value);
+  });
+  expect(await storeMnemonicWithPasskey(MNEMONIC, credentialId)).toBe('ok');
+});

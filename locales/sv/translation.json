@@ -1919,6 +1919,7 @@
       "text5": "Enheten har inte någon biometrisk profil. Skapa en i inställningarna för att fortsätta.",
       "text6": "Fel vid inloggning med biometri",
       "text7": "Enheten stöder inte biometrisk inloggning",
+      "switchUnconfirmed": "Vi kunde inte bekräfta ändringen. Stäng och öppna appen igen och prova den nya metoden först.",
       "unsuccessfulLoginSwitch": "Det går inte att byta inloggningstyp",
       "toggleSecurityModeError": "Något gick fel när du ändrade dina säkerhetsinställningar. Vänligen försök igen.",
       "noBiometricsError": "Enheten stöder inte biometrisk inloggning",

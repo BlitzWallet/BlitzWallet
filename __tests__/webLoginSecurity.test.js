@@ -25,6 +25,12 @@ const mockStoreWithPasskey = jest.fn();
 const mockDecryptWithPasskey = jest.fn();
 const mockForgetPasskey = jest.fn();
 
+// Native restart and factory reset live behind the storage retry screen.
+jest.mock('../app/components/admin/loginComponents/storageError', () => ({
+  __esModule: true,
+  default: () => null,
+}));
+
 jest.mock('../context-store/insetsProvider', () => ({
   useGlobalInsets: () => ({
     topPadding: 0,

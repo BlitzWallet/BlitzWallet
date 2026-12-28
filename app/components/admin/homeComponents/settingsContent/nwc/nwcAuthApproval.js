@@ -210,7 +210,8 @@ export default function NWCAuthApproval({
         clientPubkey: request.clientPubkey,
         authRequest: { state: request.state, relays: request.relays },
       });
-      await toggleNWCInformation(result);
+      const saved = await toggleNWCInformation(result, { waitForSync: true });
+      if (!saved) throw new Error('NWC save failed');
       goTo('success');
     } catch (err) {
       console.error('Error approving NWC connection', err);

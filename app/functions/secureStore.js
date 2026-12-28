@@ -17,18 +17,15 @@ import {
   setItemAsync,
 } from 'expo-secure-store';
 
-function isV3Envelope(value) {
+// Any encrypted seed, whatever its version: CryptoJS (EvpKDF) ciphertext or a
+// JSON envelope. Encrypted means onboarding finished, so it is always newer
+// than a plaintext seed left behind by an old build.
+function isEncryptedSeed(value) {
+  if (typeof value !== 'string') return false;
+  if (value.startsWith('U2FsdGVkX1')) return true;
   try {
     const p = JSON.parse(value);
-    return (
-      p?.v === 3 &&
-      p.alg === 'aes-256-gcm' &&
-      p.kdf === 'argon2id' &&
-      typeof p.salt === 'string' &&
-      typeof p.iv === 'string' &&
-      typeof p.tag === 'string' &&
-      typeof p.ct === 'string'
-    );
+    return typeof p?.v === 'number' && typeof p.ct === 'string';
   } catch {
     return false;
   }
@@ -97,6 +94,18 @@ async function terminateAccount() {
   }
 }
 
+// True only when the seed itself proves that neither the biometric key nor the
+// login mode is needed to open it. Onboarding always stores such a seed.
+function isOpenedWithoutLoginKeys(seed) {
+  if (!seed) return true;
+  try {
+    const { login, kdf } = JSON.parse(seed);
+    return login === 'pin' || kdf === 'webauthn-prf';
+  } catch {
+    return false;
+  }
+}
+
 async function wipeStaleWalletKeychain() {
   // Deletes the previous wallet's secure-store items during onboarding wipe.
   // Keeps pinHash + encryptedMnemonic — the PIN page just wrote them for the
@@ -104,9 +113,13 @@ async function wipeStaleWalletKeychain() {
   // else is stale previous-wallet data at wipe-time. deleteItemAsync is a no-op
   // for absent keys, so this is safe on a first-ever install.
   try {
+    // An unfinished wipe re-runs on a later launch, when the seed may need them.
+    const seed = await getItemAsync('encryptedMnemonic', KEYCHAIN_OPTION);
+    const staleLoginKeys = isOpenedWithoutLoginKeys(seed)
+      ? [BIOMETRIC_KEY, LOGIN_SECURITY_MODE_TYPE_KEY]
+      : [];
     await Promise.all([
-      deleteItemAsync(BIOMETRIC_KEY, KEYCHAIN_OPTION),
-      deleteItemAsync(LOGIN_SECURITY_MODE_TYPE_KEY, KEYCHAIN_OPTION),
+      ...staleLoginKeys.map(key => deleteItemAsync(key, KEYCHAIN_OPTION)),
       deleteItemAsync(NWC_SECURE_STORE_MNEMOINC, KEYCHAIN_OPTION),
       deleteItemAsync(NWC_SECURE_STORE_KEY, KEYCHAIN_OPTION),
       // Legacy pre-migration entries: default service (V1) + KEYCHAIN_OPTION (V2).
@@ -141,15 +154,16 @@ async function armWipeInProgress() {
 }
 
 async function isWipeInProgress() {
-  try {
-    const value = await getItemAsync(WIPE_IN_PROGRESS_KEY, KEYCHAIN_OPTION);
-    return value !== null;
-  } catch (error) {
-    // Can't read the keychain (e.g. device locked); fail closed so the wipe
-    // re-runs rather than proceeding with possibly-stale previous-wallet data.
-    console.log('isWipeInProgress error', error);
-    return false;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const value = await getItemAsync(WIPE_IN_PROGRESS_KEY, KEYCHAIN_OPTION);
+      return value !== null;
+    } catch (error) {
+      console.log('isWipeInProgress error', error);
+    }
   }
+  // Still unreadable: don't block, and don't wipe local data on a guess.
+  return false;
 }
 
 async function disarmWipeInProgress() {
@@ -186,7 +200,7 @@ async function runPinAndMnemoicMigration() {
     const hasMigrated = await getLocalStorageItem(MIGRATION_FLAG);
     if (hasMigrated === 'true') {
       crashlyticsLogReport('SecureStore migration already completed');
-      return;
+      return true;
     }
 
     crashlyticsLogReport('Running SecureStore migration');
@@ -197,18 +211,16 @@ async function runPinAndMnemoicMigration() {
     ]);
 
     if (oldPin || oldMnemonic) {
-      // Never downgrade a v3 envelope: if the destination already holds a
-      // v3 ciphertext, the legacy plaintext must not overwrite it. Skip the
-      // copy but still clean up the stale legacy source afterwards.
-      let existingEncrypted = null;
-      try {
-        const existing = await retrieveData('encryptedMnemonic');
-        if (existing.didWork) existingEncrypted = existing.value;
-      } catch {}
-      const hasV3Destination =
-        typeof existingEncrypted === 'string' &&
-        isV3Envelope(existingEncrypted);
-      const shouldCopyMnemonic = !!oldMnemonic && !hasV3Destination;
+      // Never overwrite an encrypted wallet: the legacy plaintext may be a
+      // different, abandoned seed. Skip the copy but still clean up the stale
+      // legacy source afterwards.
+      // An unread destination may hold a newer envelope: never copy over it.
+      const existing = await retrieveData('encryptedMnemonic');
+      if (!existing.didWork) {
+        throw new Error('Unable to read encryptedMnemonic; will retry');
+      }
+      const hasEncryptedDestination = isEncryptedSeed(existing.value);
+      const shouldCopyMnemonic = !!oldMnemonic && !hasEncryptedDestination;
 
       const pinStored = oldPin ? await storeData('pinHash', oldPin) : true;
       const mnemonicStored = shouldCopyMnemonic
@@ -224,25 +236,31 @@ async function runPinAndMnemoicMigration() {
       if (oldPin) {
         const rb = await retrieveData('pinHash');
         if (!rb.didWork || rb.value !== oldPin) {
-          throw new Error('SecureStore migration pinHash readback failed; will retry');
+          throw new Error(
+            'SecureStore migration pinHash readback failed; will retry',
+          );
         }
       }
       if (shouldCopyMnemonic) {
         const rb = await retrieveData('encryptedMnemonic');
         if (!rb.didWork || rb.value !== oldMnemonic) {
-          throw new Error('SecureStore migration encryptedMnemonic readback failed; will retry');
+          throw new Error(
+            'SecureStore migration encryptedMnemonic readback failed; will retry',
+          );
         }
       }
       if (oldPin) await deleteItemAsync('pin');
       // Delete the legacy mnemonic source whether we copied it or skipped it
-      // due to an existing v3 destination (stale survivor cleanup).
+      // due to an existing encrypted destination (stale survivor cleanup).
       if (oldMnemonic) await deleteItemAsync('mnemonic');
     }
 
     await setLocalStorageItem(MIGRATION_FLAG, 'true');
     crashlyticsLogReport('SecureStore migration completed successfully');
+    return true;
   } catch (error) {
     console.log('SECURE STORE MIGRATION ERROR:', error);
+    return false;
   }
 }
 
@@ -251,7 +269,7 @@ async function runSecureStoreMigrationV2() {
     const hasMigrated = await getLocalStorageItem(SECURE_MIGRATION_V2_FLAG);
     if (hasMigrated === 'true') {
       crashlyticsLogReport('V2 SecureStore migration already completed');
-      return;
+      return true;
     }
 
     crashlyticsLogReport('Running V2 SecureStore migration');
@@ -263,15 +281,22 @@ async function runSecureStoreMigrationV2() {
     ]);
 
     if (plainPin || plainMnemonic) {
-      let existingEncrypted = null;
-      try {
-        const existing = await retrieveData('encryptedMnemonic');
-        if (existing.didWork) existingEncrypted = existing.value;
-      } catch {}
-      const hasV3Destination =
-        typeof existingEncrypted === 'string' &&
-        isV3Envelope(existingEncrypted);
-      const shouldCopyMnemonic = !!plainMnemonic && !hasV3Destination;
+      // An unread destination may hold a newer envelope: never copy over it.
+      const existing = await retrieveData('encryptedMnemonic');
+      if (!existing.didWork) {
+        throw new Error('Unable to read encryptedMnemonic; will retry');
+      }
+      let hasNewerWallet = isEncryptedSeed(existing.value);
+      if (!hasNewerWallet && existing.value && !plainPin) {
+        // A seed without a PIN is an abandoned setup. Security off keeps the real
+        // seed in plaintext, but that wallet always has a pinHash.
+        const pinHash = await retrieveData('pinHash');
+        if (!pinHash.didWork) {
+          throw new Error('Unable to read pinHash; will retry');
+        }
+        hasNewerWallet = !!pinHash.value;
+      }
+      const shouldCopyMnemonic = !!plainMnemonic && !hasNewerWallet;
       const shouldCopyPin = !!plainPin;
 
       const pinStored = shouldCopyPin
@@ -290,17 +315,21 @@ async function runSecureStoreMigrationV2() {
       if (shouldCopyPin) {
         const rb = await retrieveData('pinHash');
         if (!rb.didWork || rb.value !== plainPin) {
-          throw new Error('V2 SecureStore migration pinHash readback failed; will retry');
+          throw new Error(
+            'V2 SecureStore migration pinHash readback failed; will retry',
+          );
         }
       }
       if (shouldCopyMnemonic) {
         const rb = await retrieveData('encryptedMnemonic');
         if (!rb.didWork || rb.value !== plainMnemonic) {
-          throw new Error('V2 SecureStore migration encryptedMnemonic readback failed; will retry');
+          throw new Error(
+            'V2 SecureStore migration encryptedMnemonic readback failed; will retry',
+          );
         }
       }
 
-      // Delete old unencrypted values — lone survivors too, and v3-skipped
+      // Delete old unencrypted values — lone survivors too, and skipped
       // mnemonics (stale survivor cleanup). Only delete what existed.
       if (plainPin) await deleteItem('pin');
       if (plainMnemonic) await deleteItem('mnemonic');
@@ -308,8 +337,10 @@ async function runSecureStoreMigrationV2() {
 
     await setLocalStorageItem(SECURE_MIGRATION_V2_FLAG, 'true');
     crashlyticsLogReport('V2 SecureStore migration completed');
+    return true;
   } catch (error) {
     console.log('SecureStore Migration V2 Error:', error);
+    return false;
   }
 }
 

@@ -25,7 +25,7 @@ jest.mock('../../../app/functions/nostrCompatability', () => ({
   ),
 }));
 jest.mock('../../../app/functions/localStorage', () => ({
-  getLocalStorageItem: jest.fn(),
+  readLocalStorageItem: jest.fn(),
   setLocalStorageItem: jest.fn(async () => true),
 }));
 jest.mock('../../../app/functions/secureStore', () => ({
