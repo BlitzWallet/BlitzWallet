@@ -1296,3 +1296,71 @@ describe('AccountTransferHalfModal live source balance', () => {
     expect(mockUnsubscribeBalance).toHaveBeenCalledTimes(1);
   });
 });
+
+// The picker hides empty accounts, and its list follows live balances: sending
+// everything from the only funded account empties it mid-transfer.
+describe('AccountTransferHalfModal whole balance transfer', () => {
+  const modalProps = { mode: 'add', setContentHeight: mockSetContentHeight };
+  const has = (renderer, testID) =>
+    renderer.root.findAllByProps({ testID }).length > 0;
+
+  async function drainMain(renderer, props) {
+    mockAccountBalances = { [MAIN_ACCOUNT_UUID]: 0 };
+    mockActiveAccountBalance = 0;
+    await act(async () => {
+      renderer.update(
+        <AccountTransferHalfModal
+          account={mockCurrentAccount}
+          {...modalProps}
+          {...props}
+        />,
+      );
+      await jest.advanceTimersByTimeAsync(50);
+      await flushMicrotasks();
+    });
+  }
+
+  beforeEach(() => {
+    mockCustodyAccounts = [{ uuid: MAIN_ACCOUNT_UUID, name: 'Main' }];
+  });
+
+  test('keeps the sending step, then shows the success page with Done', async () => {
+    let finish;
+    mockExecuteAccountTransfer.mockReturnValue(
+      new Promise(resolve => (finish = resolve)),
+    );
+    const onDone = jest.fn();
+    const renderer = await renderModal({ handleBackPressFunction: onDone });
+    await runBtcTransfer(renderer, MAIN_ACCOUNT_UUID);
+
+    await drainMain(renderer, { handleBackPressFunction: onDone });
+    expect(has(renderer, 'no-content-screen')).toBe(false);
+
+    await act(async () => {
+      finish({ didWork: true, response: { id: 'spark-transfer-id' } });
+      await flushMicrotasks();
+      await jest.advanceTimersByTimeAsync(50);
+    });
+    expect(has(renderer, 'no-content-screen')).toBe(false);
+    await confirmTransfer(renderer); // the success page's Done
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(mockExecuteAccountTransfer).toHaveBeenCalledTimes(1);
+  });
+
+  test('a balance emptied on the amount step blocks Confirm; Back shows the empty state', async () => {
+    const renderer = await renderModal();
+    await selectAccount(renderer, MAIN_ACCOUNT_UUID);
+    await enterAmount(renderer);
+    await drainMain(renderer);
+
+    expect(has(renderer, 'keyboard-input')).toBe(true);
+    await confirmTransfer(renderer);
+    expect(mockExecuteAccountTransfer).not.toHaveBeenCalled();
+
+    await act(async () => {
+      renderer.root.findByProps({ testID: 'sheet-back' }).props.onPress();
+      await jest.advanceTimersByTimeAsync(50);
+    });
+    expect(has(renderer, 'no-content-screen')).toBe(true);
+  });
+});

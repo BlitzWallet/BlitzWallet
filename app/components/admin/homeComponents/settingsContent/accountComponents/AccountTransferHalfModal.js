@@ -631,7 +631,7 @@ export default function AccountTransferHalfModal({
       : 'settings.accountComponents.editAccountPage.withdrawMoneyButton',
   );
 
-  if (!candidates.length) {
+  if (page === 'account' && !candidates.length) {
     return (
       <View style={styles.container}>
         <SheetHeader title={sheetTitle} first={true} />
