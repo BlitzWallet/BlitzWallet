@@ -290,7 +290,8 @@ export default function StablecoinSendScreen() {
         if (myToken !== fetchTokenRef.current) return;
 
         if (!result || result.error) {
-          const { code, minimumSats } = result.error;
+          // fetchBackend returns false when the request fails, so there may be no error object.
+          const { code, minimumSats } = result?.error || {};
 
           if (code === 'amount_too_small') {
             if (minimumSats) {
@@ -305,7 +306,12 @@ export default function StablecoinSendScreen() {
             );
           }
 
-          throw new Error(t(`flashnetUSDCUSDTMessages.${code}`));
+          throw new Error(
+            t([
+              `flashnetUSDCUSDTMessages.${code}`,
+              'wallet.stablecoinSend.quoteError',
+            ]),
+          );
         }
 
         const expiresAt = result.expiresAt || Date.now() + QUOTE_TTL_MS;

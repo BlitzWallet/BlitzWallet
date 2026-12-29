@@ -98,3 +98,35 @@ test('other tokens use their own decimals, unknown ones are not guessed', async 
     ['0', '5', "'=1+1"],
   ]);
 });
+
+// Failed and pending money must not read like money that moved.
+test('each row says whether it went through, as the payment sheet does', async () => {
+  const swap = { isFlashnetStablecoin: true, amount: 1 };
+  write.mockClear();
+  getAllSparkTransactions.mockResolvedValue(
+    [
+      ['completed', {}],
+      ['pending', {}],
+      ['failed', {}],
+      // Stored as completed, but the swap never finished.
+      ['completed', { ...swap, runcount: 21 }],
+      ['completed', { ...swap, runcount: 21, orchestraCompleted: true }],
+    ].map(([paymentStatus, d]) => ({
+      paymentStatus,
+      paymentType: 'spark',
+      details: JSON.stringify(d),
+    })),
+  );
+  await exportTransactionsCsv({ accountId: 'a', tokens: {}, t: k => k });
+  const lastColumn = write.mock.calls[0][0]
+    .split('\n')
+    .map(line => line.slice(1, -1).split('","').pop());
+  expect(lastColumn).toEqual([
+    'screens.inAccount.expandedTxPage.status',
+    'transactionLabelText.successful',
+    'transactionLabelText.pending',
+    'transactionLabelText.failed',
+    'transactionLabelText.failed',
+    'transactionLabelText.successful',
+  ]);
+});

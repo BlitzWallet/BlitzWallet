@@ -606,6 +606,8 @@ describe('childClaimContext — terminal states', () => {
       await flush();
     });
     expect(api.status).toBe('expired');
+    // ChildEnterPairCode and the Scan tab render only errorMessage.
+    expect(api.errorMessage).toBe('settings.childAccounts.claim.expired');
   });
 
   test('COMPLETED is ignored while awaiting the grant (D5) — grant still lands done', async () => {

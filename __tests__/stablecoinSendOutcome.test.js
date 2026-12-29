@@ -42,8 +42,9 @@ jest.mock('@react-navigation/native', () => ({
     },
   }),
 }));
+let mockT = key => key;
 jest.mock('react-i18next', () => {
-  const t = key => key;
+  const t = (...args) => mockT(...args);
   return { useTranslation: () => ({ t }) };
 });
 jest.mock('expo-image', () => ({ Image: () => null }));
@@ -442,5 +443,60 @@ describe('leaving during a stablecoin send', () => {
     );
     await tick(2000);
     expect(await isBlocked('POP_TO_TOP')).toBe(false);
+  });
+});
+
+// SEND-F24: a failed quote showed a TypeError or a raw translation key.
+describe('stablecoin quote errors', () => {
+  const messages = require('../locales/en/translation.json');
+  const generic = messages.wallet.stablecoinSend.quoteError;
+  const codes = messages.flashnetUSDCUSDTMessages;
+  const keyT = mockT;
+
+  beforeAll(async () => {
+    const i18n = require('i18next').createInstance();
+    await i18n.init({
+      lng: 'en',
+      resources: { en: { translation: messages } },
+    });
+    mockT = i18n.t.bind(i18n);
+  });
+  afterAll(() => {
+    mockT = keyT;
+  });
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.clearAllMocks();
+    jest.spyOn(console, 'log').mockImplementation(() => {});
+    mockMethod = 'BTC';
+  });
+  afterEach(async () => {
+    await act(async () => tree.unmount());
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+  });
+
+  test.each([
+    ['a failed request', false, generic],
+    ['an empty reply', null, generic],
+    ['an unknown code', { error: { code: 'foo' } }, generic],
+    ['an error without a code', { error: 'boom' }, generic],
+    ['a known code', { error: { code: 'rate_limited' } }, codes.rate_limited],
+    [
+      'a minimum amount',
+      { error: { code: 'amount_too_small', minimumSats: 5000 } },
+      codes.amount_too_small_minimum.replace('{{minimumSats}}', '5000'),
+    ],
+    [
+      'an amount below chain fees',
+      { error: { code: 'amount_too_small' } },
+      codes.amount_too_small_chain_fees,
+    ],
+  ])('%s', async (_, reply, expected) => {
+    mockFetchBackend.mockResolvedValue(reply);
+    await review();
+    expect(mockNavigate.navigate.mock.calls).toEqual([
+      ['ErrorScreen', { errorMessage: expected }],
+    ]);
   });
 });

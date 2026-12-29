@@ -5,11 +5,13 @@
 const mockSync = jest.fn();
 let mockServerBalance;
 let mockLocalBalance;
+let mockPayments;
 
 const mockHandle = {
   identity: 'savings-identity',
   mode: 'server',
   sync: (...a) => mockSync(...a),
+  listPayments: async () => mockPayments,
   getInfo: async () => ({
     balanceSats: 0n,
     tokenBalances: new Map([['usdb', { balance: mockLocalBalance }]]),
@@ -33,12 +35,15 @@ const {
   disposeWalletViewer,
   expireViewerSync,
   getTokensBalance,
+  getBitcoinWithdrawls,
+  getTokenTransactions,
 } = require('../../app/functions/spark/walletViewer');
 
 beforeEach(async () => {
   disposeWalletViewer();
   mockServerBalance = 1000000n;
   mockLocalBalance = 0n;
+  mockPayments = [];
   mockSync.mockReset();
   mockSync.mockImplementation(async () => {
     mockLocalBalance = mockServerBalance;
@@ -88,4 +93,41 @@ it('does not let an older sync finishing late hide a forced one', async () => {
 
   expect(await forced).toBe(1000000);
   expect(await late).toBe(1000000);
+});
+
+describe('history reads', () => {
+  const failSync = () =>
+    mockSync.mockImplementation(async () => ({
+      timedOut: false,
+      syncError: 'offline',
+    }));
+
+  it('reports an empty read after a failed sync as failed, also when throttled', async () => {
+    failSync();
+    expect(await getBitcoinWithdrawls('spark-addr')).toBe(false);
+    expect(await getTokenTransactions('spark-addr')).toBe(false);
+    expect(mockSync).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps an empty read after a good sync', async () => {
+    expect(await getBitcoinWithdrawls('spark-addr')).toEqual({
+      transfers: [],
+      offset: 0,
+    });
+    expect((await getTokenTransactions('spark-addr')).transactions).toEqual([]);
+  });
+
+  it('still returns cached payments after a failed sync', async () => {
+    failSync();
+    mockPayments = [{ id: 'a', amount: 5n, timestamp: 1 }];
+    expect((await getBitcoinWithdrawls('spark-addr')).transfers).toHaveLength(1);
+  });
+
+  it('reads again once a forced resync works', async () => {
+    failSync();
+    expect(await getBitcoinWithdrawls('spark-addr')).toBe(false);
+    mockSync.mockImplementation(async () => ({ timedOut: false }));
+    expireViewerSync();
+    expect((await getBitcoinWithdrawls('spark-addr')).transfers).toEqual([]);
+  });
 });

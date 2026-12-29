@@ -12,6 +12,7 @@ import { getAllSparkTransactions } from '../../../../functions/spark/transaction
 import formatDate from '../../../../functions/formatDate';
 import formatTokensNumber from '../../../../functions/lrc20/formatTokensBalance';
 import { USDB_TOKEN_ID } from '../../../../constants';
+import { isOrchestraSwapFailed } from '../../../../functions/spark/orchestraLightning';
 
 // Text others control (payer notes, token tickers): a leading = + - @ would run
 // as a formula.
@@ -37,6 +38,14 @@ function exportAmount(details, tokens) {
   ];
 }
 
+// Same wording and rules as the transaction sheet (expandedTxPage).
+function exportStatus(tx, t) {
+  if (tx.paymentStatus === 'pending') return t('transactionLabelText.pending');
+  if (tx.paymentStatus === 'failed' || isOrchestraSwapFailed(tx))
+    return t('transactionLabelText.failed');
+  return t('transactionLabelText.successful');
+}
+
 // Builds the CSV of every Spark tx and opens the share sheet. Resolves null
 // when there is nothing to export.
 export async function exportTransactionsCsv({
@@ -58,6 +67,7 @@ export async function exportTransactionsCsv({
       t('constants.amount'),
       t('settings.posPath.settings.currency'),
       t('wallet.exportTransactions.sent/received'),
+      t('screens.inAccount.expandedTxPage.status'),
     ],
   ];
 
@@ -82,6 +92,7 @@ export async function exportTransactionsCsv({
         txDetails.direction === 'OUTGOING'
           ? t('constants.sent')
           : t('constants.received'),
+        exportStatus(tx, t),
       ];
       formatedData.push(formattedTx);
     } catch (err) {

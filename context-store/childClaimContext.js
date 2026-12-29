@@ -361,7 +361,7 @@ export function ChildClaimProvider({ children }) {
             const s = sessionRef.current;
             if (!s || s.imported || s.declined) return;
             if (!data) {
-              endSession('expired');
+              endSession('expired', t('settings.childAccounts.claim.expired'));
               return;
             }
             if (data.status === 'JOINED' && data.joinedAt) {
