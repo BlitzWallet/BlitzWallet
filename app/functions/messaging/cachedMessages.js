@@ -33,6 +33,16 @@ const getSavedCursor = async () => {
 let messageQueue = [];
 let isProcessing = false;
 
+// Messages a failed write left out. They go in with the next ones: saving only
+// the newer ones would move the cursor past these, and they'd never come back.
+let unsaved = { myPubKey: null, list: [] };
+// Whether the table can hold it. If so, a failed write is the database's fault
+// and has to be retried; its error text can't tell (web: always the same).
+const isSaveable = m =>
+  [m.message?.uuid, m.fromPubKey, m.toPubKey].every(
+    v => typeof v === 'string',
+  ) && Number.isFinite(m.timestamp);
+
 // Schema is created separately by initializeDatabase(); no setup here.
 const messagesDB = createSelfHealingDatabase({
   name: `${CACHED_MESSAGES_KEY}.db`,
@@ -310,8 +320,11 @@ const addUnpaidContactTransactions = async ({ newMessagesList, myPubKey }) => {
   }
 };
 
-const setCashedMessages = async ({ newMessagesList, myPubKey }) => {
+const setCashedMessages = async ({ newMessagesList: incoming, myPubKey }) => {
   const BATCH_SIZE = 25;
+  const newMessagesList =
+    unsaved.myPubKey === myPubKey ? [...unsaved.list, ...incoming] : incoming;
+  unsaved = { myPubKey, list: [] };
   try {
     await ensureDatabaseReady();
     for (let i = 0; i < newMessagesList.length; i += BATCH_SIZE) {
@@ -427,6 +440,10 @@ const setCashedMessages = async ({ newMessagesList, myPubKey }) => {
             newMessage.timestamp,
             innerErr,
           );
+          // SyntaxError: the saved copy is damaged, trying again won't help.
+          if (isSaveable(newMessage) && !(innerErr instanceof SyntaxError)) {
+            throw innerErr;
+          }
         }
       }
 
@@ -436,11 +453,15 @@ const setCashedMessages = async ({ newMessagesList, myPubKey }) => {
     console.log('All message batches processed successfully');
     return true;
   } catch (err) {
+    // An open chat re-queues the same messages after every try: keep one each.
+    unsaved.list = [
+      ...new Map(newMessagesList.map(m => [JSON.stringify(m), m])).values(),
+    ];
     await sqlLiteDB.execAsync('ROLLBACK;');
     console.error('Fatal error in setCashedMessages:', err);
     return false;
   } finally {
-    if (newMessagesList?.length) {
+    if (newMessagesList?.length && !unsaved.list.length) {
       const newTimestamp = newMessagesList.reduce(
         (max, item) =>
           item.timestamp > max && isSaneCursor(item.timestamp)

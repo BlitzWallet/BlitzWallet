@@ -76,7 +76,8 @@ jest.mock('../../app/functions/gift/giftsStorage', () => ({
   bulkDeleteGiftsLocal: (...a) => mockStorage.bulkDeleteGiftsLocal(...a),
   bulkSaveGiftsLocal: (...a) => mockStorage.bulkSaveGiftsLocal(...a),
   deleteGiftLocal: (...a) => mockStorage.deleteGiftLocal(...a),
-  getAllLocalGifts: (...a) => mockStorage.getAllLocalGifts(...a),
+  getAllLocalGifts: (...a) => mockStorage.getAllLocalGifts(...a).catch(() => []),
+  readAllLocalGifts: (...a) => mockStorage.getAllLocalGifts(...a),
   saveGiftLocal: (...a) => mockStorage.saveGiftLocal(...a),
   updateGiftLocal: (...a) => mockStorage.updateGiftLocal(...a),
 }));
@@ -199,6 +200,139 @@ describe('giftContext — active gift restore', () => {
     expect(persisted.encryptedText).toBe('ENCRYPTED_CIPHERTEXT');
     expect('restoreKey' in persisted).toBe(false);
     expect(JSON.stringify(persisted)).not.toContain(mockMnemonic);
+  });
+});
+
+// APPS-F40: only a restore that finished may stop the next visit from trying.
+describe('giftContext — restore is retried until it finishes', () => {
+  const FLAG = 'checkForOutstandingGifts';
+  let flag, local;
+  const cloudGift = uuid => ({
+    uuid,
+    createdBy: 'me-uuid',
+    createdTime: CUTOFF + 1,
+    expireTime: Date.now() + 100000,
+    giftNum: 1002,
+    state: 'Unclaimed',
+  });
+  const savedIds = () =>
+    mockStorage.saveGiftLocal.mock.calls.map(([gift]) => gift.uuid);
+
+  beforeEach(() => {
+    flag = null;
+    local = [];
+    mockAppStatus.didGetToHomepage = true;
+    mockLocal.get.mockImplementation(async () => flag);
+    mockLocal.set.mockImplementation(async (key, value) => {
+      if (key === FLAG) flag = value;
+    });
+    mockStorage.getAllLocalGifts.mockImplementation(async () => [...local]);
+    mockStorage.saveGiftLocal.mockImplementation(async gift => {
+      local.push(gift);
+      return true;
+    });
+  });
+
+  test('a failed fetch is retried on the next visit, then never again', async () => {
+    mockDb.reloadGiftsOnDomesday.mockResolvedValueOnce(null);
+    await mount();
+    expect(flag).not.toBe('true');
+
+    mockDb.reloadGiftsOnDomesday.mockResolvedValue([cloudGift('a')]);
+    await mount();
+    expect(savedIds()).toEqual(['a']);
+    expect(flag).toBe('true');
+
+    await mount();
+    expect(mockDb.reloadGiftsOnDomesday).toHaveBeenCalledTimes(2);
+  });
+
+  test('still retried after a new gift is made, without touching that gift', async () => {
+    mockDb.reloadGiftsOnDomesday.mockResolvedValueOnce(null);
+    await mount();
+    local.push(cloudGift('new'));
+
+    mockDb.reloadGiftsOnDomesday.mockResolvedValue([
+      cloudGift('new'),
+      cloudGift('old'),
+    ]);
+    await mount();
+    expect(savedIds()).toEqual(['old']);
+    expect(mockDb.updateGiftInDatabase).toHaveBeenCalledTimes(1);
+    expect(flag).toBe('true');
+  });
+
+  test('a restore closed midway is finished on the next visit', async () => {
+    mockDb.reloadGiftsOnDomesday.mockReturnValueOnce(new Promise(() => {}));
+    await mount();
+    local.push(cloudGift('a'));
+
+    mockDb.reloadGiftsOnDomesday.mockResolvedValue([
+      cloudGift('a'),
+      cloudGift('b'),
+    ]);
+    await mount();
+    expect(savedIds()).toEqual(['b']);
+  });
+
+  test('a gift whose new link did not reach the cloud is restored again', async () => {
+    mockDb.reloadGiftsOnDomesday.mockResolvedValue([
+      cloudGift('a'),
+      cloudGift('b'),
+    ]);
+    mockDb.updateGiftInDatabase.mockImplementationOnce(async () => false);
+    await mount();
+    expect(savedIds()).toEqual(['b']);
+    expect(flag).toBe('false');
+
+    await mount();
+    expect(savedIds()).toEqual(['b', 'a']);
+    expect(local.every(gift => gift.claimURL)).toBe(true);
+    expect(flag).toBe('true');
+  });
+
+  test('connection lost while the new link uploads: restored again', async () => {
+    mockDb.reloadGiftsOnDomesday.mockResolvedValue([cloudGift('a')]);
+    mockDb.updateGiftInDatabase.mockReturnValueOnce(new Promise(() => {}));
+    await mount();
+    expect(savedIds()).toEqual([]);
+
+    await mount();
+    expect(savedIds()).toEqual(['a']);
+    expect(flag).toBe('true');
+  });
+
+  test('gifts on the device that cannot be read keep their link', async () => {
+    flag = 'false';
+    local.push(cloudGift('shared'));
+    mockDb.reloadGiftsOnDomesday.mockResolvedValue([
+      cloudGift('shared'),
+      cloudGift('old'),
+    ]);
+    const read = mockStorage.getAllLocalGifts.getMockImplementation();
+    mockStorage.getAllLocalGifts.mockRejectedValue(new Error('disk'));
+    await mount();
+    expect(mockDb.updateGiftInDatabase).not.toHaveBeenCalled();
+    expect(flag).toBe('false');
+
+    mockStorage.getAllLocalGifts.mockImplementation(read);
+    await mount();
+    expect(savedIds()).toEqual(['old']);
+    expect(flag).toBe('true');
+  });
+
+  test('an empty account is only checked once', async () => {
+    await mount();
+    expect(flag).toBe('true');
+    await mount();
+    expect(mockDb.reloadGiftsOnDomesday).toHaveBeenCalledTimes(1);
+  });
+
+  test('a device that already has gifts and no flag is left alone', async () => {
+    local.push(cloudGift('mine'));
+    await mount();
+    expect(mockDb.reloadGiftsOnDomesday).not.toHaveBeenCalled();
+    expect(flag).toBe(null);
   });
 });
 

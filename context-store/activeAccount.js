@@ -11,6 +11,7 @@ import {
   retrieveData,
   setLocalStorageItem,
 } from '../app/functions';
+import { readLocalStorageItem } from '../app/functions/localStorage';
 import {
   CUSTODY_ACCOUNTS_STORAGE_KEY,
   CUSTODY_ACCOUNT_NAMES_KEY,
@@ -180,7 +181,9 @@ export const ActiveCustodyAccountProvider = ({ children }) => {
   useEffect(() => {
     async function initializeAccouts() {
       try {
-        const accoutList = await getLocalStorageItem(
+        // Throws when it can't be read: an unread list must not pass for an
+        // empty one, or the restore below would write over it.
+        const accoutList = await readLocalStorageItem(
           CUSTODY_ACCOUNTS_STORAGE_KEY,
         );
         // loadCustodyAccounts decrypts v3 envelopes with the seed-derived key
@@ -305,7 +308,8 @@ export const ActiveCustodyAccountProvider = ({ children }) => {
           profileEmoji: '',
         };
 
-        await createAccount(accountInfo);
+        const created = await createAccount(accountInfo);
+        if (!created.didWork) return { didWork: false, error: created.err };
 
         // Update masterInfoObject with new index (automatically syncs to Firebase)
         await toggleMasterInfoObject({
@@ -588,7 +592,8 @@ export const ActiveCustodyAccountProvider = ({ children }) => {
       if (!didGetToHomepage) return;
       if (hasRunRestore) return;
 
-      if (custodyAccounts.length > 0) {
+      // false = an earlier restore failed, so having accounts doesn't mean done
+      if (custodyAccounts.length > 0 && hasRunRestore !== false) {
         hasAutoRestoreCheckRun.current = true;
         await setLocalStorageItem('hasRunAutoRestore', JSON.stringify(true));
         return;
@@ -603,6 +608,10 @@ export const ActiveCustodyAccountProvider = ({ children }) => {
       if (result?.didWork) {
         await setLocalStorageItem('hasRunAutoRestore', JSON.stringify(true));
       } else {
+        // Not loaded yet is not a failure: the load runs this again.
+        if (hasLoadedCustodyAccountsRef.current) {
+          await setLocalStorageItem('hasRunAutoRestore', JSON.stringify(false));
+        }
         hasAutoRestoreCheckRun.current = false;
       }
     }

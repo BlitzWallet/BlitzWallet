@@ -164,3 +164,59 @@ describe('re-saving an older message keeps the cursor', () => {
     expect(JSON.parse(mockStore[KEY])).toBe(older.timestamp);
   });
 });
+
+// The cursor is where the next download starts: moving it past messages that
+// were not saved loses them for good.
+describe('messages that could not be saved', () => {
+  const at = Date.now() - DAY;
+  const msg = (n, extra) => ({
+    fromPubKey: 'peer',
+    toPubKey: 'me',
+    timestamp: at + n,
+    message: { uuid: `s${n}`, ...extra },
+  });
+  const save = async (...newMessagesList) => {
+    queueSetCashedMessages({ newMessagesList, myPubKey: 'me' });
+    await new Promise(r => setTimeout(r, 50));
+  };
+  const inserted = () =>
+    mockDb.runAsync.mock.calls
+      .filter(([sql]) => /INSERT/.test(sql))
+      .map(([, params]) => params[2]);
+
+  beforeEach(async () => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    mockDb.runAsync.mockReset().mockResolvedValue({});
+    mockDb.execAsync.mockReset().mockResolvedValue();
+    mockDb.getFirstAsync.mockReset().mockResolvedValue(null);
+  });
+
+  it.each([
+    ['the write fails', () => mockDb.runAsync.mockRejectedValueOnce(new Error('database or disk is full'))],
+    // expo-sqlite on web gives the same text for every failed statement
+    ['the write fails on web', () => mockDb.runAsync.mockRejectedValueOnce(new Error('Error finalizing statement'))],
+    ['the commit fails', () => mockDb.execAsync.mockImplementationOnce(async () => {}).mockRejectedValueOnce(new Error('disk I/O error'))],
+  ])('%s: cursor stays, and they go in with the next message', async (_, breakDb) => {
+    breakDb();
+    await save(msg(1), msg(2));
+    expect(mockStore[KEY]).toBe(undefined);
+
+    mockDb.runAsync.mockClear();
+    await save(msg(3));
+    expect(inserted()).toEqual(['s1', 's2', 's3']);
+    expect(JSON.parse(mockStore[KEY])).toBe(at + 3);
+
+    mockDb.runAsync.mockClear();
+    await save(msg(4));
+    expect(inserted()).toEqual(['s4']);
+  });
+
+  it('a broken message is skipped and cannot hold back the others', async () => {
+    mockDb.runAsync.mockRejectedValueOnce(
+      new Error('NOT NULL constraint failed: messagesTable.messageUUID'),
+    );
+    await save(msg(5, { uuid: null }), msg(6));
+    expect(inserted()).toEqual([null, 's6']);
+    expect(JSON.parse(mockStore[KEY])).toBe(at + 6);
+  });
+});

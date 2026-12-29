@@ -74,6 +74,11 @@ jest.mock('react-i18next', () => ({
 
 const mockGetLocalStorageItem = jest.fn();
 const mockSetLocalStorageItem = jest.fn(async () => true);
+const mockReadLocalStorageItem = jest.fn();
+jest.mock('../../app/functions/localStorage', () => ({
+  __esModule: true,
+  readLocalStorageItem: (...a) => mockReadLocalStorageItem(...a),
+}));
 const mockRemoveLocalStorageItem = jest.fn(async () => true);
 const mockRetrieveData = jest.fn(async () => ({ value: null }));
 jest.mock('../../app/functions', () => ({
@@ -172,6 +177,9 @@ beforeEach(() => {
   // provider's other reads (e.g. hasRunAutoRestore, which it JSON.parses)
   // never receive the account-list fixture.
   mockGetLocalStorageItem.mockResolvedValue(null);
+  mockReadLocalStorageItem.mockImplementation(async key =>
+    mockGetLocalStorageItem(key),
+  );
   mockRetrieveData.mockResolvedValue({ value: null });
   mockLoadCustodyAccounts.mockResolvedValue([]);
   mockDeriveAccountMnemonic.mockReset();
@@ -537,6 +545,42 @@ describe('auto-restore completion flag', () => {
     expect(mockSetLocalStorageItem).not.toHaveBeenCalledWith(
       'hasRunAutoRestore',
       JSON.stringify(true),
+    );
+  });
+
+  it('retries a failed restore even after an account was added', async () => {
+    let flag = null;
+    mockGetLocalStorageItem.mockImplementation(async key =>
+      key === 'hasRunAutoRestore' ? flag : null,
+    );
+    mockSetLocalStorageItem.mockImplementation(async (key, value) => {
+      if (key === 'hasRunAutoRestore') flag = value;
+      return true;
+    });
+    mockWriteCustodyAccounts.mockRejectedValue(new Error('disk full'));
+    await mount();
+
+    mockWriteCustodyAccounts.mockReset().mockResolvedValue(true);
+    mockLoadCustodyAccounts.mockResolvedValue([ACCOUNT]);
+    await mount();
+    await flush();
+
+    const [written] = mockWriteCustodyAccounts.mock.calls.at(-1) ?? [[]];
+    expect(written.map(a => a.derivationIndex)).toEqual([undefined, 4]);
+    expect(flag).toBe('true');
+    mockSetLocalStorageItem.mockImplementation(async () => true);
+  });
+
+  // An unread list is not an empty one: restoring over it would replace the
+  // stored accounts, imported seeds included.
+  it('does not restore when the stored list could not be read', async () => {
+    mockReadLocalStorageItem.mockRejectedValue(new Error('storage'));
+    await mount();
+    await flush();
+    expect(mockWriteCustodyAccounts).not.toHaveBeenCalled();
+    expect(mockSetLocalStorageItem).not.toHaveBeenCalledWith(
+      'hasRunAutoRestore',
+      expect.anything(),
     );
   });
 

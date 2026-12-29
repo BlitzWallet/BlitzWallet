@@ -307,8 +307,6 @@ export const saveContributionLocal = async contribution => {
   try {
     const db = await getDatabase();
     const serialized = JSON.stringify(contribution);
-    const { seconds, nanos } = extractCreatedAtTimestamp(contribution);
-
     await db.runAsync(
       `INSERT OR REPLACE INTO ${CONTRIBUTIONS_TABLE}
        (contributionId, poolId, storageObject, createdAtSeconds, createdAtNanos)
@@ -317,8 +315,10 @@ export const saveContributionLocal = async contribution => {
         contribution.contributionId,
         contribution.poolId,
         serialized,
-        seconds,
-        nanos,
+        // Not from the server: must not count as the newest one downloaded, or
+        // older ones still missing here would be skipped.
+        0,
+        0,
       ],
     );
   } catch (err) {
@@ -337,7 +337,9 @@ export const saveContributionsBatch = async contributions => {
     );
 
     try {
-      for (const c of contributions) {
+      // They come newest first. Oldest first, a save that stops midway leaves
+      // only newer ones missing, which the next sync downloads.
+      for (const c of [...contributions].reverse()) {
         const { seconds, nanos } = extractCreatedAtTimestamp(c);
         await statement.executeAsync([
           c.contributionId,
@@ -371,7 +373,12 @@ export const getContributionsForPool = async poolId => {
           return null;
         }
       })
-      .filter(Boolean);
+      .filter(Boolean)
+      .sort(
+        (a, b) =>
+          extractCreatedAtTimestamp(b).seconds -
+          extractCreatedAtTimestamp(a).seconds,
+      );
   } catch (err) {
     console.error('getContributionsForPool error:', err);
     return [];

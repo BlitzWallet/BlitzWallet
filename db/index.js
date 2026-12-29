@@ -9,6 +9,7 @@ import {
   query,
   where,
   getDocs,
+  getDocsFromServer,
   getFirestore,
   getDoc,
   doc,
@@ -928,7 +929,7 @@ export async function reloadGiftsOnDomesday(uuid) {
       where('createdBy', '==', uuid),
     );
 
-    const snapshot = await getDocs(q);
+    const snapshot = await getDocsFromServer(q);
 
     const results = snapshot.docs.map(doc => ({
       id: doc.id,
@@ -938,7 +939,7 @@ export async function reloadGiftsOnDomesday(uuid) {
     return results;
   } catch (e) {
     console.error('Error fetching gifts by creator:', e);
-    return [];
+    return null;
   }
 }
 
@@ -994,12 +995,12 @@ export async function getPoolsByCreator(creatorUUID) {
       collection(db, 'blitzPools'),
       where('creatorUUID', '==', creatorUUID),
     );
-    const snapshot = await getDocs(q);
+    const snapshot = await getDocsFromServer(q);
     return snapshot.docs.map(doc => doc.data());
   } catch (e) {
     console.error('Error fetching pools by creator:', e);
     crashlyticsRecordErrorReport(e.message);
-    return [];
+    return null;
   }
 }
 

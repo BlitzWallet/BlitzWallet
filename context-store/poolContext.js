@@ -220,19 +220,25 @@ export function PoolProvider({ children }) {
       if (isRestoring.current) return;
       isRestoring.current = true;
 
-      // If we already have local pools, just sync latest state
-      if (localPools?.length) {
-        return;
-      }
-
-      // Check if we already attempted restore
+      // true = done, false = started but never finished, null = never started
       const didCheckForPools = JSON.parse(
         await getLocalStorageItem('checkForOutstandingPools'),
       );
       if (didCheckForPools) return;
 
+      // Local pools mean this is not a new device, unless an earlier restore
+      // did not finish
+      if (localPools?.length && didCheckForPools !== false) return;
+
+      await setLocalStorageItem(
+        'checkForOutstandingPools',
+        JSON.stringify(false),
+      );
+
       // Query Firestore for all pools created by this user
       const serverPools = await getPoolsByCreator(masterInfoObject.uuid);
+      // Could not read them, try again next time
+      if (!serverPools) return;
 
       if (!serverPools.length) {
         await setLocalStorageItem(
