@@ -17,6 +17,9 @@ import { firebaseAuth } from '../db/initializeFirebase';
 import { useAppStatus } from './appStatus';
 import { Platform } from 'react-native';
 
+// Longer than the 10 s Firestore takes to fall back to its cache when offline.
+const PRELOAD_TIMEOUT_MS = 12000;
+
 // Initiate context
 const GlobalContextManger = createContext(null);
 
@@ -191,18 +194,27 @@ const GlobalContextProvider = ({ children }) => {
 
   useEffect(() => {
     async function preloadUserData() {
+      let timer;
       try {
         if (firebaseAuth.currentUser) {
-          const collectionData = await getDataFromCollection(
-            'blitzWalletUsers',
-            firebaseAuth.currentUser.uid,
-          );
+          // The loading screen starts nothing until this settles.
+          const collectionData = await Promise.race([
+            getDataFromCollection(
+              'blitzWalletUsers',
+              firebaseAuth.currentUser.uid,
+            ),
+            new Promise(resolve => {
+              timer = setTimeout(resolve, PRELOAD_TIMEOUT_MS);
+            }),
+          ]);
           if (!collectionData) throw new Error('No data returened');
           setPreLoadedUserData({ isLoading: true, data: collectionData });
         } else throw new Error('No user logged in');
       } catch (err) {
         console.log('Error preloading user data');
         setPreLoadedUserData({ isLoading: false, data: null });
+      } finally {
+        clearTimeout(timer);
       }
     }
     preloadUserData();

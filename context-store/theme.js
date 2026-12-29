@@ -12,6 +12,10 @@ import {MODES, SKINS, ACTIVE_SKIN} from '../app/constants/themes';
 // Initiate context
 const ThemeContextManager = createContext(null);
 
+// App.tsx renders nothing until the theme is known, so a read that never answers
+// must not hold the native splash. The defaults shown then are not saved.
+const THEME_READ_TIMEOUT_MS = 5000;
+
 const GlobalThemeProvider = ({children}) => {
   const [theme, setTheme] = useState(null);
   const [darkModeType, setDarkModeType] = useState(null);
@@ -31,6 +35,10 @@ const GlobalThemeProvider = ({children}) => {
   }, []);
 
   useEffect(() => {
+    const fallback = setTimeout(() => {
+      setTheme(prev => prev ?? false);
+      setDarkModeType(prev => prev ?? true);
+    }, THEME_READ_TIMEOUT_MS);
     (async () => {
       const [storedTheme, savedDarkMode] = await Promise.all([
         getLocalStorageItem('colorScheme'),
@@ -42,7 +50,9 @@ const GlobalThemeProvider = ({children}) => {
 
       toggleTheme(theme);
       toggleDarkModeType(darkModeType);
+      clearTimeout(fallback);
     })();
+    return () => clearTimeout(fallback);
   }, []);
 
   // Same mapping as GetThemeColors: theme=true is dark, darkModeType=true is Lights out.

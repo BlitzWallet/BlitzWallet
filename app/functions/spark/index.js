@@ -207,6 +207,8 @@ export const initializeSparkWallet = async (
     retryDelay = 15000, // 15 seconds between retries
     enableRetry = true,
     shouldCancel,
+    // Called with the error of every attempt that will be retried.
+    onAttemptFailed,
   } = options;
 
   for (let attempt = 0; ; attempt++) {
@@ -235,7 +237,9 @@ export const initializeSparkWallet = async (
       }
       // Caller unmounted / no longer wants this wallet: stop the retry loop.
       if (shouldCancel?.()) return { isConnected: false, cancelled: true };
+      onAttemptFailed?.(errMsg(err));
       await new Promise(res => setTimeout(res, retryDelay));
+      if (shouldCancel?.()) return { isConnected: false, cancelled: true };
     }
   }
 };

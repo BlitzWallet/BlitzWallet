@@ -15,10 +15,15 @@ export async function initWallet({
   // globalContactsInformation,
   mnemonic,
   identityPubKey,
+  shouldCancel,
+  onAttemptFailed,
 }) {
   try {
     crashlyticsLogReport('Trying to connect to nodes');
-    const didConnectToSpark = await initializeSparkWallet(mnemonic);
+    const didConnectToSpark = await initializeSparkWallet(mnemonic, true, {
+      shouldCancel,
+      onAttemptFailed,
+    });
 
     let balanceTimedOut = false;
     if (didConnectToSpark.isConnected) {

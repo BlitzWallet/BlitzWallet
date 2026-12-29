@@ -271,9 +271,16 @@ beforeAll(async () => {
 
 beforeEach(() => {
   jest.spyOn(console, 'log').mockImplementation(() => {});
+  // Retry delays run at once. The lock screen's 10 s read limit must not:
+  // clearTimeout can't cancel an immediate, so it would fire after the read.
+  const realSetTimeout = global.setTimeout;
   jest
     .spyOn(global, 'setTimeout')
-    .mockImplementation((fn, _ms, ...args) => setImmediate(fn, ...args));
+    .mockImplementation((fn, ms, ...args) =>
+      ms >= 10000
+        ? realSetTimeout(fn, ms, ...args)
+        : setImmediate(fn, ...args),
+    );
 });
 afterEach(() => jest.restoreAllMocks());
 

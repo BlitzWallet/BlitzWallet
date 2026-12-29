@@ -53,7 +53,7 @@ final class NwcWallet {
     try await sdk.receivePayment(
       request: ReceivePaymentRequest(
         paymentMethod: .bolt11Invoice(
-          description: description, amountSats: amountSats, expirySecs: expirySeconds,
+          description: .memo(memo: description), amountSats: amountSats, expirySecs: expirySeconds,
           paymentHash: nil, receiverIdentityPublicKey: nil, preimage: nil))
     ).paymentRequest
   }

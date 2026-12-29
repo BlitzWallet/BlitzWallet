@@ -358,6 +358,7 @@ jest.mock('@breeztech/breez-sdk-spark-react-native', () => {
       'BitcoinAddress',
       'Bolt11Invoice',
     ),
+    Bolt11InvoiceDescription: union('Memo', 'Hash'),
     ListPaymentsRequest: { create: jest.fn(v => v) },
     defaultConfig: jest.fn(() => ({})),
     defaultServerConfig: jest.fn(() => ({})),

@@ -133,7 +133,10 @@ import { FlashnetProvider } from './context-store/flashnetContext';
 import { AnalyticsNumbersProvider } from './context-store/analyticsContext';
 import { BTCMapProvider } from './context-store/btcMapContext';
 import { SpendAndReplaceProvider } from './context-store/spendAndReplaceContext';
-import { crashlyticsLogReport } from './app/functions/crashlyticsLogs';
+import {
+  crashlyticsLogReport,
+  crashlyticsRecordErrorReport,
+} from './app/functions/crashlyticsLogs';
 const DeepLinkIntentModule = NativeModules.DeepLinkIntentModule;
 // Last URL handled via getInitialURL in this JS context. Belt-and-braces only:
 // getInitialURL runs once per JS context, and this resets on a JS reload, so
@@ -143,6 +146,8 @@ const DeepLinkIntentModule = NativeModules.DeepLinkIntentModule;
 let lastInitialUrl: string | null = null;
 // Pending deep links older than this are discarded instead of replayed.
 const PENDING_DEEP_LINK_MAX_AGE_MS = 10 * 60 * 1000;
+// Foreground time initWallet gets before the retry screen replaces the splash.
+const INIT_TIMEOUT_MS = 20000;
 const WEB_DEV_URL_REGEX =
   /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?([?#].*)?$/i;
 const Stack = createNativeStackNavigator();
@@ -329,7 +334,8 @@ function ResetStack(): JSX.Element | null {
     needsLegacyMigration: boolean;
     isTabInUse: boolean;
     isUpdateRequired: boolean;
-    isStorageUnreadable?: boolean;
+    // 'slow': a read has not answered yet, rather than failed.
+    isStorageUnreadable?: boolean | 'slow';
     isLoaded: boolean | null;
   }>({
     isLoggedIn: null,
@@ -344,7 +350,9 @@ function ResetStack(): JSX.Element | null {
   const { theme, darkModeType } = useGlobalThemeContext();
   const { didGetToHomepage, appState } = useAppStatus();
   useSettlePoolContributions();
-  const { publicKey, setAccountMnemonic } = useKeysContext();
+  const { publicKey, accountMnemoinc, setAccountMnemonic } = useKeysContext();
+  const accountMnemoincRef = useRef(accountMnemoinc);
+  accountMnemoincRef.current = accountMnemoinc;
   const didInitializeSettings = useRef(false);
   const [initAttempt, setInitAttempt] = useState(0);
   const lastBarKeyRef = useRef<string | null>(null);
@@ -924,17 +932,22 @@ function ResetStack(): JSX.Element | null {
     // scope, a rejection here would leave the native splash up forever. Open the
     // gate on the retry screen, never on onboarding: an unread wallet is not a
     // missing one, and onboarding overwrites it. A wallet already loaded keeps
-    // its screens.
+    // its screens, unless it has no lock and auto-lock cleared its seed: only
+    // this read puts that back, and the loading screen would wait for nothing.
     const onInitFailure = async (err: unknown) => {
       console.log('initWallet error', err);
       if (cancelled) return;
       await applyUserLanguage();
       if (cancelled) return;
-      setInitSettings(prev =>
-        prev.isLoaded && !prev.isStorageUnreadable
+      setInitSettings(prev => {
+        const isSeedMissing =
+          prev.isLoggedIn &&
+          !prev.hasSecurityEnabled &&
+          !accountMnemoincRef.current;
+        return prev.isLoaded && !prev.isStorageUnreadable && !isSeedMissing
           ? prev
-          : { ...prev, isStorageUnreadable: true, isLoaded: true },
-      );
+          : { ...prev, isStorageUnreadable: true, isLoaded: true };
+      });
     };
 
     const skipURL = didInitializeSettings.current;
@@ -944,6 +957,23 @@ function ResetStack(): JSX.Element | null {
       cancelled = true;
     };
   }, [appState, initAttempt]);
+
+  // onInitFailure only sees rejections. A native read can also never answer,
+  // which would hold the splash forever. The run is not cancelled: if it lands
+  // later it replaces the retry screen by itself.
+  useEffect(() => {
+    if (initSettings.isLoaded || appState !== 'active') return;
+    const timer = setTimeout(() => {
+      crashlyticsRecordErrorReport('initWallet did not finish within 20s');
+      setInitSettings(prev =>
+        prev.isLoaded
+          ? prev
+          : { ...prev, isStorageUnreadable: 'slow', isLoaded: true },
+      );
+    }, INIT_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [initSettings.isLoaded, appState]);
+
   const navigationTheme = useMemo(
     () => ({
       ...DefaultTheme,
@@ -1007,7 +1037,8 @@ function ResetStack(): JSX.Element | null {
     return (
       <StorageError
         onRetry={() => setInitAttempt(prev => prev + 1)}
-        allowReset
+        // Slow is not broken: don't offer to delete the wallet for it.
+        allowReset={initSettings.isStorageUnreadable !== 'slow'}
       />
     );
   }

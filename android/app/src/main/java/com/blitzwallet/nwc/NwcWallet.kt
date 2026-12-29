@@ -1,6 +1,7 @@
 package com.blitzwallet.nwc
 
 import breez_sdk_spark.BreezSdk
+import breez_sdk_spark.Bolt11InvoiceDescription
 import breez_sdk_spark.Bolt11InvoiceDetails
 import breez_sdk_spark.ConnectRequest
 import breez_sdk_spark.GetInfoRequest
@@ -63,7 +64,9 @@ class NwcWallet private constructor(private val sdk: BreezSdk) {
   suspend fun createInvoice(amountSats: Long, description: String, expirySeconds: Long): String =
     sdk.receivePayment(
       ReceivePaymentRequest(
-        ReceivePaymentMethod.Bolt11Invoice(description, amountSats.toULong(), expirySeconds.toUInt(), null, null, null),
+        ReceivePaymentMethod.Bolt11Invoice(
+          Bolt11InvoiceDescription.Memo(description), amountSats.toULong(), expirySeconds.toUInt(), null, null, null,
+        ),
       ),
     ).paymentRequest
 

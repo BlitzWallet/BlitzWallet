@@ -71,7 +71,7 @@ export default function ConnectingToNodeLoadingScreen() {
   const { theme, tokens } = useGlobalThemeContext();
   const { toggleGlobalContactsInformation } = useGlobalContactsInfo();
   const { toggleGlobalAppDataInformation } = useGlobalAppData();
-  const { screenDimensions, toggleDidGetToHomepage } = useAppStatus();
+  const { screenDimensions, toggleDidGetToHomepage, appState } = useAppStatus();
   const { toggleFiatStats } = useNodeContext();
   const [hasError, setHasError] = useState(null);
   const { t } = useTranslation();
@@ -90,6 +90,30 @@ export default function ConnectingToNodeLoadingScreen() {
   // that resumes after the watchdog fired still applies its cached state (keys,
   // balance, fiat rate), which is what makes the doomsday settings screen useful.
   const didAbortLogin = useRef(false);
+
+  // Auto-lock can replace this screen while a load is stalled. A load that
+  // resumes after that must not restore keys or open Home over the lock screen.
+  const isUnmountedRef = useRef(false);
+  useEffect(() => {
+    isUnmountedRef.current = false;
+    return () => {
+      isUnmountedRef.current = true;
+    };
+  }, []);
+
+  const didWipeRef = useRef(false);
+  const [attempt, setAttempt] = useState(0);
+  // Never runs two loads at once: one still in flight is picked up again (the
+  // watchdog restarts), one that settled is started over.
+  const retryLogin = () => {
+    didAbortLogin.current = false;
+    if (didCompleteRef.current) {
+      didCompleteRef.current = false;
+      didRunConnectionRef.current = null;
+    }
+    setHasError(null);
+    setAttempt(prev => prev + 1);
+  };
 
   const transformedAnimation = getMascatWalkingAnimation(theme);
 
@@ -117,7 +141,10 @@ export default function ConnectingToNodeLoadingScreen() {
         // and route params are gone after a restart, so without it the partially
         // wiped previous wallet would proceed into the new account.
         const wipeArmed = await isWipeInProgress();
-        if (route.params?.shouldWipeLocalData || wipeArmed) {
+        if (
+          !didWipeRef.current &&
+          (route.params?.shouldWipeLocalData || wipeArmed)
+        ) {
           if (wipeArmed) {
             crashlyticsLogReport(
               'Re-running wipe: marker armed from a previous failed wipe',
@@ -127,6 +154,7 @@ export default function ConnectingToNodeLoadingScreen() {
           crashlyticsLogReport('Wiping previous wallet local data before init');
           // Best attempt a wipe, do not block login this is cosmetic and an edge case issue
           await wipeLocalWalletData();
+          didWipeRef.current = true;
 
           // Small settle so re-created DB handles / dropped tables quiesce
           // before the parallel init + cache reads below touch them.
@@ -148,6 +176,7 @@ export default function ConnectingToNodeLoadingScreen() {
           initializeAllDatabases(),
         ]);
 
+        if (isUnmountedRef.current) return;
         crashlyticsLogReport('Derived keys and db ready');
         phaseRef.current = 'loading user settings + cached balance/txs';
 
@@ -190,6 +219,7 @@ export default function ConnectingToNodeLoadingScreen() {
           crashlyticsLogReport('Loaded users settings from firebase');
         }
 
+        if (isUnmountedRef.current) return;
         // causes error in firebase let acync wait
         //https://github.com/firebase/firebase-ios-sdk/issues/15974#issuecomment-4155423268
         //https://github.com/firebase/firebase-ios-sdk/pull/15991
@@ -221,7 +251,7 @@ export default function ConnectingToNodeLoadingScreen() {
           setTimeout(resolve, Math.round(minDuration - elapsed)),
         );
 
-        if (didAbortLogin.current) return;
+        if (didAbortLogin.current || isUnmountedRef.current) return;
         toggleDidGetToHomepage(true);
         // Idempotent + dispatched through the container (not this instance's
         // possibly-stale navigation prop): if a duplicate instance already
@@ -238,6 +268,7 @@ export default function ConnectingToNodeLoadingScreen() {
         startExitEngine(accountMnemoinc).catch(() => {});
       } catch (err) {
         console.log('intializatiion error', err);
+        if (isUnmountedRef.current) return;
         // a displaced web tab must never run exit passes beside the owning tab
         if (!isTabConflictError(err)) {
           startExitEngine(accountMnemoinc).catch(() => {});
@@ -298,6 +329,7 @@ export default function ConnectingToNodeLoadingScreen() {
     masterInfoObject,
     accountMnemoinc,
     expectedMnemonicHash,
+    attempt,
   ]);
 
   // Safety valve for the WHOLE login process, not just the seed gate.
@@ -312,11 +344,13 @@ export default function ConnectingToNodeLoadingScreen() {
   //
   // Keying off didCompleteRef instead means no reachable path can spin forever —
   // any stall lands on the recoverable error UI below, which carries the doomsday
-  // settings button and the recovery link. Deps are empty (t is read through a
-  // ref) so an i18n language change can't restart the timer.
+  // settings button, Try again and the recovery link. t is read through i18next
+  // so a language change can't restart the timer. Only foreground time counts:
+  // the network is suspended in the background, so a trip away is not a stall.
   useEffect(() => {
+    if (appState !== 'active') return;
     const timer = setTimeout(() => {
-      if (didCompleteRef.current) return;
+      if (didCompleteRef.current || didAbortLogin.current) return;
       didAbortLogin.current = true;
       crashlyticsRecordErrorReport(
         `Login watchdog fired after 45s. Last phase reached: ${phaseRef.current}`,
@@ -329,7 +363,7 @@ export default function ConnectingToNodeLoadingScreen() {
       });
     }, 45000);
     return () => clearTimeout(timer);
-  }, []);
+  }, [appState, attempt]);
 
   return (
     <GlobalThemeView useStandardWidth={true}>
@@ -364,22 +398,28 @@ export default function ConnectingToNodeLoadingScreen() {
               />
             </View>
             <CustomButton
-              textContent={
-                hasError.reloadOnRetry
-                  ? t('constants.retry')
-                  : t('constants.recover')
-              }
+              textContent={t('constants.retry')}
               size={'regular'}
               actionFunction={
                 hasError.reloadOnRetry
                   ? () => window.location.reload()
-                  : () =>
-                      openWebBrowser({
-                        navigate,
-                        link: 'https://recover.blitzwalletapp.com/',
-                      })
+                  : retryLogin
               }
             />
+            {!hasError.reloadOnRetry && (
+              <CustomButton
+                textContent={t('constants.recover')}
+                size={'regular'}
+                tone={'secondary'}
+                buttonStyles={styles.recoverButton}
+                actionFunction={() =>
+                  openWebBrowser({
+                    navigate,
+                    link: 'https://recover.blitzwalletapp.com/',
+                  })
+                }
+              />
+            )}
           </Animated.View>
         ) : (
           <Animated.View
@@ -426,4 +466,5 @@ const styles = StyleSheet.create({
   centered: { flex: 1, alignItems: 'center', paddingTop: 166 },
   title: { marginTop: 28, textAlign: 'center' },
   subtitle: { marginTop: 8, textAlign: 'center' },
+  recoverButton: { marginTop: 10 },
 });

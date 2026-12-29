@@ -142,3 +142,20 @@ test('a method switch that lands behind the lock screen changes the lock', async
   expect(await recheck('BiometricLock')).toBe(false);
   expect(has(renderer, 'BiometricLock')).toBe(true);
 });
+
+test('a read that never answers shows retry without offering a reset, and still opens if it lands', async () => {
+  jest.useFakeTimers();
+  try {
+    let land;
+    mockReadLoginState.mockImplementation(() => new Promise(r => (land = r)));
+    const renderer = await mount({});
+    await act(async () => jest.advanceTimersByTimeAsync(10000));
+    expect(
+      renderer.root.findByType('StorageErrorScreen').props.allowReset,
+    ).toBe(false);
+    await act(async () => land({ settings: { isBiometricEnabled: false } }));
+    expect(has(renderer, 'PinLock')).toBe(true);
+  } finally {
+    jest.useRealTimers();
+  }
+});

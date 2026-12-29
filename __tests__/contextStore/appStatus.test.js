@@ -178,3 +178,31 @@ describe('AppStatusProvider network monitoring', () => {
     }
   });
 });
+
+describe('AppStatusProvider app state', () => {
+  // The state can change after the first render reads it and before the effect
+  // subscribes. App.tsx waits for 'active' to start, so losing it means the
+  // native splash never comes down.
+  it('catches a change that lands before the listener is attached', async () => {
+    const prevAppState = AppState.currentState;
+    AppState.currentState = 'background';
+    let latest;
+    function Probe() {
+      latest = useAppStatus().appState;
+      AppState.currentState = 'active';
+      return null;
+    }
+    try {
+      await act(async () => {
+        renderer = ReactTestRenderer.create(
+          <AppStatusProvider>
+            <Probe />
+          </AppStatusProvider>,
+        );
+      });
+      expect(latest).toBe('active');
+    } finally {
+      AppState.currentState = prevAppState;
+    }
+  });
+});

@@ -15,6 +15,9 @@ import { useTranslation } from 'react-i18next';
 // on this version every older wallet counts as uncertain, and nearly all of them
 // open with the method shown.
 const TRIES_BEFORE_OTHER_METHOD = 3;
+// Nothing is on screen until the read lands, so one that hangs shows the retry
+// screen. If it lands after that, the lock screen still opens.
+const READ_TIMEOUT_MS = 10000;
 
 export default function AdminLogin(props) {
   const initialSettings = props.route.params;
@@ -44,6 +47,7 @@ export default function AdminLogin(props) {
 // are a snapshot that an auto-lock right after a method switch can find stale.
 function NativeLock({ initialSettings, contentWidth }) {
   const [settings, setSettings] = useState(null);
+  // false, true, or 'slow' when the read has not answered.
   const [isUnreadable, setIsUnreadable] = useState(false);
   const [isMethodUncertain, setIsMethodUncertain] = useState(false);
   // Stays on once set, so the way back remains after switching.
@@ -66,6 +70,16 @@ function NativeLock({ initialSettings, contentWidth }) {
     load();
   }, [load]);
 
+  const isLoading = !settings;
+  useEffect(() => {
+    if (!isLoading) return;
+    const timer = setTimeout(
+      () => setIsUnreadable(prev => prev || 'slow'),
+      READ_TIMEOUT_MS,
+    );
+    return () => clearTimeout(timer);
+  }, [isLoading]);
+
   // A switch still being saved when the auto-lock fired lands behind this
   // screen. A failed unlock asks here before it counts as a wrong PIN.
   const didLoginMethodChange = async () => {
@@ -87,7 +101,10 @@ function NativeLock({ initialSettings, contentWidth }) {
     if (count >= TRIES_BEFORE_OTHER_METHOD) setHasFailedTries(true);
   };
 
-  if (isUnreadable) return <StorageError onRetry={load} allowReset />;
+  if (isUnreadable)
+    return (
+      <StorageError onRetry={load} allowReset={isUnreadable !== 'slow'} />
+    );
 
   return (
     <GlobalThemeView useStandardWidth={true}>
