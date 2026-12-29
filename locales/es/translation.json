@@ -369,6 +369,7 @@
       "goodAfternoon": "Buenas tardes",
       "goodEvening": "Buenas noches",
       "biometricsResetTitle": "No pudimos verificar tus datos biométricos",
+      "unreadableResetTitle": "Es posible que los datos de tu cartera estén dañados",
       "removeWalletLabel": "Eliminar la cartera de este dispositivo"
     },
     "passwordPage": {
@@ -1588,6 +1589,7 @@
       "loadingMessage": "Buscando contacto...",
       "profileImage": "Cargando foto de perfil...",
       "blitzUsers": "Usuarios de Blitz",
+      "searchError": "No se pudo buscar",
       "noProfilesHint": "Comprueba la ortografía o busca su dirección Lightning.",
       "lightningAddress": "Dirección Lightning",
       "noName": "Sin nombre",
@@ -1720,6 +1722,7 @@
         "theySentYou": "{{name}} te envió",
         "youPaid": "Pagaste a {{name}}",
         "paymentFrom": "Pago de {{name}}",
+        "youRequested": "Solicitaste {{amount}}",
         "waitingToArrive": "Esperando que llegue"
       },
       "viewAllGiftCards": {
@@ -1915,6 +1918,7 @@
       "text5": "El dispositivo no tiene un perfil biométrico. Crea uno en configuración para continuar.",
       "text6": "Error al iniciar sesión con biometría",
       "text7": "El dispositivo no admite inicio de sesión biométrico",
+      "switchUnconfirmed": "No pudimos confirmar el cambio. Cierra y vuelve a abrir la app y prueba primero el método nuevo.",
       "unsuccessfulLoginSwitch": "No se puede cambiar el tipo de inicio de sesión",
       "toggleSecurityModeError": "Ocurrió un error al cambiar tu configuración de seguridad. Intenta de nuevo.",
       "noBiometricsError": "El dispositivo no admite inicio de sesión biométrico",
@@ -2343,14 +2347,6 @@
       }
     },
     "accountComponents": {
-      "homepage": {
-        "addNewAccount": "Agregar",
-        "swap": "Transferir",
-        "viewSeed": "Ver frase de recuperación",
-        "editAccount": "Editar cuenta",
-        "swapAccountError": "Necesitas al menos dos cuentas para hacer una transferencia.",
-        "noAccountsFound": "No se encontraron cuentas que coincidan con tu búsqueda."
-      },
       "accountPaymentPage": {
         "noAmountError": "Por favor ingresa una cantidad para transferir",
         "noAccountError": "Por favor selecciona una cuenta desde la cual transferir fondos",
@@ -2371,7 +2367,6 @@
       "createAccountPage": {
         "editTitle": "Editar cuenta",
         "updateTitle": "Actualizar cuenta",
-        "cannotDeleteActiveAccountError": "No puedes eliminar la cuenta activa. Por favor selecciona otra antes de borrarla.",
         "deleteAccountConfirmation": "¿Estás seguro de que quieres eliminar esta cuenta?",
         "nameTakenError": "Este nombre ya está en uso. Por favor usa un nombre de cuenta diferente."
       },
@@ -2388,21 +2383,7 @@
         "showRecoveryPhraseLabel": "Mostrar frase de recuperación",
         "lightningAddressLabel": "Dirección de la cuenta",
         "removeAccountLabel": "Eliminar cuenta",
-        "activeAccountError": "No puedes eliminar la cuenta activa actualmente. Por favor, cambia a una cuenta diferente antes de eliminar esta.",
-        "account_pin": "Fijar cuenta",
-        "account_unpin": "Desfijar cuenta",
-        "pin_account_info": "Cuando fijas una cuenta, aparece en la página principal de Configuración, lo que facilita cambiar rápidamente entre tu cuenta principal y la cuenta fijada.",
-        "accountTypeLabel": "Tipo de cuenta",
-        "accountType_derived": "Derivada",
-        "accountType_imported": "Importada",
-        "accountType_main": "Principal",
-        "accountType_nwc": "Wallet Connect",
-        "accountTypeDerivedInfo": "Esta cuenta se crea a partir de tu frase de recuperación de Blitz y se restaurará cuando restaures tu billetera Blitz.",
-        "accountTypeImportedInfo": "Esta cuenta tiene su propia frase semilla y no se restaurará cuando restaures tu billetera Blitz. Guarda su frase de recuperación en un lugar seguro.",
-        "accountTypeNwcInfo": "Esta es tu cuenta de Wallet Connect. La usan las aplicaciones conectadas a Blitz y siempre se puede restaurar desde tu frase de recuperación principal de Blitz.",
         "balanceLabel": "Saldo",
-        "activeLabel": "Cuenta activa",
-        "activateButton": "Activar cuenta",
         "addMoneyButton": "Añadir dinero",
         "withdrawMoneyButton": "Retirar",
         "viewActivityLabel": "Ver el historial de la cuenta",
@@ -2447,10 +2428,6 @@
         "errorMessage": "Error al restaurar la cuenta",
         "restoringLabel": "Restaurando…",
         "subtitle": "Cuentas que eliminaste y que tu frase de recuperación puede recuperar."
-      },
-      "selectAltAccount": {
-        "from": "Selecciona la cuenta desde la que quieres enviar.",
-        "to": "Selecciona la cuenta en la que quieres recibir."
       },
       "removeAccountPage": {
         "title": "Eliminar cuenta",

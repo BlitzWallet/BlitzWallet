@@ -9,15 +9,48 @@ import { crashlyticsLogReport } from '../../../../functions/crashlyticsLogs';
 import { useSparkWallet } from '../../../../../context-store/sparkContext';
 import { useTranslation } from 'react-i18next';
 import { getAllSparkTransactions } from '../../../../functions/spark/transactions';
-import { formatBalanceAmount } from '../../../../functions';
-import { useGlobalContextProvider } from '../../../../../context-store/context';
 import formatDate from '../../../../functions/formatDate';
+import formatTokensNumber from '../../../../functions/lrc20/formatTokensBalance';
+import { USDB_TOKEN_ID } from '../../../../constants';
+import { isOrchestraSwapFailed } from '../../../../functions/spark/orchestraLightning';
+
+// Text others control (payer notes, token tickers): a leading = + - @ would run
+// as a formula.
+const escapeFormula = text => String(text).replace(/^[=+\-@\t\r]/, "'$&");
+
+// [amount, currency] for a row. Token rows store base units, not sats. Amounts
+// are plain numbers: grouped ones ("12 500") open as text in spreadsheets.
+function exportAmount(details, tokens) {
+  if (!details.isLRC20Payment) return [Number(details.amount) || 0, 'SAT'];
+
+  const id = details.LRC20Token;
+  // A token that is no longer held can be missing from the wallet's list.
+  const saved = tokens?.[id]?.tokenMetadata || details.tokenMetadata;
+  const decimals = saved?.decimals ?? (id === USDB_TOKEN_ID ? 6 : null);
+  // Unknown scale: keep the stored number and say so instead of guessing.
+  if (decimals === null) return [details.amount, `${id} (base units)`];
+
+  return [
+    formatTokensNumber(details.amount, decimals),
+    id === USDB_TOKEN_ID
+      ? 'USDB'
+      : escapeFormula(saved.tokenTicker || saved.ticker || id),
+  ];
+}
+
+// Same wording and rules as the transaction sheet (expandedTxPage).
+function exportStatus(tx, t) {
+  if (tx.paymentStatus === 'pending') return t('transactionLabelText.pending');
+  if (tx.paymentStatus === 'failed' || isOrchestraSwapFailed(tx))
+    return t('transactionLabelText.failed');
+  return t('transactionLabelText.successful');
+}
 
 // Builds the CSV of every Spark tx and opens the share sheet. Resolves null
 // when there is nothing to export.
 export async function exportTransactionsCsv({
   accountId,
-  masterInfoObject,
+  tokens,
   t,
 }) {
   const allTxs = await getAllSparkTransactions({
@@ -31,8 +64,10 @@ export async function exportTransactionsCsv({
       t('wallet.exportTransactions.description'),
       t('wallet.exportTransactions.date'),
       t('wallet.exportTransactions.txFees'),
-      t('wallet.exportTransactions.amount'),
+      t('constants.amount'),
+      t('settings.posPath.settings.currency'),
       t('wallet.exportTransactions.sent/received'),
+      t('screens.inAccount.expandedTxPage.status'),
     ],
   ];
 
@@ -49,15 +84,15 @@ export async function exportTransactionsCsv({
       const formattedTx = [
         tx.paymentType,
         txDetails.description
-          ? // Payer-supplied text: a leading = + - @ would run as a formula.
-            String(txDetails.description).replace(/^[=+\-@\t\r]/, "'$&")
+          ? escapeFormula(txDetails.description)
           : t('constants.noDescription'),
         formatDate(txDate, 'sortable'),
-        formatBalanceAmount(txDetails.fee, undefined, masterInfoObject),
-        formatBalanceAmount(txDetails.amount, undefined, masterInfoObject),
+        Number(txDetails.fee) || 0,
+        ...exportAmount(txDetails, tokens),
         txDetails.direction === 'OUTGOING'
           ? t('constants.sent')
           : t('constants.received'),
+        exportStatus(tx, t),
       ];
       formatedData.push(formattedTx);
     } catch (err) {
@@ -81,7 +116,6 @@ export default function ConfirmExportPayments({
   startExport,
   handleBackPressFunction,
 }) {
-  const { masterInfoObject } = useGlobalContextProvider();
   const navigate = useNavigation();
   const { sparkInformation } = useSparkWallet();
   const { tokens } = GetThemeColors();
@@ -92,7 +126,7 @@ export default function ConfirmExportPayments({
       try {
         const response = await exportTransactionsCsv({
           accountId: sparkInformation.identityPubKey,
-          masterInfoObject,
+          tokens: sparkInformation.tokens,
           t,
         });
         if (!response) return;
@@ -118,11 +152,10 @@ export default function ConfirmExportPayments({
       }
     }, 1000);
   }, [
-    masterInfoObject.thousandsSeperator,
-    masterInfoObject.userSelectedLanguage,
     handleBackPressFunction,
     navigate,
     sparkInformation.identityPubKey,
+    sparkInformation.tokens,
     t,
   ]);
 

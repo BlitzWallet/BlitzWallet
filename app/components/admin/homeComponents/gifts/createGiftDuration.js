@@ -97,6 +97,7 @@ export default function CreateGiftDuration(props) {
     useUserBalanceContext();
   const { poolInfoRef, swapLimits } = useFlashnet();
   const {
+    giftsArray,
     saveGiftToCloud,
     bulkSaveGiftsToCloud,
     deleteGiftFromCloudAndLocal,
@@ -149,7 +150,14 @@ export default function CreateGiftDuration(props) {
   const isGiftValid = !!totalSatAmount && !fundingError;
   const shouldSimulate = needsSwap && isGiftValid;
 
-  const currentDerivedGiftIndex = masterInfoObject.currentDerivedGiftIndex || 1;
+  // Next free index. Older versions could keep a funded gift without advancing
+  // the saved counter, so also skip past every gift on this device.
+  const currentDerivedGiftIndex = Math.max(
+    masterInfoObject.currentDerivedGiftIndex || 1,
+    ...giftsArray.map(
+      gift => (gift.giftNum || 0) - STARTING_INDEX_FOR_GIFTS_DERIVE + 1,
+    ),
+  );
 
   const handleSelectProcess = useCallback(value => {
     setDuration(value);
@@ -353,7 +361,11 @@ export default function CreateGiftDuration(props) {
         );
       }
 
-      // A swap needs its quote before anything is saved or reserved.
+      toggleMasterInfoObject({
+        currentDerivedGiftIndex: currentDerivedGiftIndex + giftQuantity,
+      });
+
+      // A swap needs its quote before anything is saved.
       const simulation = needsSwap ? await simulationPromiseRef.current : null;
       if (needsSwap && !simulation)
         throw new Error(t('screens.inAccount.giftPages.createGift.swapError'));
@@ -435,13 +447,13 @@ export default function CreateGiftDuration(props) {
     });
 
     if (!paymentResponse.didWork) {
+      if (paymentResponse.outcome === 'unknown')
+        throw new Error(
+          t('screens.inAccount.confirmTxPage.statusUnknownMessage'),
+        );
       await deleteGiftFromCloudAndLocal(giftData.storageObject.uuid);
       throw new Error(t('errormessages.paymentError'));
     }
-
-    toggleMasterInfoObject({
-      currentDerivedGiftIndex: currentDerivedGiftIndex + 1,
-    });
 
     setLoadingMessage('');
     navigate.navigate('GiftConfirmation', {
@@ -480,11 +492,6 @@ export default function CreateGiftDuration(props) {
 
       allGiftData.forEach(g => savedGiftIds.push(g.storageObject.uuid));
 
-      // Reserve the derive-index range before any network call: docs that end
-      // up funded (or unknown) must never have their index reused.
-      toggleMasterInfoObject({
-        currentDerivedGiftIndex: currentDerivedGiftIndex + N,
-      });
       // Only docs still 'planned' (nothing sent) may be deleted on failure.
       const markSendStarted = id => {
         const idx = savedGiftIds.indexOf(id);

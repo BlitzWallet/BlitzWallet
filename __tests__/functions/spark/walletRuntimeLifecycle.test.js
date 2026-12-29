@@ -54,3 +54,32 @@ test('borrow re-arms the TTL, and close destroys signers + SDK', async () => {
     jest.useRealTimers();
   }
 });
+
+// Breez 0.32 takes a Bolt11InvoiceDescription, not a string: a bare string
+// throws inside the native converter and no invoice can be created.
+test('bolt11 receive wraps the description in a Memo', async () => {
+  const { publicKeyHex: id } = await deriveSparkIdentityKey(MNEMONIC, 1);
+  const receivePayment = jest.fn(async () => ({
+    paymentRequest: 'lnbc1',
+    fee: 0n,
+  }));
+  connect.mockResolvedValue({
+    getInfo: jest.fn(async () => ({ identityPubkey: id })),
+    addEventListener: jest.fn(async () => 'listener'),
+    removeEventListener: jest.fn(async () => {}),
+    disconnect: jest.fn(async () => {}),
+    receivePayment,
+  });
+  const handle = await acquire(MNEMONIC, { mode: 'client' });
+  for (const [description, memo] of [
+    ['coffee', 'coffee'],
+    [undefined, ''],
+  ]) {
+    await handle.receive({ type: 'bolt11Invoice', description });
+    const { paymentMethod } = receivePayment.mock.lastCall[0];
+    expect(paymentMethod.inner.description).toMatchObject({
+      tag: 'Memo',
+      inner: { memo },
+    });
+  }
+});

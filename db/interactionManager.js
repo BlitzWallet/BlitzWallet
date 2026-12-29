@@ -43,7 +43,6 @@ const PRESET_LOCAL_DATA = {
   defaultSpendToken: 'bitcoin',
   thousandsSeperator: 'space',
   enabledLiquidAutoSwap: true,
-  pinnedAccounts: [],
   monthlyBudget: null,
   bitrefillEmail: '',
   hideSmallPaymentsHomepage: false,

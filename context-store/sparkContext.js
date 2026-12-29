@@ -1193,12 +1193,20 @@ const SparkWalletProvider = ({ children }) => {
 
   // This function connects to the spark node and sets the session up
 
+  // Bumped by every connect that starts or succeeds. Home offers Retry while
+  // the login connect is still retrying, so two can overlap: a superseded one
+  // stops retrying, and its failure must not undo the other's connection.
+  const connectIdRef = useRef(0);
   const connectToSparkWallet = useCallback(
     async identityPubKey => {
+      const connectId = ++connectIdRef.current;
       // A connect outlived by a logout must not write the old wallet back,
       // and its slow read (up to 10 s) must not overwrite a newer balance the
       // engine committed meanwhile.
       const startAuthKey = authResetKeyRef.current;
+      const isSuperseded = () =>
+        authResetKeyRef.current !== startAuthKey ||
+        connectIdRef.current !== connectId;
       const startVersion = getBalanceEngine().version();
       const setIfCurrent = update =>
         setSparkInformation(prev => {
@@ -1213,11 +1221,25 @@ const SparkWalletProvider = ({ children }) => {
         // globalContactsInformation,
         mnemonic: currentMnemonicRef.current || currentWalletMnemoinc,
         identityPubKey,
+        shouldCancel: isSuperseded,
+        // The retries run for minutes. Report the first failure so Home shows
+        // the saved balance and a Retry meanwhile; a retry that lands clears it.
+        onAttemptFailed: attemptError => {
+          if (isSuperseded()) return;
+          setSparkInformation(prev =>
+            prev.didConnect ? prev : { ...prev, didConnect: false },
+          );
+          setSparkConnectionError(attemptError);
+        },
       });
       if (authResetKeyRef.current !== startAuthKey)
         return { didWork: false, error: 'Logged out during connect' };
       // lastConnectedTimeRef.current = Date.now();
-      if (!didWork) {
+      if (didWork) {
+        connectIdRef.current += 1;
+      } else if (isSuperseded()) {
+        return { didWork: !!sparkInfoRef.current.didConnect, error };
+      } else {
         setSparkInformation(prev => ({ ...prev, didConnect: false }));
         setSparkConnectionError(error);
         console.log('Error connecting to spark wallet:', error);

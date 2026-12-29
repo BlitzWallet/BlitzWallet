@@ -103,6 +103,7 @@ jest.mock('../../../app/functions/localStorage', () => {
   return {
     __store: store,
     getLocalStorageItem: jest.fn(async key => store.get(key) ?? null),
+    readLocalStorageItem: jest.fn(async key => store.get(key) ?? null),
     setLocalStorageItem: jest.fn(async (key, value) => {
       store.set(key, value);
       return true;

@@ -51,6 +51,38 @@ describe('web expo-secure-store shim', () => {
     writes.forEach(c => expect(c.options).toEqual({ durability: 'strict' }));
   });
 
+  it('reopens the database after a failed connection', async () => {
+    const working = global.indexedDB.open;
+    global.indexedDB.open = () => {
+      const req = { error: new Error('connection lost') };
+      setTimeout(() => req.onerror());
+      return req;
+    };
+    await expect(store.getItemAsync('k')).rejects.toThrow('connection lost');
+    global.indexedDB.open = working;
+    await expect(store.getItemAsync('k')).resolves.toBeNull();
+  });
+
+  it('reopens once when the cached connection has died', async () => {
+    await store.setItemAsync('k', 'v');
+    jest.resetModules();
+    let opens = 0;
+    const working = global.indexedDB.open;
+    global.indexedDB.open = () => {
+      const req = working();
+      if (opens++ === 0) {
+        req.result = {
+          transaction() {
+            throw new Error('InvalidStateError');
+          },
+        };
+      }
+      return req;
+    };
+    const fresh = require('../web-shims/expo-secure-store');
+    await expect(fresh.getItemAsync('k')).resolves.toBe('v');
+  });
+
   it('still round-trips values', async () => {
     await store.setItemAsync('k', 'v');
     expect(await store.getItemAsync('k')).toBe('v');

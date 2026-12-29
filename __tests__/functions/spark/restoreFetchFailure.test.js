@@ -9,6 +9,7 @@
 const mockListPayments = jest.fn();
 const mockMarkFullPassDone = jest.fn();
 const mockSync = jest.fn();
+const mockProject = jest.fn();
 
 jest.mock('../../../app/functions/spark', () => ({
   querySparkHodlLightningPayments: jest.fn(),
@@ -26,7 +27,7 @@ jest.mock('../../../app/functions/spark/paymentIngest', () => ({
   isStuckPendingLightning: jest.fn(),
   getMigrationMarker: jest.fn().mockResolvedValue({ fullPassDone: false }),
   markFullPassDone: (...a) => mockMarkFullPassDone(...a),
-  projectBreezPayments: jest.fn().mockResolvedValue({ written: 0, records: [] }),
+  projectBreezPayments: (...a) => mockProject(...a),
 }));
 
 jest.mock('../../../app/functions/spark/transactions', () => ({
@@ -46,19 +47,21 @@ const {
 
 const ACCOUNT_ID = 'acc-1';
 
-function runRestore() {
+function runRestore(options) {
   return fullRestoreSparkState({
     sparkAddress: 'sparkAddr',
     isSendingPayment: false,
     mnemonic: 'seed words',
     identityPubKey: ACCOUNT_ID,
     isInitialRestore: true,
+    ...options,
   });
 }
 
 describe('fullRestoreSparkState — restore-complete gating', () => {
   beforeEach(() => {
     mockSync.mockResolvedValue({ timedOut: false });
+    mockProject.mockResolvedValue({ written: 0, records: [] });
   });
 
   afterEach(() => {
@@ -91,6 +94,39 @@ describe('fullRestoreSparkState — restore-complete gating', () => {
     mockListPayments.mockResolvedValue([]);
 
     await expect(runRestore()).resolves.toBe(false);
+    expect(mockMarkFullPassDone).not.toHaveBeenCalled();
+  });
+
+  // Marking it would make later passes stop at the first known page, so a page
+  // deeper down that was not saved would stay missing for good.
+  it('fails, without marking, when a page could not be saved', async () => {
+    mockListPayments.mockResolvedValue([{ timestamp: 1 }]);
+    mockProject.mockResolvedValue({ written: 0, records: [{ id: 'a' }] });
+
+    await expect(runRestore()).resolves.toBe(false);
+    expect(mockMarkFullPassDone).not.toHaveBeenCalled();
+  });
+
+  it('stops at the page that could not be saved, then finishes next time', async () => {
+    const page = n => Array.from({ length: n }, () => ({ timestamp: 1 }));
+    mockListPayments.mockImplementation(async ({ offset }) =>
+      page(offset < 300 ? 100 : 5),
+    );
+    mockProject.mockResolvedValue({ written: 0, records: [{ id: 'a' }] });
+    await expect(runRestore()).resolves.toBe(false);
+    expect(mockListPayments).toHaveBeenCalledTimes(1);
+
+    mockProject.mockResolvedValue({ written: 1, records: [{ id: 'a' }] });
+    await expect(runRestore()).resolves.toBe(4);
+    expect(mockListPayments).toHaveBeenCalledTimes(5);
+    expect(mockMarkFullPassDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not mark a pass that skipped sends because one was in flight', async () => {
+    mockListPayments.mockResolvedValue([{ timestamp: 1 }]);
+    mockProject.mockResolvedValue({ written: 1, records: [{ id: 'a' }] });
+
+    await expect(runRestore({ isSendingPayment: true })).resolves.toBe(1);
     expect(mockMarkFullPassDone).not.toHaveBeenCalled();
   });
 

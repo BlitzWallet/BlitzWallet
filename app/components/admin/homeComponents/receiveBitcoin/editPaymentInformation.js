@@ -21,7 +21,6 @@ import TopBar, {
 } from '../../../../functions/CustomElements/redesign/TopBar';
 import AmountHero from '../../../../functions/CustomElements/redesign/AmountHero';
 import BudgetCurrencyButton from '../../../../functions/CustomElements/redesign/CurrencyButton';
-import { useActiveCustodyAccount } from '../../../../../context-store/activeAccount';
 import { useNodeContext } from '../../../../../context-store/nodeContext';
 import useDisplayUsdRate from '../../../../hooks/useDisplayUsdRate';
 import { crashlyticsLogReport } from '../../../../functions/crashlyticsLogs';
@@ -53,7 +52,6 @@ export default function EditReceivePaymentInformation(props) {
   const { t } = useTranslation();
   const { width } = useWindowDimensions();
   const contentWidth = Math.min(width, MAX_WEB_CONTENT_WIDTH) - 40;
-  const { isUsingAltAccount } = useActiveCustodyAccount();
   const fromPage = props.route.params.from;
   const receiveType = props.route.params.receiveType;
   const initialDescription = props.route.params.description || '';
@@ -141,13 +139,13 @@ export default function EditReceivePaymentInformation(props) {
   const finalDescription = paymentDescription;
 
   // Under the swap minimum the invoice page falls back to the any-amount
-  // Lightning address, which only works without a note on the main account.
+  // Lightning address, which only works without a note.
   const cannotRequest =
     receiveType.toLowerCase() === 'lightning' &&
     endReceiveType === 'USD' &&
     requestedSatAmount > 0 &&
     requestedSatAmount < MIN_BTC_USD_AMOUNT_RECEIVEPAGE &&
-    (!!paymentDescription || isUsingAltAccount);
+    !!paymentDescription;
 
   const openPicker = useCallback(() => {
     keyboardNavigate(() =>

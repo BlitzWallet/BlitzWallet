@@ -1,4 +1,5 @@
 import {
+  findReceivedPayment,
   isIncomingPaymentClaim,
   receivedAmount,
 } from '../../app/components/admin/homeComponents/contacts/internalComponents/contactsTransactions';
@@ -39,5 +40,42 @@ describe('contact payment claims', () => {
         decimals: 6,
       }),
     ).toEqual({ dollars: 5 });
+  });
+
+  it('treats my request marked paid as a claim, not an open or declined one', () => {
+    const mine = { isRequest: true, didSend: true };
+    expect(isIncomingPaymentClaim({ ...mine, isRedeemed: true })).toBe(true);
+    expect(isIncomingPaymentClaim({ ...mine, isRedeemed: null })).toBe(false);
+    expect(isIncomingPaymentClaim({ ...mine, isRedeemed: false })).toBe(false);
+    expect(
+      isIncomingPaymentClaim({ ...mine, didSend: false, isRedeemed: true }),
+    ).toBe(false);
+  });
+
+  it('lets one payment mark one request as paid', () => {
+    const payment = { status: 'completed', amount: 1000 };
+    // One token payment is known by two ids.
+    const received = new Map([
+      ['hash', payment],
+      ['hash:0', payment],
+    ]);
+    const paidRequest = txid => ({
+      message: { isRequest: true, didSend: true, isRedeemed: true, txid },
+    });
+    const plain = { message: { didSend: false, txid: 'hash' } };
+    const find = (messages, i) => findReceivedPayment(messages, i, received);
+
+    expect(find([paidRequest('hash')], 0)).toBe(payment);
+    expect(find([paidRequest('other')], 0)).toBeUndefined();
+    expect(find([paidRequest()], 0)).toBeUndefined();
+    // An older payment reused for a request, whatever order they claim.
+    expect(find([paidRequest('hash:0'), plain], 0)).toBeUndefined();
+    expect(find([plain, paidRequest('hash:0')], 1)).toBeUndefined();
+    expect(find([paidRequest('hash:0'), plain], 1)).toBe(payment);
+    // Two requests: the older one keeps it.
+    const two = [paidRequest('hash:0'), paidRequest('hash')];
+    expect(find(two, 0)).toBeUndefined();
+    expect(find(two, 1)).toBe(payment);
+    expect(findReceivedPayment(two, 1, null)).toBeUndefined();
   });
 });

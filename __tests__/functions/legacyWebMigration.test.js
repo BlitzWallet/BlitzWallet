@@ -39,6 +39,7 @@ jest.mock('../../app/functions/crashlyticsLogs', () => ({
 const secureStoreMock = require('expo-secure-store');
 const {
   migrateLegacyWallet,
+  removeMigratedLegacySeed,
   LEGACY_WALLET_KEY,
 } = require('../../app/functions/legacyWebMigration');
 const { decryptMnemonicWithPin } = require('../../app/functions/handleMnemonic');
@@ -218,4 +219,49 @@ test('a failed verify can be retried and then succeeds', async () => {
     mnemonic: MNEMONIC,
   });
   expect(await getLocalStorageItem(LEGACY_WALLET_KEY)).toBeNull();
+});
+
+test.each([LEGACY_WALLET_KEY, CUSTODY_ACCOUNTS_STORAGE_KEY])(
+  'deletes nothing when %s cannot be read',
+  async failedKey => {
+    await seedLegacyStorage();
+    const AsyncStorage =
+      require('@react-native-async-storage/async-storage').default ??
+      require('@react-native-async-storage/async-storage');
+    const read = AsyncStorage.getItem.getMockImplementation();
+    AsyncStorage.getItem.mockImplementation(async (key, ...rest) => {
+      if (key === failedKey) throw new Error('unreadable');
+      return read(key, ...rest);
+    });
+    expect((await migrateLegacyWallet(PASSWORD)).status).toBe('failed');
+    AsyncStorage.getItem.mockImplementation(read);
+    expect(await getLocalStorageItem(LEGACY_WALLET_KEY)).toBe(
+      LEGACY_WALLET_VALUE,
+    );
+  },
+);
+
+describe('a migration cut short after the new wallet was saved', () => {
+  beforeEach(async () => {
+    await seedLegacyStorage();
+  });
+
+  test('the next login with the same password removes the old seed copy', async () => {
+    await removeMigratedLegacySeed(MNEMONIC, PASSWORD);
+    expect(await getLocalStorageItem(LEGACY_WALLET_KEY)).toBeNull();
+    // Imported accounts exist nowhere else.
+    expect(await getLocalStorageItem(CUSTODY_ACCOUNTS_STORAGE_KEY)).toBe(
+      LEGACY_CUSTODY_VALUE,
+    );
+  });
+
+  test.each([
+    ['another password', MNEMONIC, 'changed password'],
+    ['another wallet', LEGACY_ACCOUNT.mnemoinc, PASSWORD],
+  ])('%s leaves it alone', async (_, mnemonic, password) => {
+    await removeMigratedLegacySeed(mnemonic, password);
+    expect(await getLocalStorageItem(LEGACY_WALLET_KEY)).toBe(
+      LEGACY_WALLET_VALUE,
+    );
+  });
 });

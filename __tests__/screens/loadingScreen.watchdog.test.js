@@ -73,8 +73,10 @@ jest.mock('../../context-store/globalContacts', () => ({
 jest.mock('../../context-store/appData', () => ({
   useGlobalAppData: () => ({ toggleGlobalAppDataInformation: jest.fn() }),
 }));
+const mockAppStatus = { appState: 'active' };
 jest.mock('../../context-store/appStatus', () => ({
   useAppStatus: () => ({
+    ...mockAppStatus,
     screenDimensions: { width: 400 },
     toggleDidGetToHomepage: jest.fn(),
   }),
@@ -394,11 +396,156 @@ describe('loading screen database setup errors', () => {
     const renderer = await renderWithDatabaseError('dbInitError');
 
     expect(showsErrorUI(renderer)).toBe(true);
+    // Recover sits below Try again, so it is the last button rendered.
     expect(mockErrorButtonProps.current.textContent).toBe('constants.recover');
     mockErrorButtonProps.current.actionFunction();
     expect(openWebBrowser).toHaveBeenCalledWith(
       expect.objectContaining({ link: 'https://recover.blitzwalletapp.com/' }),
     );
     expect(global.location.reload).not.toHaveBeenCalled();
+  });
+});
+
+describe('getting out of a failed or stalled load', () => {
+  const { navigationRef } = require('../../navigation/navigationService');
+  const {
+    initializeAllDatabases,
+  } = require('../../app/functions/initializeAllDatabases');
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.clearAllMocks();
+    delete mockRouteParams.shouldWipeLocalData;
+    mockAppStatus.appState = 'active';
+    isWipeInProgress.mockResolvedValue(false);
+    wipeLocalWalletData.mockResolvedValue(true);
+    initializeAllDatabases.mockImplementation(async () => true);
+    initializeUserSettingsFromHistory.mockReset();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  const mount = async () => {
+    let renderer;
+    await act(async () => {
+      renderer = ReactTestRenderer.create(<ConnectingToNodeLoadingScreen />);
+    });
+    await flush();
+    return renderer;
+  };
+  const wait = async ms => {
+    await act(async () => {
+      jest.advanceTimersByTime(ms);
+    });
+    await flush();
+  };
+  const pressRetry = async renderer => {
+    const retry = renderer.root.findAll(
+      n => n.props.textContent === 'constants.retry' && n.props.actionFunction,
+    )[0];
+    await act(async () => retry.props.actionFunction());
+    await flush();
+  };
+
+  test('Retry after a failure runs the load again and reaches home', async () => {
+    initializeUserSettingsFromHistory
+      .mockResolvedValueOnce({ didWork: false })
+      .mockResolvedValue({ didWork: true });
+    const renderer = await mount();
+    expect(showsErrorUI(renderer)).toBe(true);
+    expect(navigationRef.dispatch).not.toHaveBeenCalled();
+
+    await pressRetry(renderer);
+    expect(showsErrorUI(renderer)).toBe(false);
+    await wait(2000);
+    expect(navigationRef.dispatch).toHaveBeenCalledTimes(1);
+  });
+
+  test('Retry does not wipe a second time', async () => {
+    mockRouteParams.shouldWipeLocalData = true;
+    initializeUserSettingsFromHistory
+      .mockResolvedValueOnce({ didWork: false })
+      .mockResolvedValue({ didWork: true });
+    const renderer = await mount();
+    await wait(1000);
+    expect(showsErrorUI(renderer)).toBe(true);
+    await pressRetry(renderer);
+    await wait(2000);
+    expect(navigationRef.dispatch).toHaveBeenCalledTimes(1);
+    expect(wipeLocalWalletData).toHaveBeenCalledTimes(1);
+  });
+
+  test('Retry on a stall waits for the load in flight, never a second one', async () => {
+    let land;
+    initializeUserSettingsFromHistory.mockReturnValue(
+      new Promise(resolve => (land = resolve)),
+    );
+    const renderer = await mount();
+    await wait(45000);
+    expect(showsErrorUI(renderer)).toBe(true);
+
+    await pressRetry(renderer);
+    expect(showsErrorUI(renderer)).toBe(false);
+    await act(async () => land({ didWork: true }));
+    await flush();
+    await wait(2000);
+    expect(initializeUserSettingsFromHistory).toHaveBeenCalledTimes(1);
+    expect(navigationRef.dispatch).toHaveBeenCalledTimes(1);
+  });
+
+  test('a second stall after Retry shows the error again', async () => {
+    initializeUserSettingsFromHistory.mockReturnValue(new Promise(() => {}));
+    const renderer = await mount();
+    await wait(45000);
+    await pressRetry(renderer);
+    await wait(45000);
+    expect(showsErrorUI(renderer)).toBe(true);
+  });
+
+  test('a load that finishes behind the error opens home on Retry', async () => {
+    let land;
+    initializeUserSettingsFromHistory.mockReturnValueOnce(
+      new Promise(resolve => (land = resolve)),
+    );
+    const renderer = await mount();
+    await wait(45000);
+    await act(async () => land({ didWork: true }));
+    await flush();
+    await wait(2000);
+    expect(navigationRef.dispatch).not.toHaveBeenCalled();
+
+    initializeUserSettingsFromHistory.mockResolvedValue({ didWork: true });
+    await pressRetry(renderer);
+    await wait(2000);
+    expect(navigationRef.dispatch).toHaveBeenCalledTimes(1);
+  });
+
+  // Auto-lock replaces this screen with the lock screen. A stalled load that
+  // resumes behind it must not open the wallet.
+  test('a load outlived by its screen never opens the wallet', async () => {
+    let land;
+    initializeUserSettingsFromHistory.mockReturnValue(
+      new Promise(resolve => (land = resolve)),
+    );
+    const renderer = await mount();
+    act(() => renderer.unmount());
+    await act(async () => land({ didWork: true }));
+    await flush();
+    await wait(2000);
+    expect(navigationRef.dispatch).not.toHaveBeenCalled();
+  });
+
+  test('time in the background does not trip the watchdog', async () => {
+    initializeUserSettingsFromHistory.mockReturnValue(new Promise(() => {}));
+    const renderer = await mount();
+    mockAppStatus.appState = 'background';
+    await act(async () => renderer.update(<ConnectingToNodeLoadingScreen />));
+    await wait(60000);
+    expect(showsErrorUI(renderer)).toBe(false);
+    mockAppStatus.appState = 'active';
+    await act(async () => renderer.update(<ConnectingToNodeLoadingScreen />));
+    await wait(45000);
+    expect(showsErrorUI(renderer)).toBe(true);
   });
 });

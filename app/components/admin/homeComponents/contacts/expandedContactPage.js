@@ -22,6 +22,7 @@ import {
 import ContactsTransactionItem, {
   isIncomingPaymentClaim,
   isAwaitingMyPayment,
+  findReceivedPayment,
 } from './internalComponents/contactsTransactions';
 import {
   GlobalThemeView,
@@ -64,20 +65,29 @@ const dayStart = time => {
 // Same Today / Yesterday / date titles as viewAllComponents/activityRow.js.
 const dayTitle = start => formatDate(start, 'day');
 
-// Newest-first messages -> [{ key, title, items }]: unpaid requests that await
-// me first, then one block per local day.
-const buildSections = (transactions, currentTime, t) => {
+// Newest-first messages -> sections [{ key, title, items }]: unpaid requests
+// that await me first, then one block per local day. Each kind shows at most
+// `limit`, so newer payments never push out a request I still have to answer.
+export const buildSections = (transactions, limit, currentTime, t) => {
   const todayStart = dayStart(currentTime);
   const waiting = [];
   const sections = [];
   let section = null;
+  let shown = 0;
+  let hasMore = false;
 
-  transactions.slice(0, MAX_TRANSACTIONS).forEach((item, index) => {
+  transactions.forEach((item, index) => {
     const entry = { item, index };
-    if (isAwaitingMyPayment(item?.message)) {
-      waiting.push(entry);
+    if (isAwaitingMyPayment(item?.message) && !item.payIntentId) {
+      if (waiting.length < limit) waiting.push(entry);
+      else hasMore = true;
       return;
     }
+    if (shown >= limit) {
+      hasMore = true;
+      return;
+    }
+    shown++;
     const start = dayStart(item.timestamp);
     if (!section || section.start !== start) {
       section = {
@@ -98,7 +108,7 @@ const buildSections = (transactions, currentTime, t) => {
       items: waiting,
     });
   }
-  return sections;
+  return { sections, hasMore };
 };
 
 export default function ExpandedContactsPage(props) {
@@ -157,9 +167,10 @@ export default function ExpandedContactsPage(props) {
     };
   }, [claimedTxids]);
 
-  const sections = useMemo(
-    () => buildSections(contactTransactions, currentTime, t),
-    [contactTransactions, currentTime, t],
+  const [limit, setLimit] = useState(MAX_TRANSACTIONS);
+  const { sections, hasMore } = useMemo(
+    () => buildSections(contactTransactions, limit, currentTime, t),
+    [contactTransactions, limit, currentTime, t],
   );
 
   useEffect(() => {
@@ -249,29 +260,46 @@ export default function ExpandedContactsPage(props) {
   );
 
   const history = contactTransactions.length ? (
-    sections.map((section, sectionIndex) => (
-      <View key={section.key}>
-        <SectionHeader
-          title={section.title}
-          style={sectionIndex === 0 ? styles.firstSection : undefined}
+    <>
+      {sections.map((section, sectionIndex) => (
+        <View key={section.key}>
+          <SectionHeader
+            title={section.title}
+            style={sectionIndex === 0 ? styles.firstSection : undefined}
+          />
+          <ListCard>
+            {section.items.map(({ item, index }) => (
+              <ContactsTransactionItem
+                // Not the position: a new message would move the loading
+                // state onto another request.
+                key={item.message?.uuid ?? index}
+                transaction={item}
+                id={index}
+                selectedContact={selectedContact}
+                myProfile={myProfile}
+                currentTime={currentTime}
+                imageData={imageData}
+                isCheckingPayments={!receivedPayments}
+                receivedPayment={findReceivedPayment(
+                  contactTransactions,
+                  index,
+                  receivedPayments,
+                )}
+              />
+            ))}
+          </ListCard>
+        </View>
+      ))}
+      {hasMore && (
+        <CustomButton
+          buttonStyles={styles.loadMore}
+          actionFunction={() => setLimit(prev => prev + MAX_TRANSACTIONS)}
+          textContent={t('constants.loadMore')}
+          size={'regular'}
+          tone={'secondary'}
         />
-        <ListCard>
-          {section.items.map(({ item, index }) => (
-            <ContactsTransactionItem
-              key={index}
-              transaction={item}
-              id={index}
-              selectedContact={selectedContact}
-              myProfile={myProfile}
-              currentTime={currentTime}
-              imageData={imageData}
-              isCheckingPayments={!receivedPayments}
-              receivedPayment={receivedPayments?.get(item.message?.txid)}
-            />
-          ))}
-        </ListCard>
-      </View>
-    ))
+      )}
+    </>
   ) : (
     <View style={styles.empty}>
       <EmptyState
@@ -441,4 +469,5 @@ const styles = StyleSheet.create({
   // 28 above the first group (design), SectionHeader's own margin is 24/16.
   firstSection: { marginTop: 28 },
   empty: { marginTop: 40 },
+  loadMore: { width: '100%', marginTop: 16 },
 });

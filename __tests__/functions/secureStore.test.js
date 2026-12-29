@@ -51,8 +51,11 @@ const {
 const SHARED_KEYCHAIN_SERVICE = '38WX44YTA6.com.blitzwallet.SharedKeychain';
 
 describe('wipeStaleWalletKeychain', () => {
+  afterAll(() => getItemAsync.mockImplementation(async () => null));
+
   beforeEach(() => {
     jest.clearAllMocks();
+    getItemAsync.mockImplementation(async () => null);
   });
 
   test('deletes every stale key and never pinHash or encryptedMnemonic', async () => {
@@ -84,6 +87,48 @@ describe('wipeStaleWalletKeychain', () => {
     // The wipe re-arm marker must survive the scrub: a failure AFTER the scrub
     // (re-init, process kill) still needs it armed for the next launch.
     expect(deletedKeys).not.toContain(WIPE_IN_PROGRESS_KEY);
+  });
+
+  // An unfinished wipe re-runs on a later launch, when the wallet may have been
+  // switched to biometrics or security off: deleting these would lock it forever.
+  test.each([
+    [
+      'locked with biometrics',
+      JSON.stringify({ v: 3, ct: 'x', login: 'biometric' }),
+      true,
+    ],
+    [
+      'v3 that does not say what locks it',
+      JSON.stringify({ v: 3, ct: 'x' }),
+      true,
+    ],
+    ['CryptoJS that does not say what locks it', 'U2FsdGVkX1abc', true],
+    ['in plaintext (security off)', 'abandon ability able', true],
+    [
+      'locked with a PIN',
+      JSON.stringify({ v: 3, ct: 'x', login: 'pin' }),
+      false,
+    ],
+    [
+      'locked with a passkey',
+      JSON.stringify({ v: 3, ct: 'x', kdf: 'webauthn-prf' }),
+      false,
+    ],
+  ])('a seed %s: biometric key and login mode', async (_, seed, keeps) => {
+    getItemAsync.mockImplementation(async key =>
+      key === 'encryptedMnemonic' ? seed : null,
+    );
+    await expect(wipeStaleWalletKeychain()).resolves.toBe(true);
+    const deleted = deleteItemAsync.mock.calls.map(([key]) => key);
+    expect(deleted.includes(BIOMETRIC_KEY)).toBe(!keeps);
+    expect(deleted.includes(LOGIN_SECURITY_MODE_TYPE_KEY)).toBe(!keeps);
+    expect(deleted).toContain(NWC_SECURE_STORE_KEY);
+  });
+
+  test('an unreadable seed deletes nothing, so the wipe is retried', async () => {
+    getItemAsync.mockRejectedValue(new Error('keychain locked'));
+    await expect(wipeStaleWalletKeychain()).resolves.toBe(false);
+    expect(deleteItemAsync).not.toHaveBeenCalled();
   });
 
   test('returns false when a deleteItemAsync call rejects', async () => {
@@ -130,9 +175,18 @@ describe('wipe re-arm marker (wipeInProgress)', () => {
   });
 
   test('isWipeInProgress non blocking when the keychain read throws', async () => {
-    getItemAsync.mockRejectedValueOnce(new Error('device locked'));
+    getItemAsync.mockRejectedValue(new Error('device locked'));
 
     await expect(isWipeInProgress()).resolves.toBe(false);
+    getItemAsync.mockResolvedValue(null);
+  });
+
+  test('isWipeInProgress retries a failed marker read', async () => {
+    getItemAsync
+      .mockRejectedValueOnce(new Error('device locked'))
+      .mockResolvedValueOnce('true');
+
+    await expect(isWipeInProgress()).resolves.toBe(true);
   });
 
   test('disarmWipeInProgress deletes the marker and verifies removal', async () => {
@@ -167,5 +221,115 @@ describe('wipe re-arm marker (wipeInProgress)', () => {
     getItemAsync.mockRejectedValueOnce(new Error('device locked'));
 
     await expect(disarmWipeInProgress()).resolves.toBe(false);
+  });
+});
+
+// A legacy copy must never run on an unread destination, and a failed
+// migration must be reported so startup does not show onboarding over it.
+describe('legacy migrations with failing reads', () => {
+  const {
+    runPinAndMnemoicMigration,
+    runSecureStoreMigrationV2,
+  } = require('../../app/functions/secureStore');
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    getItemAsync.mockReset();
+    getItemAsync.mockImplementation(async () => null);
+  });
+
+  describe.each([
+    ['V1', runPinAndMnemoicMigration],
+    ['V2', runSecureStoreMigrationV2],
+  ])('%s', (_, run) => {
+    test('reports failure when the legacy source cannot be read', async () => {
+      getItemAsync.mockRejectedValue(new Error('locked'));
+      await expect(run()).resolves.toBe(false);
+    });
+
+    test('never copies over a destination it could not read', async () => {
+      getItemAsync.mockImplementation(async key => {
+        if (key === 'encryptedMnemonic') throw new Error('locked');
+        return key === 'mnemonic' ? 'legacy seed' : null;
+      });
+      await expect(run()).resolves.toBe(false);
+      expect(setItemAsync).not.toHaveBeenCalled();
+      expect(deleteItemAsync).not.toHaveBeenCalled();
+    });
+
+    test('reports success when there is nothing to migrate', async () => {
+      await expect(run()).resolves.toBe(true);
+    });
+  });
+});
+
+// Old builds saved a seed as soon as the welcome screen opened. An iOS
+// reinstall keeps the keychain but loses the migration flags, so the copy can
+// run again next to a real wallet.
+describe('legacy migrations next to an existing wallet', () => {
+  const {
+    runPinAndMnemoicMigration,
+    runSecureStoreMigrationV2,
+  } = require('../../app/functions/secureStore');
+  const fields = { salt: 'aa', iv: 'bb', ct: 'cc' };
+  const ENCRYPTED = {
+    evpkdf: 'U2FsdGVkX1+cmVhbCB3YWxsZXQ=',
+    v2: JSON.stringify({ v: 2, ...fields }),
+    v3: JSON.stringify({
+      v: 3,
+      alg: 'aes-256-gcm',
+      kdf: 'argon2id',
+      tag: 'dd',
+      ...fields,
+    }),
+  };
+  const id = (key, options) => `${options?.keychainService ?? 'app'}:${key}`;
+  const destination = `${SHARED_KEYCHAIN_SERVICE}:encryptedMnemonic`;
+  let store;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    store = new Map();
+    getItemAsync.mockImplementation(
+      async (key, options) => store.get(id(key, options)) ?? null,
+    );
+    setItemAsync.mockImplementation(async (key, value, options) => {
+      store.set(id(key, options), value);
+    });
+    deleteItemAsync.mockImplementation(async (key, options) => {
+      store.delete(id(key, options));
+    });
+  });
+
+  afterAll(() => {
+    getItemAsync.mockImplementation(async () => null);
+    setItemAsync.mockImplementation(async () => true);
+    deleteItemAsync.mockImplementation(async () => true);
+  });
+
+  describe.each([
+    ['V1', runPinAndMnemoicMigration, 'app:mnemonic'],
+    ['V2', runSecureStoreMigrationV2, `${SHARED_KEYCHAIN_SERVICE}:mnemonic`],
+  ])('%s', (_, run, source) => {
+    test.each(Object.keys(ENCRYPTED))(
+      'a leftover seed never replaces a %s wallet',
+      async format => {
+        store.set(source, 'leftover seed');
+        store.set(destination, ENCRYPTED[format]);
+        await expect(run()).resolves.toBe(true);
+        expect(store.get(destination)).toBe(ENCRYPTED[format]);
+        expect(store.has(source)).toBe(false);
+      },
+    );
+
+    test.each([null, '{"v":3', 'older plaintext seed'])(
+      'still copies when the destination holds %p',
+      async existing => {
+        store.set(source, 'legacy seed');
+        if (existing) store.set(destination, existing);
+        await expect(run()).resolves.toBe(true);
+        expect(store.get(destination)).toBe('legacy seed');
+      },
+    );
   });
 });

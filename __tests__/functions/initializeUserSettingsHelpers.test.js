@@ -36,7 +36,6 @@ const expectedDefaults = () => ({
   defaultSpendToken: 'Bitcoin',
   thousandsSeperator: 'space',
   enabledLiquidAutoSwap: true,
-  pinnedAccounts: [],
   monthlyBudget: null,
   bitrefillEmail: '',
   spendAndReplace: { isEnabled: false },
@@ -62,7 +61,14 @@ describe('fetchLocalStorageItems', () => {
           case 8:
             return [key, '"es"'];
           case 16:
-            return [key, '["account-a","account-b"]'];
+            return [key, '250'];
+          case 17:
+            return [key, '"a@b.co"'];
+          case 18:
+            return [key, '{"isEnabled":true}'];
+          case 19:
+          case 20:
+            return [key, 'true'];
           default:
             return [key, null];
         }
@@ -80,7 +86,11 @@ describe('fetchLocalStorageItems', () => {
         fastPayThresholdSats: 100,
       },
       userSelectedLanguage: 'es',
-      pinnedAccounts: ['account-a', 'account-b'],
+      monthlyBudget: 250,
+      bitrefillEmail: 'a@b.co',
+      spendAndReplace: { isEnabled: true },
+      hideSmallPaymentsHomepage: true,
+      bitcoinOnlyMode: true,
     });
   });
 

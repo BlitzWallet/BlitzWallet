@@ -21,6 +21,7 @@ import { useTranslation } from 'react-i18next';
 import {
   decryptMnemonicWithPin,
   handleLoginSecuritySwitch,
+  readLoginState,
   storeMnemonicWithPinSecurity,
 } from '../../../../functions/handleMnemonic';
 import { useKeysContext } from '../../../../../context-store/keys';
@@ -28,6 +29,7 @@ import FullLoadingScreen from '../../../../functions/CustomElements/loadingScree
 import { FADE_TOP } from '../../../../functions/CustomElements/redesign/TopFade';
 import PasswordField from '../../../admin/loginComponents/passwordField';
 import TextButton from '../../../../functions/CustomElements/redesign/TextButton';
+import StorageError from '../../loginComponents/storageError';
 import CustomButton from '../../../../functions/CustomElements/button';
 import PasswordCreateForm from '../../../admin/loginComponents/passwordCreateForm';
 import { useToast } from '../../../../../context-store/toastManager';
@@ -320,10 +322,12 @@ function WebChangePassword({ canUsePasskey, onChanged }) {
         setError('');
       } else {
         setError(
-          t(
-            'settings.loginSecurity.passwordChangeFailed',
-            'Failed to update password',
-          ),
+          ok === null
+            ? t('settings.loginSecurity.switchUnconfirmed')
+            : t(
+                'settings.loginSecurity.passwordChangeFailed',
+                'Failed to update password',
+              ),
         );
       }
     } catch {
@@ -532,10 +536,12 @@ function WebPasskeySettings({ passkeyInfo, onChanged }) {
         });
       } else {
         setError(
-          t(
-            'settings.loginSecurity.passwordChangeFailed',
-            'Failed to update password',
-          ),
+          ok === null
+            ? t('settings.loginSecurity.switchUnconfirmed')
+            : t(
+                'settings.loginSecurity.passwordChangeFailed',
+                'Failed to update password',
+              ),
         );
       }
       await onChanged();
@@ -605,6 +611,7 @@ function LoginSecurityNative({ extraData }) {
   const [useRandomPinLayout, setUseRandomPinLayout] = useState(false);
   const [hasSeenRandomPinInfo, setHasSeenRandomPinInfo] = useState(true);
   const [isSwitching, setIsSwitching] = useState(false);
+  const [isUnreadable, setIsUnreadable] = useState(false);
   const [showSecurityChoice, setShowSecurityChoice] = useState(false);
   const { accountMnemoinc } = useKeysContext();
   const navigate = useNavigation();
@@ -620,29 +627,29 @@ function LoginSecurityNative({ extraData }) {
     );
   };
 
-  useEffect(() => {
-    (async () => {
-      const [saved, currentLayoutSetting, infoSeen] = await Promise.all([
-        getLocalStorageItem(LOGIN_SECUITY_MODE_KEY).then(JSON.parse),
-        getLocalStorageItem(RANDOM_LOGIN_KEYBOARD_LAYOUT_KEY).then(JSON.parse),
+  const loadSettings = useCallback(async () => {
+    try {
+      const [state, currentLayoutSetting, infoSeen] = await Promise.all([
+        readLoginState(),
+        // Display-only: a bad cached value must never fail the rest.
+        getLocalStorageItem(RANDOM_LOGIN_KEYBOARD_LAYOUT_KEY)
+          .then(JSON.parse)
+          .catch(() => false),
         getLocalStorageItem(RANDOM_LOGIN_KEYBOARD_INFO_SEEN_KEY),
       ]);
-
-      if (saved) {
-        setSecurityLoginSettings(saved);
-      } else {
-        const defaultConfig = {
-          isSecurityEnabled: true,
-          isPinEnabled: true,
-          isBiometricEnabled: false,
-        };
-        setSecurityLoginSettings(defaultConfig);
-        await updateSecuritySettings(defaultConfig);
-      }
+      setSecurityLoginSettings(state.settings);
       setUseRandomPinLayout(currentLayoutSetting);
       setHasSeenRandomPinInfo(!!infoSeen);
-    })();
+      setIsUnreadable(false);
+    } catch (err) {
+      console.log('load login settings error', err);
+      setIsUnreadable(true);
+    }
   }, []);
+
+  useEffect(() => {
+    loadSettings();
+  }, [loadSettings]);
 
   useEffect(() => {
     if (!extraData?.pin) return;
@@ -654,6 +661,8 @@ function LoginSecurityNative({ extraData }) {
           extraData.pin,
           'pin',
         );
+        if (success === null)
+          throw new Error(t('settings.loginSecurity.switchUnconfirmed'));
         if (!success)
           throw new Error(t('settings.loginSecurity.unsuccessfulLoginSwitch'));
 
@@ -724,6 +733,8 @@ function LoginSecurityNative({ extraData }) {
             '',
             'biometric',
           );
+          if (success === null)
+            throw new Error(t('settings.loginSecurity.switchUnconfirmed'));
           if (!success)
             throw new Error(t('settings.loginSecurity.biometricSignInError'));
 
@@ -775,6 +786,8 @@ function LoginSecurityNative({ extraData }) {
             '',
             'biometric',
           );
+          if (success === null)
+            throw new Error(t('settings.loginSecurity.switchUnconfirmed'));
           if (!success)
             throw new Error(t('settings.loginSecurity.biometricSignInError'));
         } else {
@@ -786,6 +799,7 @@ function LoginSecurityNative({ extraData }) {
 
         const updatedSettings = {
           ...securityLoginSettings,
+          isSecurityEnabled: true,
           isBiometricEnabled: type === 'biometric',
           isPinEnabled: type === 'pin',
         };
@@ -807,6 +821,8 @@ function LoginSecurityNative({ extraData }) {
       />
     );
   }
+
+  if (isUnreadable) return <StorageError onRetry={loadSettings} />;
 
   const selectMethod = (onSelect, type) => {
     if (

@@ -369,6 +369,7 @@
       "goodAfternoon": "Buon pomeriggio",
       "goodEvening": "Buonasera",
       "biometricsResetTitle": "Non è stato possibile verificare i dati biometrici",
+      "unreadableResetTitle": "I dati del tuo portafoglio potrebbero essere danneggiati",
       "removeWalletLabel": "Rimuovi il portafoglio da questo dispositivo"
     },
     "passwordPage": {
@@ -1588,6 +1589,7 @@
       "loadingMessage": "Ricerca del contatto...",
       "profileImage": "Caricamento della foto del profilo...",
       "blitzUsers": "Utenti Blitz",
+      "searchError": "Impossibile effettuare la ricerca",
       "noProfilesHint": "Controlla l'ortografia o cerca il suo indirizzo Lightning.",
       "lightningAddress": "Indirizzo Lightning",
       "noName": "Nessun nome impostato",
@@ -1720,6 +1722,7 @@
         "theySentYou": "{{name}} ti ha inviato",
         "youPaid": "Hai pagato {{name}}",
         "paymentFrom": "Pagamento da {{name}}",
+        "youRequested": "Hai richiesto {{amount}}",
         "waitingToArrive": "In attesa di arrivare"
       },
       "viewAllGiftCards": {
@@ -1918,6 +1921,7 @@
       "text5": "Il dispositivo non ha un profilo Biometrico. Creane uno nelle impostazioni per continuare.",
       "text6": "Errore nel login con Biometrici",
       "text7": "Il dispositivo non supporta il login Biometrico",
+      "switchUnconfirmed": "Non è stato possibile confermare la modifica. Chiudi e riapri l’app e prova prima il nuovo metodo.",
       "unsuccessfulLoginSwitch": "Impossibile cambiare il tipo di login",
       "toggleSecurityModeError": "Qualcosa è andato storto nel cambiare le tue impostazioni di sicurezza. Riprova.",
       "noBiometricsError": "Il dispositivo non supporta il login Biometrico",
@@ -2346,14 +2350,6 @@
       }
     },
     "accountComponents": {
-      "homepage": {
-        "addNewAccount": "Aggiungi",
-        "swap": "Trasferire",
-        "viewSeed": "Visualizza frase di recupero",
-        "editAccount": "Modifica account",
-        "swapAccountError": "Hai bisogno di almeno due account per effettuare un trasferimento.",
-        "noAccountsFound": "Nessun account corrisponde alla tua ricerca."
-      },
       "accountPaymentPage": {
         "noAmountError": "Inserisci un importo da trasferire",
         "noAccountError": "Seleziona un account da cui trasferire i fondi",
@@ -2374,7 +2370,6 @@
       "createAccountPage": {
         "editTitle": "Modifica Account",
         "updateTitle": "Aggiorna Account",
-        "cannotDeleteActiveAccountError": "Non puoi eliminare l'account attivo. Seleziona un altro account prima di eliminare.",
         "deleteAccountConfirmation": "Sei sicuro di voler eliminare questo account?",
         "nameTakenError": "Questo nome è attualmente in uso. Usa un nome account differente."
       },
@@ -2391,21 +2386,7 @@
         "showRecoveryPhraseLabel": "Mostra frase di recupero",
         "lightningAddressLabel": "Indirizzo account",
         "removeAccountLabel": "Rimuovi account",
-        "activeAccountError": "Non puoi eliminare l'account attualmente attivo. Passa a un altro account prima di eliminare questo.",
-        "account_pin": "Fissa account",
-        "account_unpin": "Rimuovi fissaggio",
-        "pin_account_info": "Quando fissi un account, viene visualizzato nella pagina principale delle Impostazioni, così puoi passare rapidamente tra il tuo account principale e quello fissato.",
-        "accountTypeLabel": "Tipo di account",
-        "accountType_derived": "Derivato",
-        "accountType_imported": "Importato",
-        "accountType_main": "Principale",
-        "accountType_nwc": "Wallet Connect",
-        "accountTypeDerivedInfo": "Questo account viene creato dalla tua frase di recupero Blitz e verrà ripristinato quando ripristini il tuo wallet Blitz.",
-        "accountTypeImportedInfo": "Questo account ha una propria seed phrase e non verrà ripristinato quando ripristini il tuo wallet Blitz. Assicurati di salvare la frase di recupero.",
-        "accountTypeNwcInfo": "Questo è il tuo account Wallet Connect. Viene usato dalle app connesse a Blitz e può sempre essere ripristinato dalla tua frase di recupero principale di Blitz.",
         "balanceLabel": "Saldo",
-        "activeLabel": "Conto attivo",
-        "activateButton": "Attiva conto",
         "addMoneyButton": "Aggiungi denaro",
         "withdrawMoneyButton": "Preleva",
         "viewActivityLabel": "Visualizza la cronologia dell'account",
@@ -2450,10 +2431,6 @@
         "errorMessage": "Impossibile ripristinare l'account",
         "restoringLabel": "Ripristino…",
         "subtitle": "Account che hai rimosso e che la tua frase di recupero può ripristinare."
-      },
-      "selectAltAccount": {
-        "from": "Seleziona l’account da cui vuoi inviare.",
-        "to": "Seleziona l’account su cui vuoi ricevere."
       },
       "removeAccountPage": {
         "title": "Rimuovi account",

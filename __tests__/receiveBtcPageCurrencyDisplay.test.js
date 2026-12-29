@@ -24,7 +24,6 @@ const mockNavigation = {
 const mockGuardedNavigate = jest.fn();
 const mockShowToast = jest.fn();
 
-let mockIsUsingAltAccount = false;
 let mockInitializeMode = 'success';
 
 const mockInitializeAddressProcess = jest.fn(async info => {
@@ -135,7 +134,6 @@ jest.mock('../context-store/toastManager', () => ({
 
 jest.mock('../context-store/activeAccount', () => ({
   useActiveCustodyAccount: () => ({
-    isUsingAltAccount: mockIsUsingAltAccount,
     currentWalletMnemoinc: 'wallet-mnemonic',
   }),
 }));
@@ -403,7 +401,6 @@ describe('ReceivePaymentHome currency display', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     jest.clearAllMocks();
-    mockIsUsingAltAccount = false;
     mockInitializeMode = 'success';
     mockMasterInfo = {
       fiatCurrency: 'EUR',

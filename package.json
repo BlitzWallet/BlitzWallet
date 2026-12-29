@@ -24,8 +24,8 @@
   "dependencies": {
     "@azure/core-asynciterator-polyfill": "1.0.2",
     "@branta-ops/branta": "4.5.0",
-    "@breeztech/breez-sdk-spark": "0.28.4",
-    "@breeztech/breez-sdk-spark-react-native": "0.28.4",
+    "@breeztech/breez-sdk-spark": "0.32.0",
+    "@breeztech/breez-sdk-spark-react-native": "0.32.0",
     "@craftzdog/react-native-buffer": "6.1.2",
     "@expo/metro-runtime": "~58.0.18",
     "@noble/curves": "1.9.7",
@@ -109,7 +109,7 @@
     "react-native-restart-newarch": "1.0.85",
     "react-native-safe-area-context": "^5.5.2",
     "react-native-screens": "~4.30.1",
-    "react-native-svg": "15.16.0",
+    "react-native-svg": "15.16.2",
     "react-native-url-polyfill": "4.0.0",
     "react-native-view-shot": "6.1.1",
     "react-native-vision-camera": "5.2.3",
@@ -158,6 +158,11 @@
   },
   "expo": {
     "autolinking": {
+      "android": {
+        "buildFromSource": [
+          "expo-secure-store"
+        ]
+      },
       "ios": {
         "exclude": [
           "react-native-vision-camera-barcode-scanner"
@@ -166,9 +171,10 @@
     }
   },
   "resolutions": {
-    "@breeztech/breez-sdk-spark-react-native@0.28.4": "patch:@breeztech/breez-sdk-spark-react-native@npm%3A0.28.4#./patches/@breeztech+breez-sdk-spark-react-native+0.28.4.patch",
+    "@breeztech/breez-sdk-spark-react-native@0.32.0": "patch:@breeztech/breez-sdk-spark-react-native@npm%3A0.32.0#./patches/@breeztech+breez-sdk-spark-react-native+0.32.0.patch",
     "react-native-wagmi-charts": "patch:react-native-wagmi-charts@npm%3A2.9.1#./patches/react-native-wagmi-charts+2.9.1.patch",
     "react-native-quick-base64": "^3.0.2",
+    "expo-secure-store@npm:~58.0.3": "patch:expo-secure-store@npm%3A58.0.3#./patches/expo-secure-store+58.0.3.patch",
     "expo-sqlite@npm:~58.0.18": "patch:expo-sqlite@npm%3A58.0.18#./patches/expo-sqlite+58.0.18.patch",
     "@craftzdog/react-native-buffer": "6.1.2"
   },

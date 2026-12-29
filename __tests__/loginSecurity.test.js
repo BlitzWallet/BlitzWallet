@@ -21,6 +21,12 @@ const mockGetLocalStorageItem = jest.fn();
 const mockSetLocalStorageItem = jest.fn();
 const mockHandleLoginSecuritySwitch = jest.fn();
 
+// Native restart and factory reset live behind the storage retry screen.
+jest.mock('../app/components/admin/loginComponents/storageError', () => ({
+  __esModule: true,
+  default: () => null,
+}));
+
 jest.mock('../context-store/insetsProvider', () => ({
   useGlobalInsets: () => ({
     topPadding: 0,
@@ -113,6 +119,9 @@ jest.mock('../app/functions/CustomElements/loadingScreen', () => ({
 jest.mock('../app/functions/handleMnemonic', () => ({
   handleLoginSecuritySwitch: (...args) =>
     mockHandleLoginSecuritySwitch(...args),
+  readLoginState: async () => ({
+    settings: JSON.parse(await mockGetLocalStorageItem('LOGIN_SECURITY_MODE')),
+  }),
 }));
 
 jest.mock('../app/hooks/themeColors', () => ({
@@ -282,4 +291,23 @@ it('enabling via the PIN flow persists the new state and removes the toggle', as
         typeof node.props?.toggleSwitchFunction === 'function',
     ),
   ).toHaveLength(0);
+});
+
+it('a corrupt keyboard-layout value does not block the screen', async () => {
+  mockStoredState({
+    isSecurityEnabled: false,
+    isPinEnabled: false,
+    isBiometricEnabled: false,
+  });
+  const read = mockGetLocalStorageItem.getMockImplementation();
+  mockGetLocalStorageItem.mockImplementation(key =>
+    key === RANDOM_LOGIN_KEYBOARD_LAYOUT_KEY
+      ? Promise.resolve('not json')
+      : read(key),
+  );
+
+  const renderer = await mount();
+  await flush();
+
+  expect(loginSecurityToggle(renderer).props.stateValue).toBe(false);
 });

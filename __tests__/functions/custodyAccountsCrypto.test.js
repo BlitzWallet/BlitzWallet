@@ -696,3 +696,12 @@ describe('seed normalization', () => {
     ]);
   });
 });
+
+it('writeCustodyAccounts rejects when the list could not be saved', async () => {
+  cryptoMod.resetCustodyCryptoState();
+  getLocalStorageItem.mockResolvedValue(null);
+  setLocalStorageItem.mockResolvedValue(false);
+  await expect(cryptoMod.writeCustodyAccounts([], SEED)).rejects.toThrow(
+    'saved',
+  );
+});

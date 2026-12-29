@@ -48,10 +48,6 @@ jest.mock('../context-store/flashnetContext', () => ({
   }),
 }));
 
-jest.mock('../context-store/activeAccount', () => ({
-  useActiveCustodyAccount: () => ({ isUsingAltAccount: false }),
-}));
-
 jest.mock('../context-store/insetsProvider', () => ({
   useGlobalInsets: () => ({
     bottomPadding: 0,

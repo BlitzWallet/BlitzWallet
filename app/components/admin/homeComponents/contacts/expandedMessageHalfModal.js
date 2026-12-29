@@ -20,23 +20,25 @@ export default function ExpandedMessageHalfModal({
   selectedContact,
   txParsed,
   amount,
+  isWaitingToArrive,
   timestamp,
 }) {
   const { t } = useTranslation();
   const { tokens } = useTheme();
   const name = selectedContact?.name || selectedContact?.uniqueName;
 
+  const label = (key, values) =>
+    t(`contacts.internalComponents.contactsTransactions.${key}`, values);
   const title = txParsed?.isRequest
-    ? t('contacts.internalComponents.contactsTransactions.requestedAmount', {
+    ? label(txParsed.didSend ? 'youRequested' : 'requestedAmount', {
         name,
         amount,
       })
-    : `${t(
-        txParsed?.didSend
-          ? 'contacts.internalComponents.contactsTransactions.youPaid'
-          : 'contacts.internalComponents.contactsTransactions.theySentYou',
-        { name },
-      )} ${amount}`;
+    : txParsed?.didSend
+    ? `${label('youPaid', { name })} ${amount}`
+    : amount
+    ? `${label('theySentYou', { name })} ${amount}`
+    : label('paymentFrom', { name }); // the wallet has not received it (yet)
 
   const time = formatDate(timestamp, 'time');
 
@@ -59,7 +61,13 @@ export default function ExpandedMessageHalfModal({
             />
           }
           title={title}
-          sub={`${dayLabel(timestamp)} · ${time}`}
+          sub={[
+            isWaitingToArrive && label('waitingToArrive'),
+            dayLabel(timestamp),
+            time,
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         />
       </View>
       <CustomScrollView

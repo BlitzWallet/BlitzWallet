@@ -107,6 +107,10 @@ export default function ConfirmSplitPayment(props) {
   balanceRef.current.dollarBalanceCents = dollarBalanceCents;
 
   const isSendingPayment = useRef(null);
+  // True only from the slide until the outcome is known. Unlike
+  // isSendingPayment, which stays true after the send so ConfirmTxPage can
+  // clear this screen.
+  const isSendInFlight = useRef(false);
   const progressAnimationRef = useRef(null);
   const didWarnAboutBudget = useRef(false);
   const [showProgressAnimation, setShowProgressAnimation] = useState(false);
@@ -242,6 +246,18 @@ export default function ConfirmSplitPayment(props) {
     }
   }, [canSendPayment, shouldWarn, totalSplitSats]);
 
+  // Leaving mid-send hides the split, so it could be sent again. RESET is never
+  // a back press: the app lock uses it to show login.
+  useEffect(
+    () =>
+      navigate.addListener('beforeRemove', e => {
+        if (isSendInFlight.current && e.data.action.type !== 'RESET') {
+          e.preventDefault();
+        }
+      }),
+    [navigate],
+  );
+
   const errorMessageNavigation = useCallback(
     reason => {
       navigate.navigate('ConfirmSplitPayment', {
@@ -278,6 +294,7 @@ export default function ConfirmSplitPayment(props) {
     }
 
     isSendingPayment.current = true;
+    isSendInFlight.current = true;
     isSendingPayingEventEmiiter.emit(SENDING_PAYMENT_EVENT_NAME, true);
     setShowProgressAnimation(true);
 
@@ -321,6 +338,13 @@ export default function ConfirmSplitPayment(props) {
         return;
       }
 
+      // Nobody confirmed paid, but a share may have left: show the non-final
+      // page, never "Failed to send", which invites a resend. With some paid,
+      // the partial page already says to check before sending again.
+      const unknownShare =
+        !result?.successful?.length &&
+        result?.failed?.find(f => f.outcome === 'unknown');
+
       // bug here if tx is undefind we crash the next page
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
@@ -329,6 +353,9 @@ export default function ConfirmSplitPayment(props) {
             isSplitPayment: true,
             error: result.error,
             splitHasFailures: result?.failed?.length > 0,
+            ...(unknownShare
+              ? { paymentStatus: 'unknown', intentId: unknownShare.intentId }
+              : {}),
             splitRecipients,
             paymentDisplay: paymentDisplayRef.current,
             displayAmount: displayAmountRef.current,
@@ -345,6 +372,8 @@ export default function ConfirmSplitPayment(props) {
       if (authResetkeyRef.current !== startAuthResetKey) return;
       setShowProgressAnimation(false);
       errorMessageNavigation(error.message);
+    } finally {
+      isSendInFlight.current = false;
     }
   }, [
     canSendPayment,
@@ -425,6 +454,7 @@ export default function ConfirmSplitPayment(props) {
     <GlobalThemeView useStandardWidth={false}>
       <View style={[styles.replacementContainer, { width: contentWidth }]}>
         <TopBar
+          showBack={!showProgressAnimation}
           title={t(
             isUSDSplit
               ? 'contacts.sendAndRequestPage.sendDollars'

@@ -160,18 +160,22 @@ function attach(sdk, entry) {
 // is lost. getInfo({ ensureSynced }) resolves after the initial Full sync (at
 // once if it already ran); lastSyncError says it could not reach the network.
 function watchInitialSync(sdk, entry) {
+  const onFailed = () => {
+    if (entry.disposed) return;
+    entry.initialSyncFailed = true;
+    for (const cb of entry.listeners) cb({ type: 'syncFailed' });
+  };
   call(() => sdk.getInfo({ ensureSynced: true })).then(
     info => {
       if (entry.disposed) return;
-      if (info?.lastSyncError) {
-        entry.initialSyncFailed = true;
-        for (const cb of entry.listeners) cb({ type: 'syncFailed' });
-        return;
-      }
+      if (info?.lastSyncError) return onFailed();
       entry.lastVerifiedAt = Date.now();
       for (const cb of entry.listeners) cb({ type: 'synced' });
     },
-    () => {},
+    err => {
+      console.log('Breez initial sync error', err);
+      onFailed();
+    },
   );
 }
 
@@ -230,7 +234,7 @@ function makeHandle(entry) {
           ? { type: 'bitcoinAddress', newAddress: !!spec.newAddress }
           : {
               type: 'bolt11Invoice',
-              description: spec.description || '',
+              description: { type: 'memo', memo: spec.description || '' },
               amountSats:
                 spec.amountSats != null ? Number(spec.amountSats) : undefined,
               expirySecs: spec.expirySecs,

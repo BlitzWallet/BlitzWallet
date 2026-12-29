@@ -23,7 +23,6 @@ const keys = [
   'defaultSpendToken',
   'thousandsSeperator',
   'enabledLiquidAutoSwap',
-  'pinnedAccounts',
   'monthlyBudget',
   'bitrefillEmail',
   SPEND_AND_REPLACE_STORAGE_KEY,
@@ -55,7 +54,6 @@ const defaultValues = {
   defaultSpendToken: 'Bitcoin',
   thousandsSeperator: 'space',
   enabledLiquidAutoSwap: true,
-  pinnedAccounts: [],
   monthlyBudget: null,
   bitrefillEmail: '',
   [SPEND_AND_REPLACE_STORAGE_KEY]: { isEnabled: false },
@@ -97,13 +95,12 @@ export const fetchLocalStorageItems = async () => {
     thousandsSeperator: parsedResults[14] ?? defaultValues.thousandsSeperator,
     enabledLiquidAutoSwap:
       parsedResults[15] ?? defaultValues.enabledLiquidAutoSwap,
-    pinnedAccounts: parsedResults[16] ?? defaultValues.pinnedAccounts,
-    monthlyBudget: parsedResults[17] ?? defaultValues.monthlyBudget,
-    bitrefillEmail: parsedResults[18] ?? defaultValues.bitrefillEmail,
-    spendAndReplace: parsedResults[19] ?? defaultValues.spendAndReplace,
+    monthlyBudget: parsedResults[16] ?? defaultValues.monthlyBudget,
+    bitrefillEmail: parsedResults[17] ?? defaultValues.bitrefillEmail,
+    spendAndReplace: parsedResults[18] ?? defaultValues.spendAndReplace,
     hideSmallPaymentsHomepage:
-      parsedResults[20] ?? defaultValues.hideSmallPaymentsHomepage,
-    bitcoinOnlyMode: parsedResults[21] ?? defaultValues.bitcoinOnlyMode,
+      parsedResults[19] ?? defaultValues.hideSmallPaymentsHomepage,
+    bitcoinOnlyMode: parsedResults[20] ?? defaultValues.bitcoinOnlyMode,
   };
 };
 

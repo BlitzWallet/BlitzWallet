@@ -3,6 +3,10 @@ import { createSelfHealingDatabase } from '../database/createSelfHealingDatabase
 export const CACHED_POOLS = 'SAVED_POOLS';
 const CACHED_POOLS_TABLE = 'poolsTable';
 const CONTRIBUTIONS_TABLE = 'contributionsTable';
+const OPEN_CONTRIBUTIONS_TABLE = 'openContributionsTable';
+
+// Tries to settle one contribution, over its lifetime and across restarts.
+export const MAX_SETTLE_ATTEMPTS = 30;
 
 // Idempotent schema creation, re-run on every (re)open so a self-heal reopen
 // restores tables/indexes.
@@ -23,6 +27,13 @@ const setupPoolsSchema = async db => {
         storageObject TEXT NOT NULL,
         createdAtSeconds INTEGER NOT NULL,
         createdAtNanos INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE IF NOT EXISTS ${OPEN_CONTRIBUTIONS_TABLE} (
+        contributionId TEXT PRIMARY KEY,
+        poolId TEXT NOT NULL,
+        storageObject TEXT NOT NULL,
+        paid INTEGER NOT NULL DEFAULT 0,
+        attempts INTEGER NOT NULL DEFAULT 0
       );
     `);
 
@@ -296,8 +307,6 @@ export const saveContributionLocal = async contribution => {
   try {
     const db = await getDatabase();
     const serialized = JSON.stringify(contribution);
-    const { seconds, nanos } = extractCreatedAtTimestamp(contribution);
-
     await db.runAsync(
       `INSERT OR REPLACE INTO ${CONTRIBUTIONS_TABLE}
        (contributionId, poolId, storageObject, createdAtSeconds, createdAtNanos)
@@ -306,8 +315,10 @@ export const saveContributionLocal = async contribution => {
         contribution.contributionId,
         contribution.poolId,
         serialized,
-        seconds,
-        nanos,
+        // Not from the server: must not count as the newest one downloaded, or
+        // older ones still missing here would be skipped.
+        0,
+        0,
       ],
     );
   } catch (err) {
@@ -326,7 +337,9 @@ export const saveContributionsBatch = async contributions => {
     );
 
     try {
-      for (const c of contributions) {
+      // They come newest first. Oldest first, a save that stops midway leaves
+      // only newer ones missing, which the next sync downloads.
+      for (const c of [...contributions].reverse()) {
         const { seconds, nanos } = extractCreatedAtTimestamp(c);
         await statement.executeAsync([
           c.contributionId,
@@ -360,7 +373,12 @@ export const getContributionsForPool = async poolId => {
           return null;
         }
       })
-      .filter(Boolean);
+      .filter(Boolean)
+      .sort(
+        (a, b) =>
+          extractCreatedAtTimestamp(b).seconds -
+          extractCreatedAtTimestamp(a).seconds,
+      );
   } catch (err) {
     console.error('getContributionsForPool error:', err);
     return [];
@@ -414,5 +432,88 @@ export const deleteContributionsTable = async () => {
     console.log(`Table ${CONTRIBUTIONS_TABLE} deleted successfully`);
   } catch (error) {
     console.error('Error deleting contributions table:', error);
+  }
+};
+
+// --- Open contributions: payment result unknown, or not counted by the pool ---
+
+// Saves that a contribution is about to be paid. Resolves false, saving
+// nothing, while another one to this pool has an unknown result: that one may
+// then be looked up again. Rejects when it can't be saved: then nothing may be
+// sent.
+export const openContribution = async contribution => {
+  const db = await getDatabase();
+  const { contributionId, poolId } = contribution;
+  const { changes } = await db.runAsync(
+    `INSERT INTO ${OPEN_CONTRIBUTIONS_TABLE}
+     (contributionId, poolId, storageObject)
+     SELECT ?, ?, ? WHERE NOT EXISTS (
+       SELECT 1 FROM ${OPEN_CONTRIBUTIONS_TABLE} WHERE poolId = ? AND paid = 0
+     )`,
+    [contributionId, poolId, JSON.stringify(contribution), poolId],
+  );
+  if (changes > 0) return true;
+  await db.runAsync(
+    `UPDATE ${OPEN_CONTRIBUTIONS_TABLE} SET attempts = 0
+     WHERE poolId = ? AND paid = 0`,
+    [poolId],
+  );
+  return false;
+};
+
+// Counts a try to settle. Resolves false when none are left (or it is gone).
+export const countSettleAttempt = async contributionId => {
+  const db = await getDatabase();
+  const { changes } = await db.runAsync(
+    `UPDATE ${OPEN_CONTRIBUTIONS_TABLE} SET attempts = attempts + 1
+     WHERE contributionId = ? AND attempts < ?`,
+    [contributionId, MAX_SETTLE_ATTEMPTS],
+  );
+  return changes > 0;
+};
+
+export const markContributionPaid = async contribution => {
+  try {
+    const db = await getDatabase();
+    await db.runAsync(
+      `UPDATE ${OPEN_CONTRIBUTIONS_TABLE} SET storageObject = ?, paid = 1
+       WHERE contributionId = ?`,
+      [JSON.stringify(contribution), contribution.contributionId],
+    );
+  } catch (err) {
+    console.error('markContributionPaid error:', err);
+  }
+};
+
+export const deleteOpenContribution = async contributionId => {
+  try {
+    const db = await getDatabase();
+    await db.runAsync(
+      `DELETE FROM ${OPEN_CONTRIBUTIONS_TABLE} WHERE contributionId = ?`,
+      [contributionId],
+    );
+  } catch (err) {
+    console.error('deleteOpenContribution error:', err);
+  }
+};
+
+// Rejects when they can't be read: an empty list means nothing is open.
+export const getOpenContributions = async () => {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync(
+    `SELECT * FROM ${OPEN_CONTRIBUTIONS_TABLE}`,
+  );
+  return rows.map(row => ({
+    contribution: JSON.parse(row.storageObject),
+    paid: row.paid === 1,
+  }));
+};
+
+export const deleteOpenContributionsTable = async () => {
+  try {
+    const db = await getDatabase();
+    await db.runAsync(`DROP TABLE IF EXISTS ${OPEN_CONTRIBUTIONS_TABLE};`);
+  } catch (error) {
+    console.error('Error deleting open contributions table:', error);
   }
 };

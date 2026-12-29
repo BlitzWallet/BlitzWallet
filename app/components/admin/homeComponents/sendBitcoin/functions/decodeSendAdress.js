@@ -421,7 +421,8 @@ export default async function decodeSendAddress(props) {
     if (paylinkPublishFunc && processedPaymentInfo) {
       processedPaymentInfo = {
         ...processedPaymentInfo,
-        publishMessageFunc: paylinkPublishFunc,
+        // Only set here: SendReview reads it as "this payment is a paylink".
+        markPaylinkPaid: paylinkPublishFunc,
       };
     }
 
@@ -429,9 +430,12 @@ export default async function decodeSendAddress(props) {
       typeof val === 'string' && val.startsWith('https://');
 
     // BOLT11 and on-chain parses both keep the payee in `data.address`.
+    // Entering an amount decodes the same request again: a second check that
+    // fails or times out must not clear an earlier tampered result.
     if (
-      brantaVerification?.status === 'match' &&
-      !brantaMatchCoversPayable(brantaVerification, input.data?.address)
+      paymentInfo?.brantaVerificationStatus === 'tampered' ||
+      (brantaVerification?.status === 'match' &&
+        !brantaMatchCoversPayable(brantaVerification, input.data?.address))
     ) {
       brantaVerification = { ...brantaVerification, status: 'tampered' };
     }

@@ -92,6 +92,8 @@ const {
   isEncryptedMnemonicFormat,
   isLegacyEvpKDF,
   isPasskeyMnemonicFormat,
+  handleLoginSecuritySwitch,
+  resolveLoginSettings,
   PIN_MARKER,
 } = require('../../app/functions/handleMnemonic');
 
@@ -291,9 +293,9 @@ describe('decryptMnemonicWithPin – v3 format', () => {
     expect(result).toBe(MNEMONIC);
   });
 
-  it('returns null when the wrong pin is given', async () => {
+  it('returns false when the wrong pin is given', async () => {
     const result = await decryptMnemonicWithPin(WRONG_PIN_JSON);
-    expect(result).toBeNull();
+    expect(result).toBe(false);
   });
 
   it('returns null when the tag is dropped and never overwrites the stored value', async () => {
@@ -323,7 +325,7 @@ describe('decryptMnemonicWithPin – v3 tamper detection', () => {
   });
 
   it.each(['ct', 'iv', 'tag', 'salt'])(
-    'returns null and never overwrites when %s is tampered',
+    'returns false and never overwrites when %s is tampered',
     async field => {
       const tampered = JSON.parse(storedCipher);
       if (field === 'salt') {
@@ -336,18 +338,18 @@ describe('decryptMnemonicWithPin – v3 tamper detection', () => {
       storedCipher = JSON.stringify(tampered);
 
       const result = await decryptMnemonicWithPin(PIN_JSON);
-      expect(result).toBeNull();
+      expect(result).toBe(false);
       expect(storedCipher).toBe(JSON.stringify(tampered));
     },
   );
 
-  it('returns null when the envelope was bound to a different AAD', async () => {
+  it('returns false when the envelope was bound to a different AAD', async () => {
     const otherAad = Buffer.from('blitz.custodyAccounts.v3', 'utf8');
     const wrongAadEnvelope = forgeV3(MNEMONIC, PIN_JSON, { aad: otherAad });
     storedCipher = wrongAadEnvelope;
 
     const result = await decryptMnemonicWithPin(PIN_JSON);
-    expect(result).toBeNull();
+    expect(result).toBe(false);
     expect(storedCipher).toBe(wrongAadEnvelope);
   });
 
@@ -399,12 +401,12 @@ describe('decryptMnemonicWithPin – legacy EvpKDF format migration', () => {
     expect(result).toBe(MNEMONIC);
   });
 
-  it('returns null when the wrong pin is given for a legacy ciphertext', async () => {
+  it('returns false when the wrong pin is given for a legacy ciphertext', async () => {
     const legacy = encryptMnemonic(MNEMONIC, PIN_JSON);
     retrieveData.mockResolvedValue({ didWork: true, value: legacy });
 
     const result = await decryptMnemonicWithPin(WRONG_PIN_JSON);
-    expect(result).toBeNull();
+    expect(result).toBe(false);
   });
 
   it('never overwrites the stored ciphertext when the pin is wrong (legacy EvpKDF)', async () => {
@@ -434,7 +436,7 @@ describe('decryptMnemonicWithPin – legacy EvpKDF format migration', () => {
     );
 
     const result = await decryptMnemonicWithPin(WRONG_PIN_JSON);
-    expect(result).toBeNull();
+    expect(result).toBe(false);
 
     for (let i = 0; i < 8; i++) await flushAsync();
 
@@ -516,7 +518,7 @@ describe('decryptMnemonicWithPin – no oracle + KDF params', () => {
     });
 
     const result = await decryptMnemonicWithPin(PIN_JSON);
-    expect(result).toBeNull();
+    expect(result).toBe(false);
   });
 
   it('rejects a v2 ciphertext with attacker-inflated memory (m: 128 MiB)', async () => {
@@ -627,16 +629,16 @@ describe('PIN storage hardening', () => {
     expect(JSON.parse(storedCipher).v).toBe(3);
   });
 
-  it('returns null when a padding-valid decrypt yields a non-BIP39 string', async () => {
+  it('returns false when a padding-valid decrypt yields a non-BIP39 string', async () => {
     // Correct key/pin, but the plaintext isn't a valid mnemonic — the
     // validateMnemonic gate must reject it rather than hand back garbage.
     storedCipher = forgeV2('not a valid bip39 seed phrase here', PIN_JSON);
 
     const result = await decryptMnemonicWithPin(PIN_JSON);
-    expect(result).toBeNull();
+    expect(result).toBe(false);
   });
 
-  it('returns null when a wrong pin yields valid PKCS7 padding but garbage', async () => {
+  it('returns false when a wrong pin yields valid PKCS7 padding but garbage', async () => {
     // The ~1/256 wrong-key-yet-valid-padding case: an attacker-supplied wrong
     // pin derives a key that happens to pass AES/PKCS7 padding but decrypts to
     // a non-BIP39 string. Without the validateMnemonic gate this would be
@@ -644,7 +646,7 @@ describe('PIN storage hardening', () => {
     storedCipher = forgeV2('not a valid bip39 seed phrase here', WRONG_PIN_JSON);
 
     const result = await decryptMnemonicWithPin(WRONG_PIN_JSON);
-    expect(result).toBeNull();
+    expect(result).toBe(false);
   });
 
   it('still returns the mnemonic when the migration write fails on a v2 ciphertext', async () => {
@@ -710,12 +712,12 @@ describe('v2 → v3 migration matrix', () => {
   );
 
   it.each(cases)(
-    '%s: wrong PIN returns null and never writes',
+    '%s: wrong PIN returns false and never writes',
     async (_label, forge) => {
       installMemoryStore(forge());
 
       const result = await decryptMnemonicWithPin(WRONG_PIN_JSON);
-      expect(result).toBeNull();
+      expect(result).toBe(false);
       await flushAsync();
 
       expect(
@@ -782,6 +784,30 @@ describe('decryptMnemonicWithPin – storage errors', () => {
     expect(result).toBeNull();
     expect(storeData).not.toHaveBeenCalled();
   });
+
+  // null means "could not check the PIN": callers must not count an attempt.
+  it('returns null, not false, when nothing is stored', async () => {
+    installMemoryStore(null);
+    expect(await decryptMnemonicWithPin(PIN_JSON)).toBeNull();
+  });
+
+  it.each(['v2', 'v3'])(
+    'returns null when the KDF fails on a %s envelope, even for the correct pin',
+    async version => {
+      installMemoryStore(
+        (version === 'v3' ? forgeV3 : forgeV2)(MNEMONIC, PIN_JSON),
+      );
+      const argon2Spy = jest
+        .spyOn(require('react-native-quick-crypto'), 'argon2')
+        .mockImplementation((_variant, _opts, cb) => cb(new Error('oom')));
+      try {
+        expect(await decryptMnemonicWithPin(PIN_JSON)).toBeNull();
+      } finally {
+        argon2Spy.mockRestore();
+      }
+      expect(await decryptMnemonicWithPin(PIN_JSON)).toBe(MNEMONIC);
+    },
+  );
 });
 
 describe('envelope format detection', () => {
@@ -998,9 +1024,12 @@ describe('biometric crypto', () => {
     // Absent keys resolve as didWork:true + null value (expo-secure-store),
     // distinct from the read-error shape pinned above — this is the
     // first-time-enrollment half of the boundary.
-    retrieveData.mockImplementation(() =>
-      Promise.resolve({ didWork: true, value: null }),
-    );
+    retrieveData.mockResolvedValue({ didWork: true, value: null });
+    // Once written, the new key is read back before it is used.
+    storeData.mockImplementation(async (_, value) => {
+      retrieveData.mockResolvedValue({ didWork: true, value });
+      return true;
+    });
 
     const key = await generateAndStoreEncryptionKeyForMnemoinc();
     expect(key).toMatch(/^[0-9a-f]{64}$/);
@@ -1055,5 +1084,154 @@ describe('biometric crypto', () => {
     const ok = await encryptAndStoreMnemonicWithBiometrics(MNEMONIC);
     expect(ok).toBe(true);
     expect(JSON.parse(storedCipher).v).toBe(3);
+  });
+});
+
+// SETA-F12: the encryptedMnemonic write is what switches the unlock method, so
+// whatever fails after it, the lock screen must ask for the method that opens
+// the stored seed.
+describe('login method switch is all or nothing', () => {
+  const PIN_MODE = {
+    isSecurityEnabled: true,
+    isPinEnabled: true,
+    isBiometricEnabled: false,
+  };
+  const BIOMETRIC_MODE = {
+    isSecurityEnabled: true,
+    isPinEnabled: false,
+    isBiometricEnabled: true,
+  };
+  const TYPE_KEY = 'LOGIN_SECURITY_MODE_TYPE';
+  let store;
+  let failWrites;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    // Every existing wallet has a pinHash: App.tsx sees no wallet without one.
+    store = new Map([['pinHash', PIN_MARKER]]);
+    failWrites = [];
+    storeData.mockImplementation(async (key, value) => {
+      if (failWrites.includes(key)) return false;
+      store.set(key, value);
+      return true;
+    });
+    retrieveData.mockImplementation(async key => ({
+      didWork: true,
+      value: store.get(key) ?? null,
+    }));
+  });
+
+  const switchTo = type =>
+    handleLoginSecuritySwitch(
+      MNEMONIC,
+      type === 'pin' ? PIN_ARRAY : '',
+      type,
+    );
+  const settingsOf = type => (type === 'pin' ? PIN_MODE : BIOMETRIC_MODE);
+  const unlock = type =>
+    type === 'pin'
+      ? decryptMnemonicWithPin(PIN_JSON)
+      : decryptMnemonicWithBiometrics();
+
+  describe.each([
+    ['pin', 'biometric'],
+    ['biometric', 'pin'],
+  ])('%s to %s', (from, to) => {
+    it.each([
+      [[], true],
+      [[TYPE_KEY], true],
+      [['pinHash'], true],
+      [['encryptedMnemonic'], false],
+    ])('failed writes %j: reports %s and stays openable', async (keys, ok) => {
+      expect(await switchTo(from)).toBe(true);
+      failWrites = keys;
+      expect(await switchTo(to)).toBe(ok);
+
+      // Restart with the settings the switch never got to update.
+      const settings = resolveLoginSettings(
+        settingsOf(from),
+        store.get('encryptedMnemonic'),
+      );
+      const inForce = ok ? to : from;
+      expect(settings).toEqual(settingsOf(inForce));
+      expect(await unlock(inForce)).toBe(MNEMONIC);
+    });
+  });
+
+  it.each([
+    ['biometric', 'encryptedMnemonic'],
+    ['pin', 'encryptedMnemonic'],
+  ])('to %s: one failed %s read-back is retried', async (to, key) => {
+    await switchTo(to === 'pin' ? 'biometric' : 'pin');
+    let written = false;
+    let failed = false;
+    storeData.mockImplementation(async (k, value) => {
+      store.set(k, value);
+      if (k === key) written = true;
+      return true;
+    });
+    retrieveData.mockImplementation(async k => {
+      if (k === key && written && !failed) {
+        failed = true;
+        return { didWork: false, value: false };
+      }
+      return { didWork: true, value: store.get(k) ?? null };
+    });
+    expect(await switchTo(to)).toBe(true);
+    expect(failed).toBe(true);
+  });
+
+  it.each(['pin', 'biometric'])(
+    'to %s: a write that landed but reported an error still counts',
+    async to => {
+      await switchTo(to === 'pin' ? 'biometric' : 'pin');
+      storeData.mockImplementation(async (k, value) => {
+        store.set(k, value);
+        return k !== 'encryptedMnemonic';
+      });
+      expect(await switchTo(to)).toBe(true);
+    },
+  );
+
+  it('turns security back on for a locked seed', async () => {
+    await switchTo('biometric');
+    expect(
+      resolveLoginSettings(
+        {
+          isSecurityEnabled: false,
+          isPinEnabled: false,
+          isBiometricEnabled: false,
+        },
+        store.get('encryptedMnemonic'),
+      ),
+    ).toEqual(BIOMETRIC_MODE);
+  });
+
+  it.each([
+    ['an envelope from an older version', forgeV3(MNEMONIC, PIN_JSON)],
+    ['a passkey envelope', PASSKEY_ENVELOPE],
+    ['a plaintext seed', MNEMONIC],
+    ['no seed', null],
+    ['a failed read', false],
+  ])('keeps the stored settings for %s', (_, value) => {
+    expect(resolveLoginSettings(BIOMETRIC_MODE, value)).toBe(BIOMETRIC_MODE);
+  });
+
+  it('knows a v2 envelope is locked by a PIN, whatever the settings say', () => {
+    const value = forgeV2(MNEMONIC, PIN_JSON);
+    expect(resolveLoginSettings(BIOMETRIC_MODE, value, 'biometric')).toEqual(
+      PIN_MODE,
+    );
+  });
+
+  it('labels a migrated legacy envelope with the method that opened it', async () => {
+    store.set('encryptedMnemonic', forgeV2(MNEMONIC, PIN_JSON));
+    expect(await decryptMnemonicWithPin(PIN_JSON)).toBe(MNEMONIC);
+    expect(JSON.parse(store.get('encryptedMnemonic')).login).toBe('pin');
+
+    store.set('biometricEncryptionKey', 'key');
+    store.set('encryptedMnemonic', forgeV2(MNEMONIC, 'key'));
+    expect(await decryptMnemonicWithBiometrics()).toBe(MNEMONIC);
+    expect(JSON.parse(store.get('encryptedMnemonic')).login).toBe('biometric');
   });
 });

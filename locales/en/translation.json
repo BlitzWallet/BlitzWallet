@@ -369,6 +369,7 @@
       "goodAfternoon": "Good afternoon",
       "goodEvening": "Good evening",
       "biometricsResetTitle": "We couldn’t verify your biometrics",
+      "unreadableResetTitle": "Your wallet data may be corrupted",
       "removeWalletLabel": "Remove wallet from this device"
     },
     "resetSheet": {
@@ -1588,6 +1589,7 @@
       "loadingMessage": "Looking up contact...",
       "profileImage": "Loading profile photo...",
       "blitzUsers": "Blitz users",
+      "searchError": "Couldn’t search",
       "noProfilesHint": "Check the spelling, or search their Lightning address.",
       "lightningAddress": "Lightning address",
       "noName": "No name set",
@@ -1720,6 +1722,7 @@
         "youPaid": "You paid {{name}}",
         "send": "Send",
         "paymentFrom": "Payment from {{name}}",
+        "youRequested": "You requested {{amount}}",
         "waitingToArrive": "Waiting to arrive"
       },
       "viewAllGiftCards": {
@@ -1918,6 +1921,7 @@
       "text5": "Device does not have a Biometric profile. Create one in Settings to continue.",
       "text6": "Error logging in with Biometrics",
       "text7": "Device does not support Biometric login",
+      "switchUnconfirmed": "We couldn't confirm the change. Close and reopen the app, and try the new method first.",
       "unsuccessfulLoginSwitch": "Unable to switch login type",
       "toggleSecurityModeError": "Something went wrong while switching your security settings. Please try again.",
       "noBiometricsError": "Device does not support Biometric login",
@@ -2508,14 +2512,6 @@
       }
     },
     "accountComponents": {
-      "homepage": {
-        "addNewAccount": "Add",
-        "swap": "Transfer",
-        "viewSeed": "View recovery phrase",
-        "editAccount": "Edit account",
-        "swapAccountError": "You need at least two accounts to make a transfer.",
-        "noAccountsFound": "No accounts match your search."
-      },
       "accountPaymentPage": {
         "noAmountError": "Please enter an amount to be transferred",
         "noAccountError": "Please select an account for funds to be transferred from",
@@ -2536,7 +2532,6 @@
       "createAccountPage": {
         "editTitle": "Edit Account",
         "updateTitle": "Update Account",
-        "cannotDeleteActiveAccountError": "You can’t delete the active account. Please select another account before deleting.",
         "deleteAccountConfirmation": "Are you sure you want to delete this account?",
         "nameTakenError": "This name is currently in use. Please use a differnt account name."
       },
@@ -2554,21 +2549,7 @@
         "lightningAddressLabel": "Account address",
         "removeAccountLabel": "Remove account",
         "stillConnectingLabel": "Connection info",
-        "activeAccountError": "You can’t delete the currently active account. Please switch to a different account before deleting this one.",
-        "account_pin": "Pin Account",
-        "account_unpin": "Unpin Account",
-        "pin_account_info": "When you pin an account, it appears on the main Settings page, making it easy to quickly switch between your main account and the pinned account.",
-        "accountTypeLabel": "Account type",
-        "accountType_derived": "Derived",
-        "accountType_imported": "Imported",
-        "accountType_main": "Main",
-        "accountType_nwc": "Wallet Connect",
-        "accountTypeDerivedInfo": "This account is created from your Blitz recovery phrase and will be restored when you restore your Blitz wallet.",
-        "accountTypeImportedInfo": "This account has its own seed phrase and won't be restored when you restore your Blitz wallet. Keep its recovery phrase backed up.",
-        "accountTypeNwcInfo": "This is your Wallet Connect account. It is used by apps connected to Blitz and can always be restored from your main Blitz recovery phrase.",
         "balanceLabel": "Balance",
-        "activeLabel": "Active account",
-        "activateButton": "Activate account",
         "addMoneyButton": "Add money",
         "withdrawMoneyButton": "Withdraw",
         "viewActivityLabel": "Account history",
@@ -2619,10 +2600,6 @@
         "nameInputCancel": "Cancel",
         "successMessage": "Account {{index}} restored successfully",
         "errorMessage": "Failed to restore account"
-      },
-      "selectAltAccount": {
-        "from": "Select the account you want to send from.",
-        "to": "Select the account you want to receive to."
       },
       "transferModal": {
         "selectAccount": "Select an account",

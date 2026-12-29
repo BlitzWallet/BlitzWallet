@@ -39,9 +39,8 @@ export default function SendModal({
   const [manualInput, setManualInput] = useState('');
   const [showPasteButton, setShowPasteButton] = useState(true);
   const [panelHeight, setPanelHeight] = useState(0);
-  const { submit, paste, inputError, clearError } = useSendInputSubmit(
-    preSelectedPaymentMethod,
-  );
+  const { submit, paste, isSubmitting, inputError, clearError } =
+    useSendInputSubmit(preSelectedPaymentMethod);
   const pasteOpacity = useSharedValue(1);
   const { operations } = usePeerOperations();
   const showApps =
@@ -161,6 +160,7 @@ export default function SendModal({
                       hasText ? 'constants.next' : 'constants.paste',
                     )}
                     size={'small'}
+                    useLoading={isSubmitting}
                     actionFunction={hasText ? handleSubmit : paste}
                   />
                 </Animated.View>

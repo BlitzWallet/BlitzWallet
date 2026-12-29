@@ -9,7 +9,6 @@ const mockNavigation = {
 const mockGuardedNavigate = jest.fn();
 const mockShowToast = jest.fn();
 
-let mockIsUsingAltAccount = false;
 let mockInitializeMode = 'success';
 let mockAddressError = null;
 
@@ -154,7 +153,6 @@ jest.mock('../context-store/toastManager', () => ({
 
 jest.mock('../context-store/activeAccount', () => ({
   useActiveCustodyAccount: () => ({
-    isUsingAltAccount: mockIsUsingAltAccount,
     currentWalletMnemoinc: 'wallet-mnemonic',
   }),
 }));
@@ -460,7 +458,6 @@ describe('ReceivePaymentHome', () => {
     jest.useFakeTimers();
     jest.clearAllMocks();
     mockInitializeAddressProcess.mockImplementation(mockDefaultInitialize);
-    mockIsUsingAltAccount = false;
     mockInitializeMode = 'success';
     mockAddressError = null;
   });
@@ -641,39 +638,7 @@ describe('ReceivePaymentHome', () => {
       expect(qrValue(renderer)).toBe('invoice-USD-5000-none');
     });
 
-    test('shows an amountless USD invoice when an alternate account cannot use LNURL', async () => {
-      mockIsUsingAltAccount = true;
-
-      const renderer = await renderReceive({ endReceiveType: 'USD' });
-
-      expect(mockInitializeAddressProcess).toHaveBeenCalledWith(
-        expect.objectContaining({
-          receivingAmount: 0,
-          endReceiveType: 'USD',
-        }),
-      );
-      expect(qrValue(renderer)).toBe('invoice-USD-0-none');
-      expect(qrValue(renderer)).not.toBe('alice-d60fbd@blitzwalletapp.com');
-    });
-
-    test('shows an amountless BTC invoice when an alternate account cannot use LNURL', async () => {
-      mockIsUsingAltAccount = true;
-
-      const renderer = await renderReceive();
-
-      expect(mockInitializeAddressProcess).toHaveBeenCalledWith(
-        expect.objectContaining({
-          receivingAmount: 0,
-          endReceiveType: 'BTC',
-        }),
-      );
-      expect(qrValue(renderer)).toBe('invoice-BTC-0-none');
-      expect(qrValue(renderer)).not.toBe('alice-e40605@blitzwalletapp.com');
-    });
-
-    test('generates an alternate-account USD invoice with amount and description', async () => {
-      mockIsUsingAltAccount = true;
-
+    test('generates a USD invoice with amount and description', async () => {
       const renderer = await renderReceive({
         endReceiveType: 'USD',
         receiveAmount: 5000,

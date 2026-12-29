@@ -28,6 +28,10 @@ import {
   getPoolContributionsSince,
 } from '../db';
 import { useGlobalContextProvider } from './context';
+import {
+  CONTRIBUTION_RECORDED_EVENT,
+  poolContributionEmitter,
+} from '../app/functions/pools/poolContributions';
 import { getLocalStorageItem, setLocalStorageItem } from '../app/functions';
 import {
   MAX_INDEX_FOR_POOLS_DERIVE,
@@ -216,19 +220,25 @@ export function PoolProvider({ children }) {
       if (isRestoring.current) return;
       isRestoring.current = true;
 
-      // If we already have local pools, just sync latest state
-      if (localPools?.length) {
-        return;
-      }
-
-      // Check if we already attempted restore
+      // true = done, false = started but never finished, null = never started
       const didCheckForPools = JSON.parse(
         await getLocalStorageItem('checkForOutstandingPools'),
       );
       if (didCheckForPools) return;
 
+      // Local pools mean this is not a new device, unless an earlier restore
+      // did not finish
+      if (localPools?.length && didCheckForPools !== false) return;
+
+      await setLocalStorageItem(
+        'checkForOutstandingPools',
+        JSON.stringify(false),
+      );
+
       // Query Firestore for all pools created by this user
       const serverPools = await getPoolsByCreator(masterInfoObject.uuid);
+      // Could not read them, try again next time
+      if (!serverPools) return;
 
       if (!serverPools.length) {
         await setLocalStorageItem(
@@ -334,6 +344,18 @@ export function PoolProvider({ children }) {
       return false;
     }
   }, []);
+
+  // A contribution was settled in the background: show it without a refresh.
+  useEffect(() => {
+    const onRecorded = async poolId => {
+      await loadContributionsForPool(poolId);
+      syncPool(poolId, true);
+    };
+    poolContributionEmitter.on(CONTRIBUTION_RECORDED_EVENT, onRecorded);
+    return () => {
+      poolContributionEmitter.off(CONTRIBUTION_RECORDED_EVENT, onRecorded);
+    };
+  }, [loadContributionsForPool, syncPool]);
 
   const addContributionToCache = useCallback(async contribution => {
     try {

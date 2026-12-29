@@ -1,9 +1,4 @@
-import {
-  sendSparkPayment,
-  batchSendTokens,
-  checkSendIntentStatus,
-} from './index';
-import { beginBulkGroup, listBulkItems, setBulkItemState } from './sendIntents';
+import { sendSparkPayment, batchSendTokens } from './index';
 import { publishBulkMessages } from '../messaging/publishMessage';
 import { bulkUpdateSparkTransactions } from './transactions';
 import getReceiveAddressAndContactForContactsPayment from '../../components/admin/homeComponents/contacts/internalComponents/getReceiveAddressAndKindForPayment';
@@ -14,11 +9,9 @@ const MAX_RECIPIENTS = 10;
 
 /**
  * Send BTC to multiple Spark contacts sequentially.
- * One Spark address send per recipient, each with its own durable
- * breez_bulk_items row and idempotency key. Failures are captured individually
- * — one failure does NOT abort the batch. Pass options.groupId to resume a
- * group: 'sent' items are never re-sent, 'sending'/'unknown' items are
- * reconciled (never blindly re-sent), only provably-unsent items are sent.
+ * One Spark address send per recipient. Failures are captured individually —
+ * one failure does NOT abort the batch. There is no retry or resume: every call
+ * is a new split that pays every recipient.
  *
  * @param {string} mnemonic - Active wallet mnemonic
  * @param {Array<{contact: object, amountSats: number}>} recipients
@@ -35,7 +28,6 @@ export async function bulkSparkPayment(
   notifyParams,
   paymentCurrency,
   swapFee,
-  options = {},
 ) {
   // ── Validation ────────────────────────────────────────────────────────────
   if (!Array.isArray(recipients) || recipients.length === 0) {
@@ -44,7 +36,6 @@ export async function bulkSparkPayment(
       failed: [],
       totalPaid: 0,
       error: 'No recipients provided',
-      groupId: null,
     };
   }
   if (recipients.length > MAX_RECIPIENTS) {
@@ -53,7 +44,6 @@ export async function bulkSparkPayment(
       failed: [],
       totalPaid: 0,
       error: `Maximum ${MAX_RECIPIENTS} recipients per split`,
-      groupId: null,
     };
   }
 
@@ -65,7 +55,6 @@ export async function bulkSparkPayment(
       failed: [],
       totalPaid: 0,
       error: `Unsupported split currency: ${paymentCurrency}`,
-      groupId: null,
     };
   }
 
@@ -77,7 +66,6 @@ export async function bulkSparkPayment(
         failed: [],
         totalPaid: 0,
         error: `recipients[${i}] is priced in ${currency}, split is ${paymentCurrency}`,
-        groupId: null,
       };
     }
     if (!contact?.receiveAddress) {
@@ -86,7 +74,6 @@ export async function bulkSparkPayment(
         failed: [],
         totalPaid: 0,
         error: `recipients[${i}] has no Spark address`,
-        groupId: null,
       };
     }
 
@@ -101,7 +88,6 @@ export async function bulkSparkPayment(
           failed: [],
           totalPaid: 0,
           error: `recipients[${i}].amountCents must be a positive integer for USD`,
-          groupId: null,
         };
       }
     }
@@ -118,7 +104,6 @@ export async function bulkSparkPayment(
           failed: [],
           totalPaid: 0,
           error: `recipients[${i}].amountSats must be a positive safe integer`,
-          groupId: null,
         };
       }
     }
@@ -131,26 +116,14 @@ export async function bulkSparkPayment(
   let transaction;
 
   if (paymentCurrency === 'BTC') {
-    // ── Phase 1: Persist the plan (rows + idempotency keys) before any send ──
-    const bulkId = options.groupId || customUUID();
-    await beginBulkGroup({
-      groupId: bulkId,
-      accountId: accountId || '',
-      kind: 'contacts',
-      asset: 'BTC',
-      rows: recipients.map(r => ({
-        recipient: r.contact.receiveAddress,
-        amount: r.amountSats,
-        refId: r.contact.uuid,
-      })),
-    });
-    const items = await listBulkItems(bulkId);
-
-    // ── Phase 2: Sequential address sends ─────────────────────────────────────
-    for (let i = 0; i < recipients.length; i++) {
-      const { contact, amountSats, contactFull, amountCents, currency } =
-        recipients[i];
-      const item = items[i];
+    // ── Phase 1: Sequential address sends ─────────────────────────────────────
+    for (const {
+      contact,
+      amountSats,
+      contactFull,
+      amountCents,
+      currency,
+    } of recipients) {
       const base = {
         contact,
         amountSats,
@@ -158,69 +131,30 @@ export async function bulkSparkPayment(
         amountCents: amountCents ?? null,
         currency: currency ?? 'BTC',
       };
-      const pushSuccess = (transferId, feeSats = 0) => {
-        sparkFeesTotal += feeSats;
-        successful.push({
-          ...base,
-          transferId,
-          feeSats,
-          transfer: { id: transferId },
-        });
-      };
 
       try {
-        if (!item) throw new Error('Bulk item row missing');
-
-        if (item.state === 'sent') {
-          pushSuccess(item.payment_id);
-          continue;
-        }
-
-        // A previous run may have sent this item. Look before resending.
-        if (item.state === 'sending' || item.state === 'unknown') {
-          const check = await checkSendIntentStatus({
-            intentId: item.idempotency_key,
-          });
-          if (check.status === 'completed' || check.status === 'pending') {
-            await setBulkItemState(bulkId, i, 'sent', {
-              paymentId: check.payment?.id,
-            });
-            pushSuccess(check.payment?.id, Number(check.payment?.fees ?? 0));
-            continue;
-          }
-          if (check.status !== 'failed') {
-            failed.push({
-              ...base,
-              error: item.last_error || 'Payment status unknown',
-              outcome: 'unknown',
-            });
-            continue;
-          }
-        }
-
-        await setBulkItemState(bulkId, i, 'sending');
         const res = await sendSparkPayment({
-          receiverSparkAddress: item.recipient,
-          amountSats: Number(item.amount),
+          receiverSparkAddress: contact.receiveAddress,
+          amountSats,
           mnemonic,
-          intentId: item.idempotency_key,
         });
 
         if (res.didWork) {
           const transferId = res.response?.id ?? res.payment?.id;
-          await setBulkItemState(bulkId, i, 'sent', { paymentId: transferId });
-          pushSuccess(transferId, Number(res.payment?.fees ?? 0));
+          const feeSats = Number(res.payment?.fees ?? 0);
+          sparkFeesTotal += feeSats;
+          successful.push({
+            ...base,
+            transferId,
+            feeSats,
+            transfer: { id: transferId },
+          });
         } else {
-          await setBulkItemState(
-            bulkId,
-            i,
-            res.outcome === 'unknown' ? 'unknown' : 'planned',
-            { error: res.error },
-          );
           failed.push({
             ...base,
             error: res.error || 'Payment failed',
             outcome: res.outcome,
+            intentId: res.intentId,
           });
         }
       } catch (err) {
@@ -238,7 +172,6 @@ export async function bulkSparkPayment(
         successful: [],
         failed,
         totalPaid: 0,
-        groupId: bulkId,
         error: failed[0]?.error,
       };
     }
@@ -298,7 +231,7 @@ export async function bulkSparkPayment(
     }
 
     // ── Phase 5: Persist to SQLite ─────────────────────────────────────────────
-    groupId = bulkId;
+    groupId = customUUID();
     if (accountId) {
       const allBTCRecipients = [
         ...successful.map(s => ({
@@ -367,58 +300,21 @@ export async function bulkSparkPayment(
 
     // Nothing to fulfill if every invoice failed to generate
     if (invoiceBatch.length === 0) {
-      return { successful: [], failed, totalPaid: 0, groupId: null };
+      return { successful: [], failed, totalPaid: 0 };
     }
 
-    // ── Phase 2: Persist rows as 'sending', then ONE token batch (never retried) ──
-    const bulkId = options.groupId || customUUID();
-    const tokenAmounts = invoiceBatch.map(
-      ({ amountCents }) => BigInt(amountCents) * 10_000n, //not 1_000_000 since value is in cents an 100c = $1
-    );
-    await beginBulkGroup({
-      groupId: bulkId,
-      accountId: accountId || '',
-      kind: 'contacts',
-      asset: 'USD',
-      rows: invoiceBatch.map(({ invoice, contact }, i) => ({
-        recipient: invoice,
-        amount: tokenAmounts[i],
-        tokenId: USDB_TOKEN_ID,
-        refId: contact.uuid,
-      })),
-    });
-    const existing = await listBulkItems(bulkId);
-    // A resumed group never re-sends: report what the rows say.
-    if (existing.some(r => r.state !== 'planned')) {
-      return {
-        successful: [],
-        failed: invoiceBatch.map(e => ({
-          ...e,
-          error: 'Token batch already attempted; check payment history',
-          outcome: 'unknown',
-        })),
-        totalPaid: 0,
-        groupId: bulkId,
-        error: 'Token batch already attempted',
-      };
-    }
-    const setAll = (state, patch) =>
-      Promise.all(
-        invoiceBatch.map((_, i) => setBulkItemState(bulkId, i, state, patch)),
-      );
-    await setAll('sending');
-
+    // ── Phase 2: ONE token batch (never retried) ──────────────────────────────
     let fulfillResult;
     try {
-      const invoices = invoiceBatch.map(({ invoice }, i) => ({
+      const invoices = invoiceBatch.map(({ invoice, amountCents }) => ({
         tokenIdentifier: USDB_TOKEN_ID,
         receiverSparkAddress: invoice,
-        tokenAmount: tokenAmounts[i],
+        tokenAmount: BigInt(amountCents) * 10_000n, //not 1_000_000 since value is in cents an 100c = $1
       }));
       fulfillResult = await batchSendTokens({ mnemonic, invoices });
     } catch (err) {
       console.log('bulkSparkPayment: batchSendTokens threw', err);
-      // Thrown after the call started: outcome unknown, rows stay 'sending'.
+      // Thrown after the call started: outcome unknown.
       for (const entry of invoiceBatch) {
         failed.push({
           contact: entry.contact,
@@ -427,33 +323,30 @@ export async function bulkSparkPayment(
           outcome: 'unknown',
         });
       }
-      return { successful: [], failed, totalPaid: 0, groupId: bulkId };
+      return { successful: [], failed, totalPaid: 0 };
     }
 
     if (!fulfillResult?.didWork) {
-      await setAll(
-        fulfillResult?.outcome === 'unknown' ? 'unknown' : 'planned',
-        {
-          error: fulfillResult?.error,
-        },
-      );
       return {
         successful: [],
-        failed,
+        failed: invoiceBatch.map(e => ({
+          ...e,
+          error: fulfillResult?.error,
+          outcome: fulfillResult?.outcome,
+          intentId: fulfillResult?.intentId,
+        })),
         totalPaid: 0,
-        groupId: bulkId,
         error: fulfillResult?.error,
       };
     }
 
     const txHash = fulfillResult.invoice;
-    await setAll('sent', { paymentId: txHash });
     if (!txHash) {
       console.log(
         'bulkSparkPayment: no txHash in batchSendTokens response',
         fulfillResult,
       );
-      return { successful: [], failed, totalPaid: 0, groupId: null };
+      return { successful: [], failed, totalPaid: 0 };
     }
     groupId = txHash;
 
@@ -579,7 +472,7 @@ export async function bulkSparkPayment(
       ? successful.reduce((sum, s) => sum + s.amountSats, 0)
       : successful.reduce((sum, s) => sum + (s.amountCents ?? 0), 0);
 
-  return { successful, failed, totalPaid, groupId, transaction };
+  return { successful, failed, totalPaid, transaction };
 }
 
 /**
@@ -615,7 +508,13 @@ export async function bulkPaymentRequest(recipients, memo, senderInfo) {
   const payloads = [];
   const failed = [];
 
-  for (const { contact, amountSats, amountCents, currency } of recipients) {
+  for (const {
+    contact,
+    amountSats,
+    amountCents,
+    currency,
+    requestedFiat,
+  } of recipients) {
     if (!contact?.uuid) {
       failed.push({ contact, amountSats, error: 'Contact has no UUID' });
       continue;
@@ -644,6 +543,7 @@ export async function bulkPaymentRequest(recipients, memo, senderInfo) {
             currency === 'USD' && amountCents != null
               ? (amountCents / 100).toFixed(2)
               : null,
+          ...(requestedFiat && { requestedFiat }),
         },
         globalContactsInformation,
         selectedContact: contact,

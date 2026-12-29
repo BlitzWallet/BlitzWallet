@@ -217,37 +217,41 @@ export const deleteGiftLocal = async uuid => {
   }
 };
 
+export const readAllLocalGifts = async (limit = null) => {
+  const db = await getDatabase();
+
+  const query = limit
+    ? `SELECT * FROM giftsTable ORDER BY lastUpdated DESC LIMIT ?`
+    : `SELECT * FROM giftsTable ORDER BY lastUpdated DESC`;
+
+  const result = limit
+    ? await db.getAllAsync(query, [limit])
+    : await db.getAllAsync(query);
+
+  console.log(`Retrieved ${result.length} gifts from database`);
+
+  const gifts = result
+    .map(r => {
+      try {
+        return withoutRestoreKey(JSON.parse(r.storageObject));
+      } catch (parseErr) {
+        console.error(
+          'Error parsing gift object:',
+          parseErr,
+          'Raw data:',
+          r.storageObject,
+        );
+        return null;
+      }
+    })
+    .filter(gift => gift !== null);
+
+  return gifts;
+};
+
 export const getAllLocalGifts = async (limit = null) => {
   try {
-    const db = await getDatabase();
-
-    const query = limit
-      ? `SELECT * FROM giftsTable ORDER BY lastUpdated DESC LIMIT ?`
-      : `SELECT * FROM giftsTable ORDER BY lastUpdated DESC`;
-
-    const result = limit
-      ? await db.getAllAsync(query, [limit])
-      : await db.getAllAsync(query);
-
-    console.log(`Retrieved ${result.length} gifts from database`);
-
-    const gifts = result
-      .map(r => {
-        try {
-          return withoutRestoreKey(JSON.parse(r.storageObject));
-        } catch (parseErr) {
-          console.error(
-            'Error parsing gift object:',
-            parseErr,
-            'Raw data:',
-            r.storageObject,
-          );
-          return null;
-        }
-      })
-      .filter(gift => gift !== null);
-
-    return gifts;
+    return await readAllLocalGifts(limit);
   } catch (err) {
     console.error('getAllLocalGifts error:', err);
     return [];

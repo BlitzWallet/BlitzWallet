@@ -369,6 +369,7 @@
       "goodAfternoon": "Ngoon bu baax",
       "goodEvening": "Guddi bu baax",
       "biometricsResetTitle": "Mënunu wóoral sa baaraam walla kanam",
+      "unreadableResetTitle": "Xibaari sa kalpe mën nañu yàqu",
       "removeWalletLabel": "Dindi kalpe bi ci aparey bii"
     },
     "resetSheet": {
@@ -1588,6 +1589,7 @@
       "loadingMessage": "Mingi seet jokkoo bi...",
       "profileImage": "Mingi yeb nataalu profil bi...",
       "blitzUsers": "Jëfandikukat Blitz",
+      "searchError": "Mënunu seet",
       "noProfilesHint": "Xool mbind mi, walla seet seen adreesu Lightning.",
       "lightningAddress": "Adreesu Lightning",
       "noName": "Tur dencuñu ko",
@@ -1720,6 +1722,7 @@
         "youPaid": "Fey nga {{name}}",
         "send": "Yónnee",
         "paymentFrom": "Fey bu jóge ci {{name}}",
+        "youRequested": "Laaj nga {{amount}}",
         "waitingToArrive": "Mungiy xaar mu agsi"
       },
       "viewAllGiftCards": {
@@ -1918,6 +1921,7 @@
       "text5": "Aparey bi amul baaraam walla kanam bu ñu denc. Sosal ko ci Tànneefu aparey bi ngir wéy.",
       "text6": "Njuumte ci dugg ak baaraam walla kanam",
       "text7": "Aparey bi nanguwul dugg ak baaraam walla kanam",
+      "switchUnconfirmed": "Mënuñu dëggal coppite gi. Tëjal te ubbiwaat aplikaasioŋ bi, nga jéem bu njëkk anam bu bees bi.",
       "unsuccessfulLoginSwitch": "Mënunu soppi xeetu dugg",
       "toggleSecurityModeError": "Am na lu baaxul bi ñuy soppi sa tànneefu kaaraange. Jéemaatal.",
       "noBiometricsError": "Aparey bi nanguwul dugg ak baaraam walla kanam",
@@ -2508,14 +2512,6 @@
       }
     },
     "accountComponents": {
-      "homepage": {
-        "addNewAccount": "Yokk",
-        "swap": "Jàllale",
-        "viewSeed": "Xool baati jotaat yi",
-        "editAccount": "Soppi kont",
-        "swapAccountError": "Soxla nga ñaari kont lu néew néew ngir jàllale.",
-        "noAccountsFound": "Amul benn kont bu dëppoo ak sa seet."
-      },
       "accountPaymentPage": {
         "noAmountError": "Bindal limu xaalis bi ngay jàllale",
         "noAccountError": "Tànnal kont bi xaalis bi di jóge",
@@ -2536,7 +2532,6 @@
       "createAccountPage": {
         "editTitle": "Soppi kont",
         "updateTitle": "Yeesal kont",
-        "cannotDeleteActiveAccountError": "Mënuloo far kont bi ngay jëfandikoo léegi. Tànnal beneen kont balaa ngay far.",
         "deleteAccountConfirmation": "Ndax wóor na la ne bëgg nga far kont bii?",
         "nameTakenError": "Tur bii, ñungi koy jëfandikoo léegi. Jëfandikool beneen turu kont."
       },
@@ -2554,21 +2549,7 @@
         "lightningAddressLabel": "Adreesu kont bi",
         "removeAccountLabel": "Dindi kont bi",
         "stillConnectingLabel": "Xibaari lëkkaloo",
-        "activeAccountError": "Mënuloo far kont bi ngay jëfandikoo léegi. Jàllal ci beneen kont balaa ngay far kont bii.",
-        "account_pin": "Japp kont bi ci kaw",
-        "account_unpin": "Bàyyi kont bi",
-        "pin_account_info": "Boo jàppee benn kont ci kaw, dina feeñ ci xëtu Tànneef yu mag yi, ngir nga mën a soppi ci lu gaaw ci diggante sa kont bu mag ak kont bi nga jàpp.",
-        "accountTypeLabel": "Xeetu kont",
-        "accountType_derived": "Bu jóge ci kont bu mag",
-        "accountType_imported": "Bu ñu indi",
-        "accountType_main": "Bu mag",
-        "accountType_nwc": "Wallet Connect",
-        "accountTypeDerivedInfo": "Kont bii, ci sa baati jotaat Blitz lañu ko sose, te dinañu ko jotaat bu ngay jotaat sa kalpe Blitz.",
-        "accountTypeImportedInfo": "Kont bii am na baati jotaatam bu boppam te duñu ko jotaat bu ngay jotaat sa kalpe Blitz. Dencal ab kopi bu baati jotaatam.",
-        "accountTypeNwcInfo": "Lii mooy sa kontu Wallet Connect. App yi lëkkaloo ak Blitz ñoo koy jëfandikoo, te saa su nekk mën nañu koo jotaat ak sa baati jotaat Blitz yu mag yi.",
         "balanceLabel": "Xaalis bi am",
-        "activeLabel": "Kont bi ngay jëfandikoo",
-        "activateButton": "Doxal kont bi",
         "addMoneyButton": "Dugal xaalis",
         "withdrawMoneyButton": "Génne xaalis",
         "viewActivityLabel": "Jaar-jaaru kont bi",
@@ -2619,10 +2600,6 @@
         "nameInputCancel": "Neenal",
         "successMessage": "Kont {{index}}, jotaat nañu ko bu baax",
         "errorMessage": "Mënunu jotaat kont bi"
-      },
-      "selectAltAccount": {
-        "from": "Tànnal kont bi xaalis bi di jóge.",
-        "to": "Tànnal kont bi xaalis bi di dem."
       },
       "transferModal": {
         "selectAccount": "Tànnal benn kont",

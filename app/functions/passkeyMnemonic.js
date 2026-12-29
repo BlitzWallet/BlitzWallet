@@ -23,6 +23,7 @@ import {
   isPasskeyMnemonicFormat,
   MNEMONIC_AAD,
   PIN_MARKER,
+  readBack,
 } from './handleMnemonic';
 import { decryptGCM } from './gcmEnvelope';
 import { retrieveData, storeData } from './secureStore';
@@ -133,8 +134,8 @@ export async function createPasskey() {
 
 // Second setup prompt ("Confirm"), then the write. Nothing is written until
 // the key has come from get() and the envelope has decrypted back to the seed
-// in memory; each write is then read back. Ciphertext first, marker last, the
-// same order as storeMnemonicWithPinSecurity. That single encryptedMnemonic
+// in memory; the ciphertext is then read back. Ciphertext first, marker last,
+// the same order as storeMnemonicWithPinSecurity. That single encryptedMnemonic
 // write is what switches a wallet's unlock method.
 // Returns 'ok' | 'confirm-failed' (retry on the same credential) |
 // 'unsupported' (no PRF result) | 'failed' (storage).
@@ -164,15 +165,11 @@ export async function storeMnemonicWithPasskey(mnemonic, credentialId) {
     });
     if (decryptGCM(envelope, key, MNEMONIC_AAD) !== mnemonic) return 'failed';
 
-    const ok = await storeData('encryptedMnemonic', envelope);
-    if (!ok) return 'failed';
-    const readback = await retrieveData('encryptedMnemonic');
+    await storeData('encryptedMnemonic', envelope);
+    const readback = await readBack('encryptedMnemonic');
     if (!readback.didWork || readback.value !== envelope) return 'failed';
-    const pinOk = await storeData('pinHash', PIN_MARKER);
-    if (!pinOk) return 'failed';
-    const pinReadback = await retrieveData('pinHash');
-    if (!pinReadback.didWork || pinReadback.value !== PIN_MARKER)
-      return 'failed';
+    // The passkey is now in force; a lost marker must not report failure.
+    await storeData('pinHash', PIN_MARKER);
     credentialCreationTimes.delete(credentialId);
     return 'ok';
   } catch (err) {

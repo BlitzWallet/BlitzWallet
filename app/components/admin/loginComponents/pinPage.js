@@ -8,7 +8,6 @@ import {
 import {
   ICONS,
   LOCK_SCREEN_PROFILE_KEY,
-  LOGIN_SECUITY_MODE_KEY,
   PERSISTED_LOGIN_COUNT_KEY,
   RANDOM_LOGIN_KEYBOARD_LAYOUT_KEY,
   TYPE,
@@ -16,6 +15,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { ThemeText } from '../../../functions/CustomElements';
 import KeyForKeyboard from '../../../functions/CustomElements/key';
+import IconButton from '../../../functions/CustomElements/redesign/IconButton';
 import RNRestart from 'react-native-restart-newarch';
 import { Image } from 'expo-image';
 import Animated, {
@@ -33,24 +33,31 @@ import factoryResetWallet from '../../../functions/factoryResetWallet';
 import sha256Hash from '../../../functions/hash';
 import { useKeysContext } from '../../../../context-store/keys';
 import {
+  decryptMnemonicWithBiometrics,
   decryptMnemonicWithPin,
   handleLoginSecuritySwitch,
   isEncryptedMnemonicFormat,
+  storedPinDigest,
 } from '../../../functions/handleMnemonic';
+import { readLocalStorageItem } from '../../../functions/localStorage';
 import { validateMnemonic } from '@scure/bip39';
 import { wordlist } from '@scure/bip39/wordlists/english';
 
-export default function PinPage() {
+// Unreadable attempts in a row before the reset icon appears. More than one, so
+// a passing keychain glitch never invites deleting a healthy wallet.
+const UNREADABLE_BEFORE_RESET = 3;
+
+export default function PinPage({
+  didLoginMethodChange,
+  isMethodUncertain,
+  onFailedTries,
+}) {
   const reduced = useReducedMotion();
   const [loginSettings, setLoginSettings] = useState({
-    isBiometricEnabled: null,
-    isPinEnabled: null,
-    isSecurityEnabled: null,
     enteredPin: [null, null, null, null],
-    savedPin: '',
     enteredPinCount: 0,
-    needsToBeMigrated: null,
   });
+  const [unreadableCount, setUnreadableCount] = useState(0);
   const [useRanomPinLayout, setUseRandomPinLayout] = useState(false);
   // E2: photo cached on Home. undefined until read (the greeting
   // stays hidden so it never flashes the logo first), null when never cached.
@@ -97,43 +104,98 @@ export default function PinPage() {
     ];
   }, [useRanomPinLayout, loginSettings.enteredPinCount]);
 
-  const handleWrongPin = useCallback(async () => {
-    if (loginSettings.enteredPinCount >= 7) {
-      const deleted = await factoryResetWallet();
-      if (deleted) {
-        clearSettings();
-        RNRestart.restart();
-      } else {
-        navigate.navigate('ErrorScreen', {
-          errorMessage: t('errormessages.deleteAccount'),
-        });
-      }
+  const resetWallet = useCallback(async () => {
+    const deleted = await factoryResetWallet();
+    if (deleted) {
+      clearSettings();
+      RNRestart.restart();
     } else {
-      const next = loginSettings.enteredPinCount + 1;
-      setLocalStorageItem(PERSISTED_LOGIN_COUNT_KEY, JSON.stringify(next));
-      setLoginSettings(prev => {
-        return {
-          ...prev,
-          enteredPinCount: next,
-          enteredPin: [null, null, null, null],
-        };
+      navigate.navigate('ErrorScreen', {
+        errorMessage: t('errormessages.deleteAccount'),
       });
-      // The PIN itself is cleared above, at once: a full PIN left in state
-      // re-runs the check and counts one entry several times. Only the dots
-      // stay filled while they shake 3× over 240 ms; keys wait until then.
-      isShakingRef.current = true;
-      setIsShaking(true);
-      if (!reduced) {
-        dotsShake.value = withSequence(
-          ...[8, -8, 8, -8, 8, 0].map(x => withTiming(x, { duration: 40 })),
-        );
-      }
-      setTimeout(() => {
-        isShakingRef.current = false;
-        setIsShaking(false);
-      }, 240);
     }
-  }, [loginSettings, navigate, t]);
+  }, [navigate, t]);
+
+  const logIn = useCallback(
+    seed => {
+      setAccountMnemonic(seed);
+      didNavigate.current = true;
+      navigate.replace('ConnectingToNodeLoadingScreen', {
+        expectedMnemonicHash: sha256Hash(seed),
+      });
+    },
+    [navigate, setAccountMnemonic],
+  );
+
+  const handleWrongPin = useCallback(
+    async attempts => {
+      // The PIN was tested, so the wallet data is readable again.
+      setUnreadableCount(0);
+      if (attempts >= 7) {
+        if (isMethodUncertain) {
+          // Biometrics may be what locks this seed, and then no PIN was ever
+          // right: rule that out before deleting it. The count is saved first,
+          // so cancelling or killing the prompt wins no more PIN guesses.
+          await setLocalStorageItem(PERSISTED_LOGIN_COUNT_KEY, '8');
+          setLoginSettings({
+            enteredPinCount: 8,
+            enteredPin: [null, null, null, null],
+          });
+          const seed = await decryptMnemonicWithBiometrics();
+          if (seed) return logIn(seed);
+          if (seed === null) return;
+        }
+        await resetWallet();
+      } else {
+        const next = attempts + 1;
+        setLocalStorageItem(PERSISTED_LOGIN_COUNT_KEY, JSON.stringify(next));
+        setLoginSettings(prev => {
+          return {
+            ...prev,
+            enteredPinCount: next,
+            enteredPin: [null, null, null, null],
+          };
+        });
+        // The PIN itself is cleared above, at once: a full PIN left in state
+        // re-runs the check and counts one entry several times. Only the dots
+        // stay filled while they shake 3× over 240 ms; keys wait until then.
+        isShakingRef.current = true;
+        setIsShaking(true);
+        if (!reduced) {
+          dotsShake.value = withSequence(
+            ...[8, -8, 8, -8, 8, 0].map(x => withTiming(x, { duration: 40 })),
+          );
+        }
+        setTimeout(() => {
+          isShakingRef.current = false;
+          setIsShaking(false);
+        }, 240);
+      }
+    },
+    [loginSettings, resetWallet, isMethodUncertain, logIn],
+  );
+
+  const handleUnreadable = useCallback(() => {
+    setUnreadableCount(prev => prev + 1);
+    setLoginSettings(prev => ({
+      ...prev,
+      enteredPin: [null, null, null, null],
+    }));
+    navigate.navigate('ErrorScreen', {
+      errorMessage: t('adminLogin.passwordPage.storageError'),
+    });
+  }, [navigate, t]);
+
+  // Way out when the wallet data stays unreadable: same confirm sheet as the
+  // biometrics page.
+  const promptWalletReset = () => {
+    navigate.navigate('CustomHalfModal', {
+      wantedContent: 'walletReset',
+      title: t('adminLogin.pinPage.unreadableResetTitle'),
+      message: t('adminLogin.resetSheet.message'),
+      confirmFunction: resetWallet,
+    });
+  };
 
   const handlePinCheck = useCallback(async () => {
     const filteredPin = loginSettings.enteredPin.filter(pin => {
@@ -142,45 +204,53 @@ export default function PinPage() {
 
     if (filteredPin.length != 4) return;
     if (didNavigate.current) return;
-    if (loginSettings.isBiometricEnabled) return;
     if (isCheckingPinRef.current) return;
 
     isCheckingPinRef.current = true;
+    let attempts;
     try {
-      if (loginSettings.needsToBeMigrated) {
-        const savedMnemonic = await retrieveData('encryptedMnemonic');
-        // Keychain glitch (value:false): count a wrong attempt rather than
-        // attempting a decrypt of a non-existent envelope.
-        if (!savedMnemonic.didWork) return handleWrongPin();
-        if (isEncryptedMnemonicFormat(savedMnemonic.value)) {
-          // Resume a crashed migration: an encrypted value (v2/v3/EvpKDF) was
-          // already written but the marker wasn't, so this install still looks
-          // needsToBeMigrated. Verify by decrypting — re-encrypting
-          // savedMnemonic here would double-encrypt the ciphertext and corrupt
-          // the wallet identity.
-          const mnemonicPlain = await decryptMnemonicWithPin(
-            JSON.stringify(loginSettings.enteredPin),
-          );
-          if (mnemonicPlain) {
-            setAccountMnemonic(mnemonicPlain);
-            didNavigate.current = true;
-            navigate.replace('ConnectingToNodeLoadingScreen', {
-              expectedMnemonicHash: sha256Hash(mnemonicPlain),
-            });
-            return;
-          }
+      // Read at check time: a failed count must not restart the wipe limit.
+      try {
+        const count = await readLocalStorageItem(PERSISTED_LOGIN_COUNT_KEY);
+        attempts = Math.max(loginSettings.enteredPinCount, Number(count) || 0);
+      } catch {
+        return handleUnreadable();
+      }
+      // Out of PIN guesses; only biometrics is left to try (handleWrongPin).
+      if (isMethodUncertain && attempts >= 8)
+        return await handleWrongPin(attempts);
+
+      const savedMnemonic = await retrieveData('encryptedMnemonic');
+      if (!savedMnemonic.didWork || !savedMnemonic.value)
+        return handleUnreadable();
+
+      if (isEncryptedMnemonicFormat(savedMnemonic.value)) {
+        // Decrypt-to-verify: the ciphertext is the PIN verifier, whatever
+        // pinHash holds. Never re-encrypt it as if it were a seed.
+        const mnemonicPlain = await decryptMnemonicWithPin(
+          JSON.stringify(loginSettings.enteredPin),
+        );
+        if (mnemonicPlain) return logIn(mnemonicPlain);
+        if (await didLoginMethodChange?.()) return;
+        if (mnemonicPlain === null) return handleUnreadable();
+      } else {
+        // Very old plaintext-seed install: only its saved PIN can verify.
+        const pinHash = await retrieveData('pinHash');
+        if (!pinHash.didWork) return handleUnreadable();
+        const savedDigest = storedPinDigest(pinHash.value);
+
+        if (!savedDigest || !validateMnemonic(savedMnemonic.value, wordlist)) {
+          return handleUnreadable();
         } else if (
-          // savedMnemonic is still the plaintext seed and savedPin is the
-          // user's own raw plaintext PIN (very old plaintext-seed installs).
+          // savedMnemonic is still the plaintext seed and savedDigest comes from
+          // the user's own PIN (very old plaintext-seed installs).
           // The sha256 comparison is the ONLY authentication factor on this
           // branch — validateMnemonic alone is always true for a valid seed —
           // so it MUST stay: without it, anyone at the unlocked PIN screen
           // types any 4 digits and the seed is re-encrypted under their PIN
           // (wallet takeover). Comparing it is not an offline oracle — it is
           // fixed the moment this login re-encrypts the seed to v3 below.
-          validateMnemonic(savedMnemonic.value, wordlist) &&
-          sha256Hash(loginSettings.savedPin) ===
-            sha256Hash(JSON.stringify(loginSettings.enteredPin))
+          savedDigest === sha256Hash(JSON.stringify(loginSettings.enteredPin))
         ) {
           const migrationResponse = await handleLoginSecuritySwitch(
             savedMnemonic.value,
@@ -188,11 +258,7 @@ export default function PinPage() {
             'pin',
           );
           if (migrationResponse) {
-            setAccountMnemonic(savedMnemonic.value);
-            didNavigate.current = true;
-            navigate.replace('ConnectingToNodeLoadingScreen', {
-              expectedMnemonicHash: sha256Hash(savedMnemonic.value),
-            });
+            logIn(savedMnemonic.value);
           } else {
             navigate.navigate('ErrorScreen', {
               errorMessage: t('errormessages.failedToDecryptPin'),
@@ -200,27 +266,22 @@ export default function PinPage() {
           }
           return;
         }
-      } else {
-        // Decrypt-to-verify: the Argon2+AES ciphertext is the PIN verifier. A
-        // non-null result is a correct PIN; no separate sha256 oracle exists.
-        const mnemonicPlain = await decryptMnemonicWithPin(
-          JSON.stringify(loginSettings.enteredPin),
-        );
-        if (mnemonicPlain) {
-          setAccountMnemonic(mnemonicPlain);
-          didNavigate.current = true;
-          navigate.replace('ConnectingToNodeLoadingScreen', {
-            expectedMnemonicHash: sha256Hash(mnemonicPlain),
-          });
-          return;
-        }
       }
 
-      await handleWrongPin();
+      await handleWrongPin(attempts);
     } finally {
       isCheckingPinRef.current = false;
     }
-  }, [loginSettings, navigate, handleWrongPin, t, setAccountMnemonic]);
+  }, [
+    loginSettings,
+    navigate,
+    handleWrongPin,
+    handleUnreadable,
+    didLoginMethodChange,
+    isMethodUncertain,
+    logIn,
+    t,
+  ]);
 
   useEffect(() => {
     const filteredPin = loginSettings.enteredPin.filter(pin => {
@@ -231,47 +292,32 @@ export default function PinPage() {
     handlePinCheck();
   }, [loginSettings.enteredPin, handlePinCheck]);
 
+  // Includes wrong PINs from before a restart, and tries that could not be
+  // checked: a seed whose PIN verifier was lost never counts a wrong one.
+  useEffect(() => {
+    onFailedTries?.(loginSettings.enteredPinCount + unreadableCount);
+  }, [loginSettings.enteredPinCount, unreadableCount]);
+
   useEffect(() => {
     async function loadPageInformation() {
       try {
-        const [
-          storedSettings,
-          storedPin,
-          ranomkeyboardLayout,
-          persistedPinEnterCount,
-          storedLockProfile,
-        ] = await Promise.all([
-          getLocalStorageItem(LOGIN_SECUITY_MODE_KEY).then(data =>
-            JSON.parse(data),
-          ),
-          retrieveData('pinHash'),
-          getLocalStorageItem(RANDOM_LOGIN_KEYBOARD_LAYOUT_KEY).then(
-            JSON.parse,
-          ),
-          getLocalStorageItem(PERSISTED_LOGIN_COUNT_KEY).then(JSON.parse),
-          // Display-only: a bad cached value must never fail the PIN setup
-          // loaded alongside it.
-          getLocalStorageItem(LOCK_SCREEN_PROFILE_KEY)
-            .then(JSON.parse)
-            .catch(() => null),
-        ]);
+        const [ranomkeyboardLayout, persistedPinEnterCount, storedLockProfile] =
+          await Promise.all([
+            getLocalStorageItem(RANDOM_LOGIN_KEYBOARD_LAYOUT_KEY)
+              .then(JSON.parse)
+              .catch(() => false),
+            getLocalStorageItem(PERSISTED_LOGIN_COUNT_KEY).then(JSON.parse),
+            // Display-only: a bad cached value must never fail the rest.
+            getLocalStorageItem(LOCK_SCREEN_PROFILE_KEY)
+              .then(JSON.parse)
+              .catch(() => null),
+          ]);
         setUseRandomPinLayout(ranomkeyboardLayout);
         setLockProfile(storedLockProfile || null);
 
-        let needsToBeMigrated;
-        try {
-          JSON.parse(storedPin.value);
-          needsToBeMigrated = true;
-        } catch (err) {
-          console.log('comparison value error', err);
-          needsToBeMigrated = false;
-        }
         setLoginSettings(prev => ({
           ...prev,
-          ...storedSettings,
-          savedPin: storedPin.value,
-          needsToBeMigrated,
-          enteredPinCount: persistedPinEnterCount || 0,
+          enteredPinCount: Number(persistedPinEnterCount) || 0,
         }));
       } catch (err) {
         setLockProfile(null);
@@ -361,6 +407,20 @@ export default function PinPage() {
           </View>
         ))}
       </View>
+      {unreadableCount >= UNREADABLE_BEFORE_RESET && (
+        <Animated.View
+          entering={enterAnim(FadeIn, reduced)}
+          style={styles.removeButton}
+        >
+          <IconButton
+            onPress={promptWalletReset}
+            icon={'Trash2'}
+            iconSize={20}
+            label={'adminLogin.pinPage.removeWalletLabel'}
+            testID="remove-unreadable-wallet"
+          />
+        </Animated.View>
+      )}
     </View>
   );
 
@@ -443,6 +503,11 @@ const styles = StyleSheet.create({
   contentContainer: {
     flex: 1,
     alignItems: 'center',
+  },
+  removeButton: {
+    position: 'absolute',
+    top: 0,
+    right: 0,
   },
   greeting: { alignItems: 'center' },
   hidden: { opacity: 0 },

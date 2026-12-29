@@ -14,15 +14,41 @@ function getDB() {
   dbPromise = new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, 1);
     req.onupgradeneeded = () => req.result.createObjectStore(STORE);
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+    // Never keep a failed or closed connection: the next call must reopen, or
+    // every later read fails until the page is reloaded.
+    req.onsuccess = () => {
+      req.result.onclose = () => (dbPromise = null);
+      req.result.onversionchange = () => {
+        dbPromise = null;
+        req.result.close();
+      };
+      resolve(req.result);
+    };
+    req.onerror = () => {
+      dbPromise = null;
+      reject(req.error);
+    };
   });
   // Best-effort: ask the browser not to evict this origin's storage.
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   return dbPromise;
 }
 
+// A connection can die without firing `onclose`, and then throws as soon as it
+// is used: drop it and reopen once.
 function tx(mode, fn) {
+  return runTx(mode, fn).catch(err => {
+    if (
+      err?.name !== 'InvalidStateError' &&
+      err?.message !== 'InvalidStateError'
+    )
+      throw err;
+    dbPromise = null;
+    return runTx(mode, fn);
+  });
+}
+
+function runTx(mode, fn) {
   return getDB().then(
     db =>
       new Promise((resolve, reject) => {

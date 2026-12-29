@@ -46,23 +46,31 @@ export async function getPublicUser(id) {
   return (await getPublicUsers([id]))[id] ?? null;
 }
 
+const SEARCH_PAUSE_MS = 60000;
+let searchPausedUntil = 0;
+const rateLimited = () =>
+  Object.assign(new Error('User search rate limited'), {
+    code: 'RATE_LIMITED',
+  });
+
 export async function searchUsers(searchTerm) {
   const term = String(searchTerm || '')
     .replace(/@/g, '')
     .trim();
   if (!term) return []; // old client returned [] without querying
 
-  try {
-    const res = await blitzProxyFetch(
-      `/app/users/search?q=${encodeURIComponent(term)}`,
-    );
-    if (!res.ok) return [];
-    const { users } = await res.json();
-    return (users || []).map(u => u?.contacts?.myProfile).filter(Boolean);
-  } catch (error) {
-    console.error('Error searching users:', error);
-    return [];
+  if (Date.now() < searchPausedUntil) throw rateLimited();
+  const res = await blitzProxyFetch(
+    `/app/users/search?q=${encodeURIComponent(term)}`,
+  );
+  if (res.status === 400) return []; // a term no username can match
+  if (res.status === 429) {
+    searchPausedUntil = Date.now() + SEARCH_PAUSE_MS;
+    throw rateLimited();
   }
+  if (!res.ok) throw new Error(`User search failed: ${res.status}`);
+  const { users } = await res.json();
+  return (users || []).map(u => u?.contacts?.myProfile).filter(Boolean);
 }
 
 export async function getSingleContact(wantedName, { lnurlId } = {}) {

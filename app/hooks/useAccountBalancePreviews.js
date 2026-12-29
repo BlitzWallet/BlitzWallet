@@ -1,8 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
-import { SATSPERBITCOIN } from '../constants';
+import { MAIN_ACCOUNT_UUID, SATSPERBITCOIN } from '../constants';
 import { useGlobalContextProvider } from '../../context-store/context';
-import { useActiveCustodyAccount } from '../../context-store/activeAccount';
 import { useSparkWallet } from '../../context-store/sparkContext';
 import { useFlashnet } from '../../context-store/flashnetContext';
 import {
@@ -19,7 +18,6 @@ import { useTranslation } from 'react-i18next';
 // hide); computeLastUpdated(account) -> snapshot updatedAt ms (null = live or
 // no snapshot).
 export default function useAccountBalancePreviews() {
-  const { activeAccount } = useActiveCustodyAccount();
   const { masterInfoObject } = useGlobalContextProvider();
   const { sparkInformation } = useSparkWallet();
   const { swapUSDPriceDollars } = useFlashnet();
@@ -51,8 +49,8 @@ export default function useAccountBalancePreviews() {
 
   // Offline uuid -> pubkey map. Reuses the already-derived, Firebase-synced
   // accountsLnurl registry instead of re-deriving from seeds every render.
-  // Main is synthesized (not in the registry) but is the active account here,
-  // so computeTotalSats reads its balance from sparkInformation, not a snapshot.
+  // Main is synthesized (not in the registry), so computeTotalSats reads its
+  // balance from sparkInformation, not a snapshot.
   const accountPubkeys = useMemo(() => {
     const map = {};
     for (const v of Object.values(masterInfoObject.accountsLnurl || {})) {
@@ -63,10 +61,10 @@ export default function useAccountBalancePreviews() {
 
   const computeTotalSats = useCallback(
     account => {
-      const isActiveAccount = account.uuid === activeAccount?.uuid;
+      const isMainAccount = account.uuid === MAIN_ACCOUNT_UUID;
       let btcSats;
       let tokensObj;
-      if (isActiveAccount) {
+      if (isMainAccount) {
         if (sparkInformation?.didConnect !== true) return null;
         btcSats = Number(sparkInformation.balance || 0);
         tokensObj = sparkInformation.tokens;
@@ -88,7 +86,6 @@ export default function useAccountBalancePreviews() {
     },
     [
       masterInfoObject.bitcoinOnlyMode,
-      activeAccount?.uuid,
       sparkInformation,
       accountPubkeys,
       snapshotMap,
@@ -97,18 +94,18 @@ export default function useAccountBalancePreviews() {
   );
 
   // When we last got a real balance for this account (snapshot timestamp).
-  // Null for the active account — its balance is live, so the cached
+  // Null for the main account — its balance is live, so the cached
   // snapshot's freshness is meaningless.
   const computeLastUpdated = useCallback(
     account => {
-      const isActiveAccount = account.uuid === activeAccount?.uuid;
-      if (isActiveAccount) return null;
+      const isMainAccount = account.uuid === MAIN_ACCOUNT_UUID;
+      if (isMainAccount) return null;
       const pubkey = accountPubkeys[account.uuid];
       const snapshot = pubkey ? snapshotMap[pubkey] : null;
       if (!snapshot?.updatedAt) return null;
       return createFormattedDate(snapshot?.updatedAt, now, t);
     },
-    [activeAccount?.uuid, accountPubkeys, snapshotMap, now],
+    [accountPubkeys, snapshotMap, now],
   );
 
   return { computeTotalSats, computeLastUpdated };

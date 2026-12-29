@@ -105,7 +105,7 @@ const oliverContact = (profile = {}) => [
   },
 ];
 
-async function run(btcAdress) {
+async function run(btcAdress, extra) {
   const goBackFunction = jest.fn();
   const setPaymentInfo = jest.fn();
   await decodeSendAddress({
@@ -117,6 +117,7 @@ async function run(btcAdress) {
     enteredPaymentInfo: {},
     t: key => key,
     globalContactsInformation: { myProfile: { uniqueName: 'me' } },
+    ...extra,
   });
   return { goBackFunction, setPaymentInfo };
 }
@@ -379,6 +380,29 @@ describe('Branta verification status', () => {
     expect(info.isUsingBranta).toBeUndefined();
   });
 
+  // Entering an amount decodes the same request again (SEND-F40).
+  it.each([
+    ['fails', null],
+    ['is incomplete', { status: 'incomplete' }],
+    [
+      'matches',
+      {
+        status: 'match',
+        payments: [{ platform: 'Acme' }],
+        matchedDestinations: [{ value: 'lnbc2500n1pjexample' }],
+      },
+    ],
+  ])('stays tampered when a second check %s', async (_, second) => {
+    handleBrantaVerification.mockResolvedValueOnce(second);
+
+    const { setPaymentInfo } = await run('lnbc2500n1pjexample', {
+      paymentInfo: { brantaVerificationStatus: 'tampered' },
+    });
+
+    expect(statusOf(setPaymentInfo)).toBe('tampered');
+    expect(setPaymentInfo.mock.calls[0][0].isUsingBranta).toBeUndefined();
+  });
+
   it('does not hold the send for a slow lookup: flags it incomplete', async () => {
     jest.useFakeTimers();
     try {
@@ -394,5 +418,48 @@ describe('Branta verification status', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+// SendReview treats paymentInfo.markPaylinkPaid as "this payment is a paylink".
+describe('markPaylinkPaid is set by paylinks and nothing else', () => {
+  const { getPayLinkDoc, addDataToCollection } = require('../../../db');
+  const {
+    receiveSparkLightningPayment,
+  } = require('../../../app/functions/spark');
+  const bolt11 = { type: 'bolt11', data: { address: 'lnbc1paylink' } };
+
+  it('a paylink sets it, and it marks that link', async () => {
+    getPayLinkDoc.mockResolvedValue({
+      didWork: true,
+      data: { amount: 1200, identityPubKey: '02ab', isPaid: false },
+    });
+    receiveSparkLightningPayment.mockResolvedValue({
+      didWork: true,
+      response: { invoice: { encodedInvoice: 'lnbc1paylink' } },
+    });
+    mockParseInput.mockResolvedValue(bolt11);
+    const { setPaymentInfo } = await run('paylink://P6XnPFrhd');
+
+    await setPaymentInfo.mock.calls[0][0].markPaylinkPaid();
+    expect(addDataToCollection).toHaveBeenCalledWith(
+      { datePaid: expect.any(Number), isPaid: true },
+      'blitzPaylinks',
+      'P6XnPFrhd',
+    );
+  });
+
+  it.each([
+    ['bolt11', 'lnbc1paylink', bolt11],
+    ['LNURL', 'bob@walletofsatoshi.com', { type: 'lnUrlPay', data: {} }],
+    ['Spark', 'spark1example', null],
+    ['Blitz contact', '@oliver', null],
+  ])('%s does not set it', async (_, input, parsed) => {
+    if (parsed) mockParseInput.mockResolvedValue(parsed);
+    const { setPaymentInfo } = await run(input);
+    expect(setPaymentInfo).toHaveBeenCalledTimes(1);
+    expect(setPaymentInfo.mock.calls[0][0]).not.toHaveProperty(
+      'markPaylinkPaid',
+    );
   });
 });

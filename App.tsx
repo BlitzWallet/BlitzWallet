@@ -28,7 +28,6 @@ import React, {
 import { registerRootComponent } from 'expo';
 import {
   getLocalStorageItem,
-  retrieveData,
   setLocalStorageItem,
   removeLocalStorageItem,
 } from './app/functions';
@@ -58,7 +57,9 @@ import sha256Hash from './app/functions/hash';
 import {
   isEncryptedMnemonicFormat,
   isPasskeyMnemonicFormat,
+  readLoginState,
 } from './app/functions/handleMnemonic';
+import StorageError from './app/components/admin/loginComponents/storageError';
 import { GlobalContactsList } from './context-store/globalContacts';
 
 import { CreateAccountHome } from './app/screens/createAccount';
@@ -76,6 +77,7 @@ import { GlobalAppDataProvider } from './context-store/appData';
 import { PushNotificationProvider } from './context-store/notificationManager';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import GetThemeColors from './app/hooks/themeColors';
+import useSettlePoolContributions from './app/hooks/useSettlePoolContributions';
 import {
   BLITZ_PAYMENT_DEEP_LINK_SCHEMES,
   CONTACT_UNIVERSAL_LINK_REGEX,
@@ -83,7 +85,6 @@ import {
   POOL_DEEPLINK_REGEX,
   PAYLINK_DEEPLINK_REGEX,
   LOGIN_SECUITY_MODE_KEY,
-  LOGIN_SECURITY_MODE_TYPE_KEY,
 } from './app/constants';
 import { LiquidEventProvider } from './context-store/liquidEventContext';
 import {
@@ -107,6 +108,7 @@ import {
   runPinAndMnemoicMigration,
   runSecureStoreMigrationV2,
 } from './app/functions/secureStore';
+import { readLocalStorageItem } from './app/functions/localStorage';
 import { resolveUserLanguage } from './i18n';
 import i18next from 'i18next';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
@@ -131,7 +133,10 @@ import { FlashnetProvider } from './context-store/flashnetContext';
 import { AnalyticsNumbersProvider } from './context-store/analyticsContext';
 import { BTCMapProvider } from './context-store/btcMapContext';
 import { SpendAndReplaceProvider } from './context-store/spendAndReplaceContext';
-import { crashlyticsLogReport } from './app/functions/crashlyticsLogs';
+import {
+  crashlyticsLogReport,
+  crashlyticsRecordErrorReport,
+} from './app/functions/crashlyticsLogs';
 const DeepLinkIntentModule = NativeModules.DeepLinkIntentModule;
 // Last URL handled via getInitialURL in this JS context. Belt-and-braces only:
 // getInitialURL runs once per JS context, and this resets on a JS reload, so
@@ -141,6 +146,8 @@ const DeepLinkIntentModule = NativeModules.DeepLinkIntentModule;
 let lastInitialUrl: string | null = null;
 // Pending deep links older than this are discarded instead of replayed.
 const PENDING_DEEP_LINK_MAX_AGE_MS = 10 * 60 * 1000;
+// Foreground time initWallet gets before the retry screen replaces the splash.
+const INIT_TIMEOUT_MS = 20000;
 const WEB_DEV_URL_REGEX =
   /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/?([?#].*)?$/i;
 const Stack = createNativeStackNavigator();
@@ -327,6 +334,8 @@ function ResetStack(): JSX.Element | null {
     needsLegacyMigration: boolean;
     isTabInUse: boolean;
     isUpdateRequired: boolean;
+    // 'slow': a read has not answered yet, rather than failed.
+    isStorageUnreadable?: boolean | 'slow';
     isLoaded: boolean | null;
   }>({
     isLoggedIn: null,
@@ -340,8 +349,12 @@ function ResetStack(): JSX.Element | null {
   const [linkTrigger, setLinkTrigger] = useState(0);
   const { theme, darkModeType } = useGlobalThemeContext();
   const { didGetToHomepage, appState } = useAppStatus();
-  const { publicKey, setAccountMnemonic } = useKeysContext();
+  useSettlePoolContributions();
+  const { publicKey, accountMnemoinc, setAccountMnemonic } = useKeysContext();
+  const accountMnemoincRef = useRef(accountMnemoinc);
+  accountMnemoincRef.current = accountMnemoinc;
   const didInitializeSettings = useRef(false);
+  const [initAttempt, setInitAttempt] = useState(0);
   const lastBarKeyRef = useRef<string | null>(null);
   const { backgroundColor, backgroundOffset } = GetThemeColors();
 
@@ -739,22 +752,22 @@ function ResetStack(): JSX.Element | null {
 
   useEffect(() => {
     let cancelled = false;
+    // Screens shown before the normal init path still need the language. Must
+    // not throw: they have to appear even when the language cannot be read.
+    const applyUserLanguage = async () => {
+      try {
+        const language = await resolveUserLanguage();
+        if (i18next.resolvedLanguage !== language) {
+          await i18next.changeLanguage(language);
+        }
+      } catch {}
+    };
     async function initWallet(skipURL = false) {
       crashlyticsLogReport('initWallet: start');
       // Web: claim the wallet for this tab before any storage read, migration
       // or routing, so two tabs never write seed storage at once. The newest
       // tab takes over; a tab that loses lands on TabInUse and does nothing.
       if (Platform.OS === 'web') {
-        // Screens shown before the normal init path still need the language.
-        // Must not throw: onInitFailure would route this tab to onboarding.
-        const applyUserLanguage = async () => {
-          try {
-            const language = await resolveUserLanguage();
-            if (i18next.resolvedLanguage !== language) {
-              await i18next.changeLanguage(language);
-            }
-          } catch {}
-        };
         try {
           await acquireWebDatabaseOwnership();
         } catch {
@@ -763,7 +776,12 @@ function ResetStack(): JSX.Element | null {
           setInitSettings(prev =>
             prev.isTabInUse && prev.isLoaded
               ? prev
-              : { ...prev, isTabInUse: true, isLoaded: true },
+              : {
+                  ...prev,
+                  isTabInUse: true,
+                  isStorageUnreadable: false,
+                  isLoaded: true,
+                },
           );
           return;
         }
@@ -776,59 +794,47 @@ function ResetStack(): JSX.Element | null {
           setInitSettings(prev => ({
             ...prev,
             isUpdateRequired: true,
+            isStorageUnreadable: false,
             isLoaded: true,
           }));
           return;
         }
       }
-      await runPinAndMnemoicMigration();
-      await runSecureStoreMigrationV2();
+      const didMigratePins = await runPinAndMnemoicMigration();
+      const didMigrateStore = await runSecureStoreMigrationV2();
       crashlyticsLogReport('initWallet: secure store migrations done');
-      const [
-        _initialURL,
-        loginModeType,
-        pin,
+      // Every read below rejects on failure, which shows the retry screen.
+      const [_initialURL, loginState, resolvedLanguage, legacyWalletKey] =
+        await Promise.all([
+          skipURL ? Promise.resolve() : getInitialURL(),
+          readLoginState(),
+          // Language resolution runs alongside the other reads so it adds no
+          // serial cold-start time.
+          resolveUserLanguage(),
+          // Seed left behind by the legacy blitz-web-app, in this origin's
+          // localStorage. Native never wrote this key.
+          Platform.OS === 'web'
+            ? readLocalStorageItem(LEGACY_WALLET_KEY)
+            : Promise.resolve(null),
+        ]);
+      const {
         mnemonic,
-        securitySettings,
-        resolvedLanguage,
-        legacyWalletKey,
-      ] = await Promise.all([
-        skipURL ? Promise.resolve() : getInitialURL(),
-        retrieveData(LOGIN_SECURITY_MODE_TYPE_KEY),
-        retrieveData('pinHash'),
-        retrieveData('encryptedMnemonic'),
-        getLocalStorageItem(LOGIN_SECUITY_MODE_KEY),
-        // Language resolution runs alongside the other reads so it adds no
-        // serial cold-start time.
-        resolveUserLanguage(),
-        // Seed left behind by the legacy blitz-web-app, in this origin's
-        // localStorage. Native never wrote this key.
-        Platform.OS === 'web'
-          ? getLocalStorageItem(LEGACY_WALLET_KEY)
-          : Promise.resolve(null),
-      ]);
+        hasWallet,
+        settings: parsedSettings,
+        storedSettings,
+        isMethodUncertain,
+      } = loginState;
+
+      // A legacy copy that did not finish can leave the wallet or its PIN only
+      // in the old entries: that must not look like a new install.
+      if (!hasWallet && !(didMigratePins && didMigrateStore))
+        throw new Error('Legacy wallet migration incomplete');
 
       crashlyticsLogReport('initWallet: read secure store + local settings');
 
-      // A corrupt value here would otherwise throw and strand the app on the
-      // native splash forever — fall back to the defaults below instead.
-      let storedSettings = null;
-      try {
-        storedSettings = JSON.parse(securitySettings);
-      } catch {
-        console.log('Corrupt stored security settings, using defaults');
-      }
-
-      const isPinFromMode = loginModeType?.value === 'pin';
-      const isBiometricFromMode = loginModeType?.value === 'biometric';
-
-      const parsedSettings = storedSettings ?? {
-        isSecurityEnabled: true,
-        isPinEnabled: isPinFromMode || (!isPinFromMode && !isBiometricFromMode),
-        isBiometricEnabled: isBiometricFromMode,
-      };
-      if (!storedSettings)
-        setLocalStorageItem(
+      // An uncertain correction is only a guess, so it stays unsaved.
+      if (parsedSettings !== storedSettings && !isMethodUncertain)
+        await setLocalStorageItem(
           LOGIN_SECUITY_MODE_KEY,
           JSON.stringify(parsedSettings),
         );
@@ -841,15 +847,14 @@ function ResetStack(): JSX.Element | null {
       // keychain-gated — so v3 migration runs inside the login decrypt paths
       // (`decryptMnemonicWithPin` / `decryptMnemonicWithBiometrics`). The v3
       // envelope is self-describing, so no flag is needed.
-      const isNoSecurityLogin =
-        mnemonic.value && !parsedSettings.isSecurityEnabled;
+      const isNoSecurityLogin = mnemonic && !parsedSettings.isSecurityEnabled;
       if (isNoSecurityLogin) {
         // R4 guard: only inject a plaintext seed. A legacy crash artifact that
         // left ciphertext under encryptedMnemonic while security is disabled
         // must not be injected as the wallet identity (garbage identity, no
         // recovery UI).
-        if (!isEncryptedMnemonicFormat(mnemonic.value)) {
-          setAccountMnemonic(mnemonic.value);
+        if (!isEncryptedMnemonicFormat(mnemonic)) {
+          setAccountMnemonic(mnemonic);
         }
       }
 
@@ -859,11 +864,11 @@ function ResetStack(): JSX.Element | null {
       const nextSecuritySettings = isNoSecurityLogin
         ? {
             ...parsedSettings,
-            expectedMnemonicHash: sha256Hash(mnemonic.value),
+            expectedMnemonicHash: sha256Hash(mnemonic),
           }
         : {
             ...parsedSettings,
-            usesPasskey: isPasskeyMnemonicFormat(mnemonic.value),
+            usesPasskey: isPasskeyMnemonicFormat(mnemonic),
           };
       setSecuritySettings((prev: any) =>
         JSON.stringify(prev) === JSON.stringify(nextSecuritySettings)
@@ -880,11 +885,13 @@ function ResetStack(): JSX.Element | null {
       // call on a foreground rerenders the whole app. Compare resolvedLanguage
       // (not i18n.language) so a failed lazy load still retries.
       if (i18next.resolvedLanguage !== resolvedLanguage) {
-        await i18next.changeLanguage(resolvedLanguage);
+        await i18next
+          .changeLanguage(resolvedLanguage)
+          .catch(err => console.log('language change error', err));
       }
 
       setInitSettings(prev => {
-        const isLoggedIn = !!pin.value && !!mnemonic.value;
+        const isLoggedIn = hasWallet;
         const hasSecurityEnabled = parsedSettings.isSecurityEnabled;
         // Only offer the migration to a browser with no wallet of its own — a
         // user who already onboarded here keeps the wallet they onboarded with.
@@ -893,7 +900,8 @@ function ResetStack(): JSX.Element | null {
           prev.isLoggedIn === isLoggedIn &&
           prev.hasSecurityEnabled === hasSecurityEnabled &&
           prev.needsLegacyMigration === needsLegacyMigration &&
-          prev.isLoaded
+          prev.isLoaded &&
+          !prev.isStorageUnreadable
         )
           return prev;
         return {
@@ -901,6 +909,7 @@ function ResetStack(): JSX.Element | null {
           isLoggedIn,
           hasSecurityEnabled,
           needsLegacyMigration,
+          isStorageUnreadable: false,
           // Settings are now resolved — unblock the render gate below. Until this
           // is true the navigator stays unmounted so Home never mounts with the
           // wrong (still-loading) component. This is the login race-condition fix.
@@ -920,22 +929,25 @@ function ResetStack(): JSX.Element | null {
 
     // initWallet is the ONLY thing that sets isLoaded, and the render gate below
     // returns null until it does. Because preventAutoHideAsync() runs at module
-    // scope and only SplashScreen ever calls hideAsync(), a rejection here leaves
-    // the native splash on screen forever with no error and no way out. Always
-    // open the gate — landing on a screen is recoverable, an endless splash isn't.
+    // scope, a rejection here would leave the native splash up forever. Open the
+    // gate on the retry screen, never on onboarding: an unread wallet is not a
+    // missing one, and onboarding overwrites it. A wallet already loaded keeps
+    // its screens, unless it has no lock and auto-lock cleared its seed: only
+    // this read puts that back, and the loading screen would wait for nothing.
     const onInitFailure = async (err: unknown) => {
       console.log('initWallet error', err);
-      // Never let a legacy web seed fall through to onboarding, whose wipe
-      // would delete it. getLocalStorageItem never rejects.
-      const legacyWalletKey =
-        Platform.OS === 'web'
-          ? await getLocalStorageItem(LEGACY_WALLET_KEY)
-          : null;
-      setInitSettings(prev => ({
-        ...prev,
-        needsLegacyMigration: prev.needsLegacyMigration || !!legacyWalletKey,
-        isLoaded: true,
-      }));
+      if (cancelled) return;
+      await applyUserLanguage();
+      if (cancelled) return;
+      setInitSettings(prev => {
+        const isSeedMissing =
+          prev.isLoggedIn &&
+          !prev.hasSecurityEnabled &&
+          !accountMnemoincRef.current;
+        return prev.isLoaded && !prev.isStorageUnreadable && !isSeedMissing
+          ? prev
+          : { ...prev, isStorageUnreadable: true, isLoaded: true };
+      });
     };
 
     const skipURL = didInitializeSettings.current;
@@ -944,7 +956,24 @@ function ResetStack(): JSX.Element | null {
     return () => {
       cancelled = true;
     };
-  }, [appState]);
+  }, [appState, initAttempt]);
+
+  // onInitFailure only sees rejections. A native read can also never answer,
+  // which would hold the splash forever. The run is not cancelled: if it lands
+  // later it replaces the retry screen by itself.
+  useEffect(() => {
+    if (initSettings.isLoaded || appState !== 'active') return;
+    const timer = setTimeout(() => {
+      crashlyticsRecordErrorReport('initWallet did not finish within 20s');
+      setInitSettings(prev =>
+        prev.isLoaded
+          ? prev
+          : { ...prev, isStorageUnreadable: 'slow', isLoaded: true },
+      );
+    }, INIT_TIMEOUT_MS);
+    return () => clearTimeout(timer);
+  }, [initSettings.isLoaded, appState]);
+
   const navigationTheme = useMemo(
     () => ({
       ...DefaultTheme,
@@ -993,8 +1022,25 @@ function ResetStack(): JSX.Element | null {
     initSettings.needsLegacyMigration,
   ]);
 
+  // The retry screen renders in place of SplashScreen, which normally hides
+  // the native splash.
+  useEffect(() => {
+    if (initSettings.isStorageUnreadable)
+      ExpoSplashScreen.hideAsync().catch(() => {});
+  }, [initSettings.isStorageUnreadable]);
+
   if (theme === null || darkModeType === null || !initSettings.isLoaded) {
     return null;
+  }
+
+  if (initSettings.isStorageUnreadable) {
+    return (
+      <StorageError
+        onRetry={() => setInitAttempt(prev => prev + 1)}
+        // Slow is not broken: don't offer to delete the wallet for it.
+        allowReset={initSettings.isStorageUnreadable !== 'slow'}
+      />
+    );
   }
 
   return (

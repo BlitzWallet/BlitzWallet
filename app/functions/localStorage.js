@@ -14,6 +14,11 @@ export async function setLocalStorageItem(key, val) {
     });
   }
 }
+// Rejects when storage cannot be read, for callers where "missing" and "could
+// not read" must not look the same.
+export function readLocalStorageItem(key) {
+  return AsyncStorage.getItem(key);
+}
 export async function getLocalStorageItem(key) {
   try {
     crashlyticsLogReport('Starting get local storage item function');

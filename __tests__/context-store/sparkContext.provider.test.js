@@ -96,7 +96,12 @@ jest.mock('../../app/functions/spark', () => {
   return {
     __esModule: true,
     clearMnemonicCache: () => {},
-    initializeSparkWallet: async () => {
+    initializeSparkWallet: async (_mnemonic, _isInitial, options = {}) => {
+      // Each entry is one failed attempt, 15 s before the next (real timing).
+      for (const error of mockWorld.initAttemptErrors ?? []) {
+        options.onAttemptFailed?.(error);
+        await wait(15000);
+      }
       await wait(mockWorld.initDelay);
       if (mockWorld.initFails) {
         return { isConnected: false, error: 'init failed' };
@@ -541,6 +546,61 @@ describe('login and listener lifecycle', () => {
     await advance(1500);
     expect(balance()).toBe(5000);
   });
+
+  test('a failed connect attempt shows at once and clears when a retry lands', async () => {
+    mockWorld.initAttemptErrors = ['timed out', 'timed out'];
+    renderer = ReactTestRenderer.create(
+      <SparkWalletProvider>
+        <Probe />
+      </SparkWalletProvider>,
+    );
+    await advance(0);
+    act(() => {
+      ctx.connectToSparkWallet(MOCK_IDENTITY);
+    });
+    await advance(1000);
+    expect(ctx.sparkInformation.didConnect).toBe(false);
+    expect(ctx.sparkConnectionError).toBe('timed out');
+
+    await advance(35000);
+    expect(ctx.sparkInformation.didConnect).toBe(true);
+    expect(ctx.sparkInformation.identityPubKey).toBe(MOCK_IDENTITY);
+    delete mockWorld.initAttemptErrors;
+  });
+
+  // Home offers Retry while the login connect is still retrying, so two can
+  // overlap. Whichever connects, the other's late failure must not undo it.
+  test.each([
+    ['older', 60000, 300],
+    ['newer', 300, 60000],
+  ])(
+    'a late failure of the %s of two connects keeps the wallet connected',
+    async (_which, firstDelay, secondDelay) => {
+      renderer = ReactTestRenderer.create(
+        <SparkWalletProvider>
+          <Probe />
+        </SparkWalletProvider>,
+      );
+      await advance(0);
+      const results = [];
+      for (const delay of [firstDelay, secondDelay]) {
+        mockWorld.initDelay = delay;
+        act(() => {
+          ctx.connectToSparkWallet(MOCK_IDENTITY).then(r => results.push(r));
+        });
+      }
+      await advance(10000);
+      expect(ctx.sparkInformation.didConnect).toBe(true);
+
+      mockWorld.initFails = true;
+      await advance(60000);
+      expect(results).toHaveLength(2);
+      expect(ctx.sparkInformation.didConnect).toBe(true);
+      expect(ctx.sparkConnectionError).toBe(null);
+      // The Retry button reads this: the wallet is connected, so no failure.
+      expect(results[1].didWork).toBe(true);
+    },
+  );
 
   test('a sync event reaches the display (increase)', async () => {
     await login({ startBalance: 5000 });

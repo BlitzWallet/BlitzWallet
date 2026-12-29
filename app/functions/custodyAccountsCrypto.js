@@ -320,7 +320,11 @@ export async function writeCustodyAccounts(accounts, seed) {
       ? context
       : await contextFromStorageOrFresh(seed);
   const envelope = encryptCustodyAccounts(JSON.stringify(accounts), ctx);
-  await setLocalStorageItem(CUSTODY_ACCOUNTS_STORAGE_KEY, envelope);
+  const saved = await setLocalStorageItem(
+    CUSTODY_ACCOUNTS_STORAGE_KEY,
+    envelope,
+  );
+  if (!saved) throw new Error('Custody accounts could not be saved');
   context = ctx;
   return envelope;
 }

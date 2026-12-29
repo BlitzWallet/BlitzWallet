@@ -16,9 +16,6 @@ jest.mock('../../../app/functions/spark/walletRuntime', () => ({
   identityFor: async m => m,
 }));
 jest.mock('../../../context-store/keys', () => ({ useKeysContext: jest.fn() }));
-jest.mock('../../../context-store/activeAccount', () => ({
-  useActiveCustodyAccount: jest.fn(),
-}));
 jest.mock('@react-navigation/native', () => ({
   useNavigation: jest.fn(),
   useFocusEffect: jest.fn(),
@@ -66,12 +63,11 @@ describe('withSendIntent backstop', () => {
 describe('send screen guard', () => {
   test('send screens are blocked for the main wallet during an exit', async () => {
     mockActive.add('A');
-    expect(await isSendBlocked({ isUsingAltAccount: false, mainIdentity: 'A' })).toBe(true);
+    expect(await isSendBlocked('A')).toBe(true);
   });
 
-  test('send screens are not blocked on an alt account', async () => {
-    mockActive.add('A');
-    expect(await isSendBlocked({ isUsingAltAccount: true, mainIdentity: 'A' })).toBe(false);
+  test('send screens are not blocked without an active exit', async () => {
+    expect(await isSendBlocked('A')).toBe(false);
   });
 });
 
