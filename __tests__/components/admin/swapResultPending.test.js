@@ -32,6 +32,10 @@ jest.mock(
     },
 );
 jest.mock('../../../app/constants', () => ({ FONT: {}, TYPE: {} }));
+jest.mock(
+  '../../../app/components/admin/homeComponents/swaps/swapParts',
+  () => ({ SwapBackRow: () => 'BACK_ROW' }),
+);
 
 const SwapSuccess =
   require('../../../app/components/admin/homeComponents/swaps/SwapSuccess').default;
@@ -61,4 +65,15 @@ test('completed: success title and animation', () => {
   expect(out).toContain('screens.inAccount.swapsPage.swapConfimred');
   expect(out).toContain('SUCCESS_ANIMATION');
   expect(out).not.toContain('swapPendingMessage');
+});
+
+test('failed: error state with a back row, no confirm/done/new swap', () => {
+  const out = render({ error: 'Swap failed. Contact support.' });
+  expect(out).toContain('BACK_ROW');
+  expect(out).toContain('ICON_CircleAlert');
+  expect(out).toContain('swapFailedBackupError');
+  expect(out).toContain('Swap failed. Contact support.');
+  expect(out).not.toContain('constants.done');
+  expect(out).not.toContain('newSwap');
+  expect(out).not.toContain('SUCCESS_ANIMATION');
 });

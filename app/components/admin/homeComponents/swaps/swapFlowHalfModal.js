@@ -54,6 +54,7 @@ const STEP_HEIGHTS = {
   amountInput: 790,
   review: 640,
   confirmation: 520,
+  failed: 520,
 };
 
 // How long the sheet waits for a swap price before offering retry.
@@ -105,6 +106,8 @@ export default function SwapFlowHalfModal({
   const [simulationResult, setSimulationResult] = useState(null);
   const [priceImpact, setPriceImpact] = useState(null);
   const [swapPending, setSwapPending] = useState(false);
+  // Message for the 'failed' step (Review is left so Confirm can't re-send).
+  const [swapError, setSwapError] = useState('');
   const [lastEditedField, setLastEditedField] = useState('from');
   const [activePercentage, setActivePercentage] = useState(null);
   const currentRequetId = useRef(null);
@@ -161,7 +164,7 @@ export default function SwapFlowHalfModal({
       else navigateToStep('routeSelection', 'backward');
       return true;
     }
-    if (currentStep === 'review') {
+    if (currentStep === 'review' || currentStep === 'failed') {
       navigateToStep('amountInput', 'backward');
       return true;
     }
@@ -602,6 +605,17 @@ export default function SwapFlowHalfModal({
     });
   };
 
+  // The deposit may already be gone: leave Review (and its live Confirm) for
+  // the failed step. Back from there returns to Amount.
+  const showSwapFailure = errorMessage => {
+    if (currentStepRef.current !== 'review') {
+      navigate.navigate('ErrorScreen', { errorMessage });
+      return;
+    }
+    setSwapError(errorMessage);
+    navigateToStep('failed', 'forward');
+  };
+
   const performSwap = async () => {
     if (isSwappingRef.current) return;
 
@@ -808,15 +822,11 @@ export default function SwapFlowHalfModal({
           error: result.error,
         });
         console.log(errorInfo, 'error info');
-        navigate.navigate('ErrorScreen', {
-          errorMessage: errorInfo.userMessage || result.error,
-        });
+        showSwapFailure(errorInfo.userMessage || result.error);
       }
     } catch (err) {
       console.warn('Execute swap error:', err);
-      navigate.navigate('ErrorScreen', {
-        errorMessage: t('screens.inAccount.swapsPage.fullSwapError'),
-      });
+      showSwapFailure(t('screens.inAccount.swapsPage.fullSwapError'));
     } finally {
       isSendingPayingEventEmiiter.emit(SENDING_PAYMENT_EVENT_NAME, false);
       isSwappingRef.current = false;
@@ -935,6 +945,14 @@ export default function SwapFlowHalfModal({
           onBack={goBack}
           onConfirm={handleAcceptReview}
         />
+      </AnimatedStep>
+
+      <AnimatedStep
+        active={currentStep === 'failed'}
+        direction={stepDirection}
+        exitsBack={stepDirection === -1}
+      >
+        <SwapSuccess error={swapError} onBack={goBack} />
       </AnimatedStep>
 
       <AnimatedStep
