@@ -4200,7 +4200,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - RNSVG (15.16.0):
+  - RNSVG (15.16.2):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -4222,9 +4222,9 @@ PODS:
     - ReactCodegen
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
-    - RNSVG/common (= 15.16.0)
+    - RNSVG/common (= 15.16.2)
     - Yoga
-  - RNSVG/common (15.16.0):
+  - RNSVG/common (15.16.2):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -5046,7 +5046,7 @@ SPEC CHECKSUMS:
   RNQrGenerator: 1672b159fd29ad1ca7b2e168282f8c6c9b232df4
   RNReanimated: 5c641cc430b7255eae87c8039204eb0f816ea1b8
   RNScreens: fdca179295dcb421672af2a9e2979a9cebeda720
-  RNSVG: c3f9498aa208ae99a217dd3d698251677b224890
+  RNSVG: 1120cfc2a27e5561fed703e5daaec7484d6021e5
   RNWorklets: 488806637a21eb17812a48dadca7cb8c698c8cfd
   SocketRocket: 37aec555668fb852ec12e3c0de59a86ca58f0871
   Swift-BigInt: 39035927416daca0ff0ee7949f5fef18b3a1a7db
