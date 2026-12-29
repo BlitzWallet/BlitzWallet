@@ -65,6 +65,23 @@ export const getPendingSpendAndReplaceFundingLegs = async (db, accountId) => {
   );
 };
 
+// Claims whose deposit was about to be sent (the quote is recorded first) but
+// never resolved: the send's reply was lost, or the app died mid-send. quote_id
+// is also the send intent id. Claims without a quote never reached the send.
+export const getUnresolvedDeposits = async (db, accountId) => {
+  return await db.getAllAsync(
+    `SELECT payment_id,
+            swap_request_id      AS quote_id,
+            amount_swapped_micro AS amount_micro
+     FROM ${SPEND_AND_REPLACE_TABLE}
+     WHERE account_id = ?
+       AND status = 'pending'
+       AND swap_request_id IS NOT NULL
+     ORDER BY created_at ASC`,
+    [accountId],
+  );
+};
+
 // Claim-first / claim-return: INSERT OR IGNORE per payment, then return only the
 // rows actually inserted (changes === 1). Rows that lost a race or already
 // existed are excluded so they never proceed to a duplicate swap.

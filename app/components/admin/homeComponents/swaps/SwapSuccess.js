@@ -6,12 +6,38 @@ import ResultAnimation from '../../../../functions/CustomElements/redesign/Resul
 import ThemeIcon from '../../../../functions/CustomElements/themeIcon';
 import { FONT, TYPE } from '../../../../constants';
 import EmptyState from '../../../../functions/CustomElements/redesign/EmptyState';
+import { SwapBackRow } from './swapParts';
 
 // `pending`: the deposit left (or may have left) the wallet and the swap is
 // still processing. Never a success or error: the swap keeps being tracked
 // (activity list + status poller), so the user can safely leave.
-export default function SwapSuccess({ onDone, onNewSwap, pending = false }) {
+// `error`: the swap failed (funds may have left). No Confirm to re-send; the
+// back row returns to Amount.
+export default function SwapSuccess({
+  onDone,
+  onNewSwap,
+  onBack,
+  pending = false,
+  error,
+}) {
   const { t } = useTranslation();
+
+  if (error) {
+    const title = t('screens.inAccount.swapsPage.swapFailedBackupError');
+    return (
+      <>
+        <SwapBackRow onBack={onBack} />
+        <View style={styles.result}>
+          <EmptyState
+            icon={'CircleAlert'}
+            iconTone={'danger'}
+            title={title}
+            sub={error === title ? '' : error}
+          />
+        </View>
+      </>
+    );
+  }
 
   if (pending) {
     return (

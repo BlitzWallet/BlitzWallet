@@ -58,10 +58,12 @@ export default function AddPOSItemHalfModal({
     initialSettings.initialCurrency ===
       masterInfoObject?.posSettings?.storeCurrency;
 
+  const parsedNumber = normalizeNumber(itemInformation.price);
+  const canSave = !!itemInformation.name && parsedNumber > 0;
+
   const addNewItem = () => {
     try {
-      const parsedNumber = normalizeNumber(itemInformation.price);
-      if (!itemInformation.name || !parsedNumber) return;
+      if (!canSave) return;
       if (itemInformation.name.length > 60) {
         navigate.navigate('ErrorScreen', {
           errorMessage: t(
@@ -170,9 +172,7 @@ export default function AddPOSItemHalfModal({
                 'settings.posPath.items.addItemHalfModal.currencyChangeNote',
                 {
                   from: initialSettings.initialCurrency,
-                  amount: Number(
-                    normalizeNumber(itemInformation.price) || 0,
-                  ).toFixed(2),
+                  amount: Number(parsedNumber || 0).toFixed(2),
                   to: storeCurrency,
                 },
               )}
@@ -182,7 +182,7 @@ export default function AddPOSItemHalfModal({
       </CustomScrollView>
       <CustomButton
         buttonStyles={styles.button}
-        disabled={!itemInformation.name || !itemInformation.price}
+        disabled={!canSave}
         actionFunction={addNewItem}
         textContent={
           initialSettings

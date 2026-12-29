@@ -36,7 +36,10 @@ import ThemeIcon from '../../../../functions/CustomElements/themeIcon';
 import SkeletonBar from '../../../../functions/CustomElements/redesign/SkeletonBar';
 import { bulkUpdateSparkTransactions } from '../../../../functions/spark/transactions';
 import { satsToDollars } from '../../../../functions/spark/flashnet';
-import { usdbSendMicros } from '../../../../functions/spark/swapAmountUtils';
+import {
+  dollarsToMicros,
+  usdbSendMicros,
+} from '../../../../functions/spark/swapAmountUtils';
 import { useAuthContext } from '../../../../../context-store/authContext';
 import { useGlobalInsets } from '../../../../../context-store/insetsProvider';
 import GetThemeColors from '../../../../hooks/themeColors';
@@ -81,6 +84,7 @@ export default function SendReviewScreen(props) {
     fromPage,
     deeplinkOrigin,
     publishMessageFunc,
+    payRequestFunc,
     paymentInfo,
     enteredPaymentInfo = {},
     contactInfo,
@@ -88,6 +92,7 @@ export default function SendReviewScreen(props) {
     retrivedContact,
     lockedAmount,
     preSelectedPaymentMethod,
+    masterTokenInfo,
   } = params;
 
   const isSendingPayment = useRef(null);
@@ -211,11 +216,13 @@ export default function SendReviewScreen(props) {
   // outside the app is not the user asking for this payment to be spent. Nor
   // for an amount someone else set (a contact's request) or priced at a rate
   // the receiving service supplied (LNURL currency): the user must see the
-  // sats before they go.
+  // sats before they go. Nor when Branta flagged the payment (tampered, or a
+  // check that didn't finish): the user must see the badge first.
   const canUseFastPay =
     !deeplinkOrigin &&
     !enteredPaymentInfo?.payingContactsRequest &&
     !paymentInfo?.lnurlCurrency &&
+    !paymentInfo?.brantaVerificationStatus &&
     sparkInformation.didConnect &&
     Object.keys(paymentInfo || {}).length > 0 &&
     masterInfoObject[QUICK_PAY_STORAGE_KEY]?.isFastPayEnabled &&
@@ -225,7 +232,18 @@ export default function SendReviewScreen(props) {
     convertedSendAmount >= effectivePaymentFee &&
     !shouldWarn;
 
+  // Never sendable: sliding opens the warning instead.
+  const isTampered = paymentInfo?.brantaVerificationStatus === 'tampered';
+
+  // Tokens were hidden or synced away since the amount was typed, so the number
+  // would now be read in another currency. Never sendable either.
+  const isAssetChanged =
+    !!masterTokenInfo?.tokenName &&
+    masterTokenInfo.tokenName !== selectedLRC20Asset;
+
   const canSendPayment =
+    !isTampered &&
+    !isAssetChanged &&
     paymentValidation.canProceed &&
     sendingAmount !== 0 &&
     !isLoadingFee &&
@@ -417,11 +435,31 @@ export default function SendReviewScreen(props) {
     ],
   );
   const effectivePublishMessageFunc =
-    paymentInfo?.publishMessageFunc ||
+    paymentInfo?.markPaylinkPaid ||
     publishMessageFunc ||
     (selectedContact ? publishMessageFuncForContact : null);
 
   const sendPayment = useCallback(async () => {
+    if (isTampered) {
+      navigate.navigate('CustomHalfModal', {
+        wantedContent: 'brantaVerified',
+        verificationStatus: 'tampered',
+        sliderHight: 0.5,
+      });
+      return;
+    }
+
+    if (isAssetChanged) {
+      navigate.popTo(
+        'SendAmount',
+        {
+          validationError: t('wallet.sendPages.acceptButton.noSendAmountError'),
+        },
+        { merge: true },
+      );
+      return;
+    }
+
     if (!paymentValidation.isValid) {
       const error = paymentValidation.getErrorMessage(
         paymentValidation.primaryError,
@@ -492,6 +530,10 @@ export default function SendReviewScreen(props) {
         usablePaymentMethod: resolvedPaymentMethod,
         paymentInfo,
         fiatValueConvertedSendAmount,
+        requestedUsdbMicros:
+          enteredPaymentInfo?.payingContactsRequest && typedUsdAmount != null
+            ? dollarsToMicros(typedUsdAmount)
+            : undefined,
         poolInfoRef,
         extraDetails: {
           ...(paymentInfo?.isUsingBranta
@@ -504,7 +546,12 @@ export default function SendReviewScreen(props) {
         },
       };
 
-      const paymentResponse = await sparkPaymenWrapper(paymentObject);
+      // A contact's request records the attempt first, so it can't be paid twice.
+      const paymentResponse = await (payRequestFunc
+        ? payRequestFunc(intentId =>
+            sparkPaymenWrapper({ ...paymentObject, intentId }),
+          )
+        : sparkPaymenWrapper(paymentObject));
       await waitForForground();
 
       // An auth reset landed mid-payment: this result is a bridge-cleanup, not a
@@ -546,7 +593,8 @@ export default function SendReviewScreen(props) {
       if (
         paymentResponse.didWork &&
         ((fromPage === 'contacts' && paymentResponse.response?.id) ||
-          fromPage === 'paylink')
+          // Only a paylink's decode sets this, whatever page it came from.
+          paymentInfo?.markPaylinkPaid)
       ) {
         let timer;
         try {
@@ -593,7 +641,10 @@ export default function SendReviewScreen(props) {
               displayAmount,
               displaySats: convertedSendAmount,
               displayTokenTicker,
-              messageDelivery,
+              // A paylink has no contact to miss a message.
+              messageDelivery: paymentInfo?.markPaylinkPaid
+                ? null
+                : messageDelivery,
             });
           });
         });
@@ -655,10 +706,12 @@ export default function SendReviewScreen(props) {
     contactInfo,
     fromPage,
     effectivePublishMessageFunc,
+    payRequestFunc,
     navigate,
     errorMessageNavigation,
     resolvedPaymentMethod,
     fiatValueConvertedSendAmount,
+    typedUsdAmount,
     paymentValidation,
     displayAmount,
     primaryDisplay,
@@ -666,6 +719,8 @@ export default function SendReviewScreen(props) {
     displayTokenTicker,
     selectedContactInfo,
     isOverChildLimit,
+    isTampered,
+    isAssetChanged,
     t,
   ]);
 
@@ -738,7 +793,7 @@ export default function SendReviewScreen(props) {
   // The budget sheet opens on the first slide, once per payment; the slide
   // that follows it sends.
   const handleSwipe = () => {
-    if (shouldWarn && !didWarnAboutBudget.current) {
+    if (!isTampered && shouldWarn && !didWarnAboutBudget.current) {
       didWarnAboutBudget.current = true;
       navigate.navigate('CustomHalfModal', {
         wantedContent: 'nearBudgetLimitWarning',

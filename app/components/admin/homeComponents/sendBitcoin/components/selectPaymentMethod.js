@@ -45,8 +45,12 @@ export default function SelectPaymentMethod({
 
   const selectSendingBalance = term => {
     if (onSelectMethod) {
-      onSelectMethod(term);
-      handleBackPressFunction();
+      // Close first: a popup opened by the caller would otherwise be what the
+      // sheet's delayed goBack removes, leaving the sheet stuck on screen.
+      handleBackPressFunction(() => {
+        navigate.goBack();
+        onSelectMethod(term);
+      });
       return;
     }
     if (fromPage === 'CreateGift') {

@@ -13,6 +13,7 @@ import {
   bulkSaveGiftsLocal,
   deleteGiftLocal,
   getAllLocalGifts,
+  readAllLocalGifts,
   saveGiftLocal,
   updateGiftLocal,
 } from '../app/functions/gift/giftsStorage';
@@ -97,16 +98,20 @@ export function GiftProvider({ children }) {
   const saveGiftToCloud = useCallback(async giftObj => {
     try {
       const localObject = JSON.parse(JSON.stringify(giftObj));
-      const localResponse = await saveGiftLocal(localObject);
       delete giftObj.claimURL;
-      const serverResponse = await addGiftToDatabase(giftObj);
-
-      if (!serverResponse || !localResponse)
+      // Cloud first: a refused or hanging write must not leave a gift on the
+      // device that was never funded.
+      if (
+        !(await addGiftToDatabase(giftObj)) ||
+        !(await saveGiftLocal(localObject))
+      )
         throw new Error('Unable to save gift');
       dispatch({ type: 'ADD_OR_UPDATE_GIFT', payload: localObject });
       return true;
     } catch (err) {
       console.log('error saving gift to cloud');
+      // The write may have landed. Not awaited: offline, a delete never settles.
+      deleteGift(giftObj.uuid);
       return false;
     }
   }, []);
@@ -114,16 +119,17 @@ export function GiftProvider({ children }) {
   const bulkSaveGiftsToCloud = useCallback(async gifts => {
     try {
       const localObjects = gifts.map(g => JSON.parse(JSON.stringify(g)));
-      const [localResponse, serverResponse] = await Promise.all([
-        bulkSaveGiftsLocal(localObjects),
-        bulkAddGiftsToDatabase(gifts),
-      ]);
-      if (!localResponse || !serverResponse)
+      // Cloud first, see saveGiftToCloud.
+      if (
+        !(await bulkAddGiftsToDatabase(gifts)) ||
+        !(await bulkSaveGiftsLocal(localObjects))
+      )
         throw new Error('Unable to bulk save gifts');
       dispatch({ type: 'BULK_ADD_GIFTS', payload: localObjects });
       return true;
     } catch (err) {
       console.log('error bulk saving gifts to cloud', err);
+      bulkDeleteGiftsFromDatabase(gifts.map(g => g.uuid));
       return false;
     }
   }, []);
@@ -234,9 +240,7 @@ export function GiftProvider({ children }) {
 
   const handleGiftRestoreOnDomeseday = useCallback(
     async giftList => {
-      // If we have gifts that means we are not restoring and do not need to get gifts in database
-      if (giftList?.length) return;
-
+      // true = done, false = started but never finished, null = never started
       const didCheckDBForGifts = JSON.parse(
         await getLocalStorageItem('checkForOutstandingGifts'),
       );
@@ -244,9 +248,26 @@ export function GiftProvider({ children }) {
       // We already checked for outstanding gifts and none exist so don't check again
       if (didCheckDBForGifts) return;
 
-      const outstandingGifts = await reloadGiftsOnDomesday(
-        masterInfoObject.uuid,
+      // If we have gifts that means we are not restoring and do not need to get gifts in database,
+      // unless an earlier restore did not finish
+      if (giftList?.length && didCheckDBForGifts !== false) return;
+
+      await setLocalStorageItem(
+        'checkForOutstandingGifts',
+        JSON.stringify(false),
       );
+
+      const cloudGifts = await reloadGiftsOnDomesday(masterInfoObject.uuid);
+      // Could not read them, try again next time
+      if (!cloudGifts) return;
+
+      // Restoring replaces a gift's link, so skip gifts already on this device.
+      // If they can't be read, try again next time: one may have been shared.
+      const localGifts = await readAllLocalGifts().catch(() => null);
+      if (!localGifts) return;
+      dispatch({ type: 'LOAD_LOCAL_GIFTS', payload: localGifts });
+      const localIds = new Set(localGifts.map(g => g.uuid));
+      const outstandingGifts = cloudGifts.filter(g => !localIds.has(g.uuid));
 
       // If no gifts exist, mark as checked and return
       if (!outstandingGifts.length) {
@@ -298,17 +319,19 @@ export function GiftProvider({ children }) {
               encryptedText: encryptedMnemonic,
             };
 
-            await Promise.all([
-              updateGiftInDatabase(updatedGift),
-              saveGiftLocal(updatedGift),
-            ]);
+            // Cloud first: the new link only works once its key is there. A gift
+            // left off the device is restored again next time.
+            if (!(await updateGiftInDatabase(updatedGift))) return null;
+            await saveGiftLocal(updatedGift);
 
             return updatedGift;
           }
         }),
       );
 
-      dispatch({ type: 'BULK_ADD_GIFTS', payload: reconstructedGifts });
+      const restoredGifts = reconstructedGifts.filter(Boolean);
+      dispatch({ type: 'BULK_ADD_GIFTS', payload: restoredGifts });
+      if (restoredGifts.length < outstandingGifts.length) return;
       await setLocalStorageItem(
         'checkForOutstandingGifts',
         JSON.stringify(true),

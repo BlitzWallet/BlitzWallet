@@ -201,7 +201,7 @@ export default function CreateNWCAmount(props) {
         budgetRenewalSettings,
         existingAccounts: masterInfoObject?.NWC?.accounts || {},
       });
-      toggleNWCInformation(result);
+      if (!(await toggleNWCInformation(result))) return;
       if (isEditing) {
         navigate.goBack();
       } else {
@@ -228,6 +228,11 @@ export default function CreateNWCAmount(props) {
       }
     } catch (error) {
       console.error('Error saving NWC account:', error);
+      if (!isEditing) {
+        navigate.navigate('ErrorScreen', {
+          errorMessage: t('settings.nwc.authRequest.errors.saveFailed'),
+        });
+      }
     } finally {
       setIsSaving(false);
     }

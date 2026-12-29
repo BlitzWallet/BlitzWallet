@@ -69,7 +69,7 @@ export default function CreateNWCPermissions(props) {
         budgetRenewalSettings: savedData.budgetRenewalSettings,
         existingAccounts: masterInfoObject?.NWC?.accounts || {},
       });
-      toggleNWCInformation(result);
+      if (!(await toggleNWCInformation(result))) return;
       navigate.goBack();
     } catch (error) {
       console.error('Error saving NWC account permissions:', error);

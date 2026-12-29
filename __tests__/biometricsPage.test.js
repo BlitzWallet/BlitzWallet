@@ -243,6 +243,23 @@ afterEach(() => {
 // RC1 — the deadlock fix: button is never stuck disabled with no prompt
 // ---------------------------------------------------------------------------
 
+test('a failed unlock asks whether the login method changed, a good one does not', async () => {
+  const didLoginMethodChange = jest.fn(async () => true);
+  mockDecrypt.mockResolvedValue(false);
+  act(() => {
+    currentRenderer = ReactTestRenderer.create(
+      <BiometricsLogin didLoginMethodChange={didLoginMethodChange} />,
+    );
+  });
+  await tap(currentRenderer);
+  expect(didLoginMethodChange).toHaveBeenCalledTimes(1);
+
+  mockDecrypt.mockResolvedValue('seed words');
+  await tap(currentRenderer);
+  expect(didLoginMethodChange).toHaveBeenCalledTimes(1);
+  expect(mockNavigate.replace).toHaveBeenCalledTimes(1);
+});
+
 describe('BiometricsLogin - never deadlocks (RC1)', () => {
   test('the button starts enabled', () => {
     const renderer = mount();
@@ -287,6 +304,40 @@ describe('BiometricsLogin - auto-trigger', () => {
       'ConnectingToNodeLoadingScreen',
       { expectedMnemonicHash: 'HASHED' },
     );
+  });
+
+  // The OS prompt itself takes and returns focus, so every cancel looks like
+  // coming back to the app.
+  test('prompts by itself once; after a cancel only the button prompts', async () => {
+    mockDecrypt.mockResolvedValue(null); // cancelled
+    const renderer = mount();
+    await fireAutoTrigger();
+    expect(mockDecrypt).toHaveBeenCalledTimes(1);
+
+    mockAppStatus.isAppFocused = false;
+    await rerender(renderer);
+    mockAppStatus.isAppFocused = true;
+    await rerender(renderer);
+    await fireAutoTrigger();
+    expect(mockDecrypt).toHaveBeenCalledTimes(1);
+
+    mockDecrypt.mockResolvedValue('seed words');
+    await tap(renderer);
+    expect(mockDecrypt).toHaveBeenCalledTimes(2);
+    expect(mockNavigate.replace).toHaveBeenCalledTimes(1);
+  });
+
+  test('losing focus before the first prompt does not use it up', async () => {
+    const renderer = mount();
+    mockAppStatus.isAppFocused = false;
+    await rerender(renderer);
+    await fireAutoTrigger();
+    expect(mockDecrypt).not.toHaveBeenCalled();
+
+    mockAppStatus.isAppFocused = true;
+    await rerender(renderer);
+    await fireAutoTrigger();
+    expect(mockDecrypt).toHaveBeenCalledTimes(1);
   });
 
   test('does not prompt while not fully focused', async () => {
@@ -417,11 +468,13 @@ describe('BiometricsLogin - retry handling', () => {
     await tap(renderer); // 4
     expect(removeButton(renderer)).toBeUndefined();
 
-    // App foregrounds and the auto-trigger fires again. The counter is NOT
-    // wiped, so this 5th attempt crosses the threshold and reveals the trash.
+    // Foregrounding neither prompts again nor wipes the counter, so the next
+    // tap crosses the threshold and reveals the trash.
     mockAppStatus.isAppFocused = true;
     await rerender(renderer);
     await fireAutoTrigger();
+    expect(mockDecrypt).toHaveBeenCalledTimes(4);
+    await tap(renderer);
 
     expect(mockDecrypt).toHaveBeenCalledTimes(5);
     expect(removeButton(renderer)).toBeTruthy();
@@ -465,18 +518,70 @@ describe('BiometricsLogin - legacy migration', () => {
     );
   });
 
-  test('a failed migration routes to the factory-reset confirmation', async () => {
+  // A cancelled prompt also reads as failure, with the seed untouched.
+  test('a failed migration only offers removal after repeated failures', async () => {
     mockLoginSecuritySwitch.mockResolvedValue(false);
+    mockAppStatus.isAppFocused = false;
+    const renderer = mount();
+    const trash = () =>
+      renderer.root.findAllByProps({ testID: 'remove-biometric-wallet' });
+    for (let i = 0; i < 4; i++) await tap(renderer);
+    expect(trash()).toHaveLength(0);
+    await tap(renderer);
+    expect(trash().length).toBeGreaterThan(0);
+    expect(mockNavigate.navigate).not.toHaveBeenCalled();
+    expect(mockNavigate.replace).not.toHaveBeenCalled();
+  });
+});
+
+describe('BiometricsLogin - failing reads', () => {
+  const failOn = (failKey, pinHash) =>
+    mockRetrieveData.mockImplementation(async key => {
+      if (key === failKey) return { didWork: false, value: false };
+      if (key === 'pinHash') return { didWork: true, value: pinHash };
+      return { didWork: true, value: LEGACY_MNEMONIC };
+    });
+
+  test('an encrypted seed logs in even when pinHash cannot be read', async () => {
+    mockRetrieveData.mockImplementation(async key =>
+      key === 'pinHash'
+        ? { didWork: false, value: false }
+        : { didWork: true, value: 'ENCRYPTED' },
+    );
+    mockAppStatus.isAppFocused = false;
+    await tap(mount());
+    expect(mockSetAccountMnemonic).toHaveBeenCalledWith('seed words');
+  });
+
+  test('an unreadable seed migrates nothing and can be retried', async () => {
+    failOn('encryptedMnemonic', '[1,2,3,4]');
+    mockDecrypt.mockResolvedValue(null);
+    mockAppStatus.isAppFocused = false;
     const renderer = mount();
     await tap(renderer);
+    expect(mockStoreData).not.toHaveBeenCalled();
+    expect(mockLoginSecuritySwitch).not.toHaveBeenCalled();
+    expect(mockNavigate.navigate).not.toHaveBeenCalled();
+    expect(button(renderer).props.disabled).toBe(false);
+  });
 
-    expect(mockNavigate.replace).not.toHaveBeenCalled();
-    expect(mockNavigate.navigate).toHaveBeenCalledWith(
-      'CustomHalfModal',
-      expect.objectContaining({
-        wantedContent: 'walletReset',
-        title: 'adminLogin.pinPage.biometricsResetTitle',
-      }),
+  test('a plaintext seed migrates whatever pinHash holds', async () => {
+    failOn(null, 'pin-secured');
+    mockAppStatus.isAppFocused = false;
+    await tap(mount());
+    expect(mockLoginSecuritySwitch).toHaveBeenCalledWith(
+      LEGACY_MNEMONIC,
+      '',
+      'biometric',
     );
+  });
+
+  test('an unconfirmed migration never offers to reset the wallet', async () => {
+    failOn(null, '[1,2,3,4]');
+    mockLoginSecuritySwitch.mockResolvedValue(null);
+    mockAppStatus.isAppFocused = false;
+    const renderer = mount();
+    await tap(renderer);
+    expect(mockNavigate.navigate).not.toHaveBeenCalled();
   });
 });

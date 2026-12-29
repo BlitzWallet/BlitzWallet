@@ -14,6 +14,11 @@ const mockSetLocalStorageItem = jest.fn();
 const mockDecryptWithPin = jest.fn();
 const mockGetStoredPasskeyInfo = jest.fn();
 const mockFactoryReset = jest.fn();
+const mockRemoveLegacySeed = jest.fn();
+
+jest.mock('../app/functions/localStorage', () => ({
+  readLocalStorageItem: (...args) => mockGetLocalStorageItem(...args),
+}));
 
 jest.mock('../app/constants', () => ({
   TYPE: jest.requireActual('../app/constants/theme').TYPE,
@@ -71,6 +76,10 @@ jest.mock('../app/functions/handleMnemonic', () => ({
   decryptMnemonicWithPin: (...args) => mockDecryptWithPin(...args),
 }));
 
+jest.mock('../app/functions/legacyWebMigration', () => ({
+  removeMigratedLegacySeed: (...args) => mockRemoveLegacySeed(...args),
+}));
+
 jest.mock('../app/functions/passkeyMnemonic', () => ({
   getStoredPasskeyInfo: (...args) => mockGetStoredPasskeyInfo(...args),
 }));
@@ -123,7 +132,7 @@ async function submitWrongPassword(renderer) {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockDecryptWithPin.mockResolvedValue(null); // every password is wrong
+  mockDecryptWithPin.mockResolvedValue(false); // every password is wrong
   mockFactoryReset.mockResolvedValue(true);
   global.location = { reload: jest.fn() };
 });
@@ -178,4 +187,52 @@ test('unreadable storage never counts an attempt or resets the wallet', async ()
   expect(mockFactoryReset).not.toHaveBeenCalled();
   expect(mockSetLocalStorageItem).not.toHaveBeenCalled();
   expect(global.location.reload).not.toHaveBeenCalled();
+});
+
+test('a password that could not be checked is never counted, even at 7 attempts', async () => {
+  mockGetStoredPasskeyInfo.mockResolvedValue(null);
+  mockDecryptWithPin.mockResolvedValue(null);
+  const renderer = await mountWithAttempts(7);
+  await submitWrongPassword(renderer);
+  expect(mockFactoryReset).not.toHaveBeenCalled();
+  expect(mockSetLocalStorageItem).not.toHaveBeenCalled();
+});
+
+test('an unreadable attempt counter is not treated as zero attempts', async () => {
+  mockGetStoredPasskeyInfo.mockResolvedValue(null);
+  const renderer = await mountWithAttempts(7);
+  mockGetLocalStorageItem.mockRejectedValue(new Error('unreadable'));
+  await submitWrongPassword(renderer);
+  expect(mockFactoryReset).not.toHaveBeenCalled();
+  expect(mockSetLocalStorageItem).not.toHaveBeenCalled();
+});
+
+test('a non-numeric attempt counter counts from zero instead of NaN', async () => {
+  mockGetStoredPasskeyInfo.mockResolvedValue(null);
+  const renderer = await mountWithAttempts('abc');
+  await submitWrongPassword(renderer);
+  expect(mockSetLocalStorageItem).toHaveBeenCalledWith(
+    'PERSISTED_LOGIN_COUNT_KEY',
+    '1',
+  );
+});
+
+test('a corrupt attempt counter still counts wrong passwords', async () => {
+  mockGetStoredPasskeyInfo.mockResolvedValue(null);
+  const renderer = await mountWithAttempts(0);
+  mockGetLocalStorageItem.mockResolvedValue('abc');
+  await submitWrongPassword(renderer);
+  expect(mockSetLocalStorageItem).toHaveBeenCalledWith(
+    'PERSISTED_LOGIN_COUNT_KEY',
+    '1',
+  );
+});
+
+test('a login finishes an interrupted legacy migration and never waits on it', async () => {
+  mockDecryptWithPin.mockResolvedValue('seed words');
+  mockRemoveLegacySeed.mockReturnValue(new Promise(() => {}));
+  const renderer = await mountWithAttempts(0);
+  await submitWrongPassword(renderer);
+  expect(mockRemoveLegacySeed).toHaveBeenCalledWith('seed words', 'wrong');
+  expect(mockNavigate.replace).toHaveBeenCalled();
 });

@@ -39,7 +39,6 @@ jest.mock('../../context-store/keys', () => ({
 const mockGlobal = {
   masterInfoObject: {
     didViewNWCMessage: true,
-    pinnedAccounts: [],
     nextAccountDerivationIndex: 3,
   },
   toggleMasterInfoObject: jest.fn(),
@@ -75,6 +74,11 @@ jest.mock('react-i18next', () => ({
 
 const mockGetLocalStorageItem = jest.fn();
 const mockSetLocalStorageItem = jest.fn(async () => true);
+const mockReadLocalStorageItem = jest.fn();
+jest.mock('../../app/functions/localStorage', () => ({
+  __esModule: true,
+  readLocalStorageItem: (...a) => mockReadLocalStorageItem(...a),
+}));
 const mockRemoveLocalStorageItem = jest.fn(async () => true);
 const mockRetrieveData = jest.fn(async () => ({ value: null }));
 jest.mock('../../app/functions', () => ({
@@ -165,7 +169,6 @@ beforeEach(() => {
   mockKeys.accountMnemoinc = SEED;
   mockGlobal.masterInfoObject = {
     didViewNWCMessage: true,
-    pinnedAccounts: [],
     nextAccountDerivationIndex: 3,
   };
   mockAuth.authResetkey = 0;
@@ -174,6 +177,9 @@ beforeEach(() => {
   // provider's other reads (e.g. hasRunAutoRestore, which it JSON.parses)
   // never receive the account-list fixture.
   mockGetLocalStorageItem.mockResolvedValue(null);
+  mockReadLocalStorageItem.mockImplementation(async key =>
+    mockGetLocalStorageItem(key),
+  );
   mockRetrieveData.mockResolvedValue({ value: null });
   mockLoadCustodyAccounts.mockResolvedValue([]);
   mockDeriveAccountMnemonic.mockReset();
@@ -248,7 +254,6 @@ describe('account writes route through writeCustodyAccounts', () => {
   it('removeAccount prunes the LNURL registry entry of an imported account', async () => {
     mockGlobal.masterInfoObject = {
       didViewNWCMessage: true,
-      pinnedAccounts: [],
       nextAccountDerivationIndex: 3,
       accountsLnurl: {
         abcde: { uuid: 'u-1', identityPubKey: '0x123' },
@@ -270,7 +275,6 @@ describe('account writes route through writeCustodyAccounts', () => {
   it('removeAccount leaves the registry alone for accounts without a stored seed', async () => {
     mockGlobal.masterInfoObject = {
       didViewNWCMessage: true,
-      pinnedAccounts: [],
       nextAccountDerivationIndex: 3,
       accountsLnurl: {
         abcde: { uuid: 'u-1', identityPubKey: '0x123' },
@@ -286,16 +290,13 @@ describe('account writes route through writeCustodyAccounts', () => {
     expect(mockWriteCustodyAccounts).toHaveBeenCalledWith([], SEED);
   });
 
-  it('session reset clears active flags through writeCustodyAccounts', async () => {
-    mockWriteCustodyAccounts.mockClear();
-    // A fresh mount with an active account triggers the session-reset effect.
+  it('ignores a legacy isActive flag: the app always runs on the main seed', async () => {
     mockLoadCustodyAccounts.mockResolvedValue([{ ...ACCOUNT, isActive: true }]);
     await mount();
 
-    expect(mockWriteCustodyAccounts).toHaveBeenCalledWith(
-      [{ ...ACCOUNT, isActive: false }],
-      SEED,
-    );
+    expect(ctx.custodyAccounts).toHaveLength(1);
+    expect(ctx.currentWalletMnemoinc).toBe(SEED);
+    expect(mockWriteCustodyAccounts).not.toHaveBeenCalled();
   });
 });
 
@@ -412,7 +413,6 @@ describe('serialized custody writes', () => {
   it('concurrent createAccount and cloud restore merge instead of clobbering', async () => {
     mockGlobal.masterInfoObject = {
       didViewNWCMessage: true,
-      pinnedAccounts: [],
       nextAccountDerivationIndex: 4,
     };
     mockGenerateAccountUuid.mockResolvedValue('restoreduuid0001');
@@ -449,7 +449,6 @@ describe('restoreDerivedAccount concurrency guard', () => {
   beforeEach(async () => {
     mockGlobal.masterInfoObject = {
       didViewNWCMessage: true,
-      pinnedAccounts: [],
       nextAccountDerivationIndex: 4,
     };
     mockLoadCustodyAccounts.mockResolvedValue([]);
@@ -515,7 +514,6 @@ describe('auto-restore completion flag', () => {
     mockAppStatus.didGetToHomepage = true;
     mockGlobal.masterInfoObject = {
       didViewNWCMessage: true,
-      pinnedAccounts: [],
       nextAccountDerivationIndex: 4,
     };
     // jest.clearAllMocks keeps implementations, so the "disk full" rejection
@@ -547,6 +545,42 @@ describe('auto-restore completion flag', () => {
     expect(mockSetLocalStorageItem).not.toHaveBeenCalledWith(
       'hasRunAutoRestore',
       JSON.stringify(true),
+    );
+  });
+
+  it('retries a failed restore even after an account was added', async () => {
+    let flag = null;
+    mockGetLocalStorageItem.mockImplementation(async key =>
+      key === 'hasRunAutoRestore' ? flag : null,
+    );
+    mockSetLocalStorageItem.mockImplementation(async (key, value) => {
+      if (key === 'hasRunAutoRestore') flag = value;
+      return true;
+    });
+    mockWriteCustodyAccounts.mockRejectedValue(new Error('disk full'));
+    await mount();
+
+    mockWriteCustodyAccounts.mockReset().mockResolvedValue(true);
+    mockLoadCustodyAccounts.mockResolvedValue([ACCOUNT]);
+    await mount();
+    await flush();
+
+    const [written] = mockWriteCustodyAccounts.mock.calls.at(-1) ?? [[]];
+    expect(written.map(a => a.derivationIndex)).toEqual([undefined, 4]);
+    expect(flag).toBe('true');
+    mockSetLocalStorageItem.mockImplementation(async () => true);
+  });
+
+  // An unread list is not an empty one: restoring over it would replace the
+  // stored accounts, imported seeds included.
+  it('does not restore when the stored list could not be read', async () => {
+    mockReadLocalStorageItem.mockRejectedValue(new Error('storage'));
+    await mount();
+    await flush();
+    expect(mockWriteCustodyAccounts).not.toHaveBeenCalled();
+    expect(mockSetLocalStorageItem).not.toHaveBeenCalledWith(
+      'hasRunAutoRestore',
+      expect.anything(),
     );
   });
 
@@ -601,7 +635,6 @@ describe('cloud restore hardening (CPU DoS guards)', () => {
     );
     mockGlobal.masterInfoObject = {
       didViewNWCMessage: true,
-      pinnedAccounts: [],
       nextAccountDerivationIndex: 4,
     };
   });

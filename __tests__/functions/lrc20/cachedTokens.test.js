@@ -23,6 +23,10 @@ const localStorage = require('../../../app/functions/localStorage');
 const {
   mergeAndCacheTokens,
 } = require('../../../app/functions/lrc20/cachedTokens');
+const { USDB_TOKEN_ID } = require('../../../app/constants');
+const {
+  filterDisplayableTransactions,
+} = require('../../../app/functions/spark/filterTransactions');
 
 const MNEMONIC = 'test mnemonic';
 
@@ -77,8 +81,39 @@ describe('mergeAndCacheTokens', () => {
     expect(merged.btknBBB.balance).toBe(0);
   });
 
-  it('returns an empty map and writes nothing harmful for an empty payload', async () => {
-    const merged = await mergeAndCacheTokens({}, MNEMONIC);
-    expect(merged).toEqual({});
+  // A restored wallet with no dollars left gets no USDB entry from the SDK, but
+  // its past dollar payments still need the metadata to be listed.
+  it('lists past USDB payments when no USDB is held', async () => {
+    const tokens = await mergeAndCacheTokens({}, MNEMONIC);
+    expect(Object.keys(tokens)).toEqual([USDB_TOKEN_ID]);
+    expect(tokens[USDB_TOKEN_ID].balance).toBe(0);
+
+    const tx = {
+      sparkID: 'usdb-tx',
+      paymentStatus: 'completed',
+      paymentType: 'spark',
+      details: JSON.stringify({
+        isLRC20Payment: true,
+        LRC20Token: USDB_TOKEN_ID,
+        amount: 5000000,
+        direction: 'INCOMING',
+      }),
+    };
+    expect(
+      filterDisplayableTransactions({
+        transactions: [tx],
+        tokens,
+        scrollPosition: 'usd',
+      }),
+    ).toEqual([tx]);
+  });
+
+  it('keeps the live USDB balance and metadata over the default', async () => {
+    const merged = await mergeAndCacheTokens(
+      { [USDB_TOKEN_ID]: tokenEntry('700', '1000') },
+      MNEMONIC,
+    );
+    expect(merged[USDB_TOKEN_ID].balance).toBe(700);
+    expect(merged[USDB_TOKEN_ID].tokenMetadata.name).toBe('TKN');
   });
 });

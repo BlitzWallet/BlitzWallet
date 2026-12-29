@@ -16,6 +16,7 @@ import { useKeysContext } from '../../../context-store/keys';
 import { deriveChildMnemonic } from '../../functions/accounts/childAccounts';
 import { getSparkAddress, getSparkIdentityPubKey } from '../../functions/spark';
 import {
+  expireViewerSync,
   getBitcoinWithdrawls,
   getTokenTransactions,
   initializeSparkWalletViewer,
@@ -86,6 +87,8 @@ export default function ManagedAccountActivityPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const sparkAddressRef = useRef(null);
   const identityPubKeyRef = useRef(null);
@@ -153,6 +156,8 @@ export default function ManagedAccountActivityPage() {
         );
       }
       setHasMore(hasMoreBtcRef.current || hasMoreTokenRef.current);
+      // The reads resolve false instead of throwing.
+      setLoadFailed(results.some(({ result }) => !result));
       setIsLoading(false);
     } finally {
       if (loadUUIDRef.current === loadUUID) {
@@ -179,12 +184,18 @@ export default function ManagedAccountActivityPage() {
         const identityPublicKeyHex = await getSparkIdentityPubKey(mnemonic);
         sparkAddressRef.current = addressResponse.response;
         identityPubKeyRef.current = identityPublicKeyHex;
-        await initializeSparkWalletViewer(mnemonic);
+        // Reading on without it would fall back to the last viewed wallet.
+        if (!(await initializeSparkWalletViewer(mnemonic))) {
+          throw new Error('Unable to open managed account viewer');
+        }
         if (!isMounted) return;
         await loadNextPage();
       } catch (err) {
         console.log('error loading managed account activity', err);
-        if (isMounted) setIsLoading(false);
+        if (isMounted) {
+          setLoadFailed(true);
+          setIsLoading(false);
+        }
       }
     })();
     return () => {
@@ -197,7 +208,22 @@ export default function ManagedAccountActivityPage() {
     accountInformation?.uuid,
     loadNextPage,
     isReady,
+    reloadKey,
   ]);
+
+  const retryLoad = useCallback(() => {
+    // Without this the next read reuses the failed sync for up to 20s.
+    expireViewerSync();
+    btcOffsetRef.current = 0;
+    tokenCursorRef.current = '';
+    hasMoreBtcRef.current = true;
+    hasMoreTokenRef.current = true;
+    setRawRows([]);
+    setHasMore(false);
+    setLoadFailed(false);
+    setIsLoading(true);
+    setReloadKey(key => key + 1);
+  }, []);
 
   // Same rows and day sections as the Activity page. The account's token
   // metadata isn't loaded here, so USDB falls back to its known decimals.
@@ -279,6 +305,15 @@ export default function ManagedAccountActivityPage() {
               <ActivityRowSkeleton key={key} />
             ))}
           </ListCard>
+        ) : !sections.length && loadFailed ? (
+          <View style={styles.emptyContainer}>
+            <EmptyState
+              icon={'WifiOff'}
+              title={t('screens.inAccount.viewAllTxPage.historyErrorTitle')}
+              sub={t('screens.inAccount.viewAllTxPage.historyErrorSub')}
+              onRetry={retryLoad}
+            />
+          </View>
         ) : !sections.length ? (
           <View style={styles.emptyContainer}>
             <EmptyState

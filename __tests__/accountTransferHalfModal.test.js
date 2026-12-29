@@ -3,7 +3,6 @@ import ReactTestRenderer, { act } from 'react-test-renderer';
 
 // Mutable mock state so tests can change per-scenario return values. All names
 // start with `mock` because the jest.mock factories below reference them lazily.
-let mockActiveAccount = { uuid: 'active-uuid', name: 'Active' };
 let mockChildAccounts = [{ uuid: 'child-uuid', name: 'Child' }];
 let mockCurrentAccount = { uuid: 'child-uuid', name: 'Child', childIndex: 0 };
 let mockCustodyAccounts = [];
@@ -106,7 +105,6 @@ jest.mock('../context-store/activeAccount', () => ({
   useActiveCustodyAccount: () => ({
     getAccountMnemonic: mockGetAccountMnemonic,
     custodyAccountsList: mockCustodyAccounts,
-    activeAccount: mockActiveAccount,
   }),
 }));
 
@@ -426,6 +424,8 @@ jest.mock('../app/functions/spark/balanceSnapshots', () => ({
 const AccountTransferHalfModal =
   require('../app/components/admin/homeComponents/settingsContent/accountComponents/AccountTransferHalfModal').default;
 
+const { MAIN_ACCOUNT_UUID } = require('../app/constants');
+
 async function flushMicrotasks(times = 20) {
   for (let i = 0; i < times; i++) await Promise.resolve();
 }
@@ -527,7 +527,6 @@ async function runBtcTransfer(renderer, uuid) {
 beforeEach(() => {
   jest.useFakeTimers();
   jest.clearAllMocks();
-  mockActiveAccount = { uuid: 'active-uuid', name: 'Active' };
   mockChildAccounts = [{ uuid: 'child-uuid', name: 'Child', childIndex: 0 }];
   mockCurrentAccount = { uuid: 'child-uuid', name: 'Child', childIndex: 0 };
   mockCustodyAccounts = [];
@@ -669,9 +668,9 @@ describe('AccountTransferHalfModal step flow', () => {
   });
 
   test('USD confirm sends micro-units with fee 0 and never calls the fee endpoint', async () => {
-    mockCustodyAccounts = [{ uuid: 'active-uuid', name: 'Active' }];
+    mockCustodyAccounts = [{ uuid: MAIN_ACCOUNT_UUID, name: 'Active' }];
     const renderer = await renderModal();
-    await selectAccount(renderer, 'active-uuid');
+    await selectAccount(renderer, MAIN_ACCOUNT_UUID);
     const pushParams = await switchToUsd(renderer);
     await enterAmount(renderer);
     await confirmTransfer(renderer);
@@ -693,10 +692,10 @@ describe('AccountTransferHalfModal step flow', () => {
   });
 
   test('USD amount within a cent of the source balance moves all of it', async () => {
-    mockCustodyAccounts = [{ uuid: 'active-uuid', name: 'Active' }];
+    mockCustodyAccounts = [{ uuid: MAIN_ACCOUNT_UUID, name: 'Active' }];
     mockActiveDollarBalance = 1.504321; // typed 1.50 is 0.43¢ short
     const renderer = await renderModal();
-    await selectAccount(renderer, 'active-uuid');
+    await selectAccount(renderer, MAIN_ACCOUNT_UUID);
     await switchToUsd(renderer);
     await enterAmount(renderer);
     await confirmTransfer(renderer);
@@ -711,19 +710,19 @@ describe('AccountTransferHalfModal step flow', () => {
   });
 
   test('gate blocks a BTC transfer when amount + fee exceed the source balance', async () => {
-    mockCustodyAccounts = [{ uuid: 'active-uuid', name: 'Active' }];
+    mockCustodyAccounts = [{ uuid: MAIN_ACCOUNT_UUID, name: 'Active' }];
     mockActiveAccountBalance = 500; // 1000 + 10 fee > 500
     const renderer = await renderModal();
-    await runBtcTransfer(renderer, 'active-uuid');
+    await runBtcTransfer(renderer, MAIN_ACCOUNT_UUID);
 
     expect(mockExecuteAccountTransfer).not.toHaveBeenCalled();
   });
 
   test('gate blocks a USD transfer when the amount exceeds the source dollars', async () => {
-    mockCustodyAccounts = [{ uuid: 'active-uuid', name: 'Active' }];
+    mockCustodyAccounts = [{ uuid: MAIN_ACCOUNT_UUID, name: 'Active' }];
     mockActiveDollarBalance = 1; // 1.50 > $1.00
     const renderer = await renderModal();
-    await selectAccount(renderer, 'active-uuid');
+    await selectAccount(renderer, MAIN_ACCOUNT_UUID);
     await switchToUsd(renderer);
     await enterAmount(renderer);
     await confirmTransfer(renderer);
@@ -733,7 +732,7 @@ describe('AccountTransferHalfModal step flow', () => {
   });
 
   test('a stale fee response cannot re-enable Confirm with the old fee', async () => {
-    mockCustodyAccounts = [{ uuid: 'active-uuid', name: 'Active' }];
+    mockCustodyAccounts = [{ uuid: MAIN_ACCOUNT_UUID, name: 'Active' }];
     // Distinguish the two typed amounts so the fee effect re-fires: 1.50 →
     // 1000 sats, 2.50 → 2000 sats.
     mockConvertDisplayToSats.mockImplementation(value =>
@@ -745,7 +744,7 @@ describe('AccountTransferHalfModal step flow', () => {
       .mockReturnValueOnce(new Promise(res => (resolveFeeA = res)))
       .mockReturnValueOnce(new Promise(res => (resolveFeeB = res)));
     const renderer = await renderModal();
-    await selectAccount(renderer, 'active-uuid');
+    await selectAccount(renderer, MAIN_ACCOUNT_UUID);
 
     // Amount A: fee request A fires and stays in flight.
     await act(async () => {
@@ -798,9 +797,9 @@ describe('AccountTransferHalfModal step flow', () => {
   });
 
   test('double-tapping Confirm in one frame sends exactly once', async () => {
-    mockCustodyAccounts = [{ uuid: 'active-uuid', name: 'Active' }];
+    mockCustodyAccounts = [{ uuid: MAIN_ACCOUNT_UUID, name: 'Active' }];
     const renderer = await renderModal();
-    await selectAccount(renderer, 'active-uuid');
+    await selectAccount(renderer, MAIN_ACCOUNT_UUID);
     await enterAmount(renderer);
 
     await act(async () => {
@@ -948,7 +947,7 @@ describe('AccountTransferHalfModal picker loading gate', () => {
       new Promise(res => (resolveBalance = res)),
     );
     mockCustodyAccounts = [
-      { uuid: 'active-uuid', name: 'Active' },
+      { uuid: MAIN_ACCOUNT_UUID, name: 'Active' },
       { uuid: 'other-uuid', name: 'Other' },
     ];
     const renderer = await renderModal();
@@ -958,7 +957,7 @@ describe('AccountTransferHalfModal picker loading gate', () => {
     // Pick the active account: its balance is already in context, so it
     // advances to the amount step immediately with no balance fetch.
     await act(async () => {
-      pressAccountCard(renderer, 'active-uuid');
+      pressAccountCard(renderer, MAIN_ACCOUNT_UUID);
       await flushMicrotasks();
     });
     await act(async () => {
@@ -1087,9 +1086,9 @@ describe('AccountTransferHalfModal picker loading gate', () => {
 
 describe('AccountTransferHalfModal parent/child tagging', () => {
   test('add mode to a linked child publishes a deposit tag', async () => {
-    mockCustodyAccounts = [{ uuid: 'active-uuid', name: 'Active' }];
+    mockCustodyAccounts = [{ uuid: MAIN_ACCOUNT_UUID, name: 'Active' }];
     const renderer = await renderModal();
-    await runBtcTransfer(renderer, 'active-uuid');
+    await runBtcTransfer(renderer, MAIN_ACCOUNT_UUID);
 
     expect(mockPublishParentAccountTransferMessage).toHaveBeenCalledWith({
       amountMsat: 1000000,
@@ -1104,9 +1103,9 @@ describe('AccountTransferHalfModal parent/child tagging', () => {
   });
 
   test('withdraw mode from a linked child publishes a withdraw tag', async () => {
-    mockCustodyAccounts = [{ uuid: 'active-uuid', name: 'Active' }];
+    mockCustodyAccounts = [{ uuid: MAIN_ACCOUNT_UUID, name: 'Active' }];
     const renderer = await renderModal({ mode: 'withdraw' });
-    await runBtcTransfer(renderer, 'active-uuid');
+    await runBtcTransfer(renderer, MAIN_ACCOUNT_UUID);
 
     expect(mockPublishParentAccountTransferMessage).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -1121,7 +1120,7 @@ describe('AccountTransferHalfModal parent/child tagging', () => {
     expect(mockExecuteAccountTransfer).toHaveBeenCalledWith(
       expect.objectContaining({
         fromAccount: expect.objectContaining({ uuid: 'child-uuid' }),
-        toAccount: expect.objectContaining({ uuid: 'active-uuid' }),
+        toAccount: expect.objectContaining({ uuid: MAIN_ACCOUNT_UUID }),
         fromBalance: 2000,
       }),
     );
@@ -1131,11 +1130,11 @@ describe('AccountTransferHalfModal parent/child tagging', () => {
     mockChildAccounts = [];
     mockCurrentAccount = { uuid: 'custody-uuid', name: 'Custody' };
     mockCustodyAccounts = [
-      { uuid: 'active-uuid', name: 'Active' },
+      { uuid: MAIN_ACCOUNT_UUID, name: 'Active' },
       { uuid: 'custody-uuid', name: 'Custody' },
     ];
     const renderer = await renderModal();
-    await runBtcTransfer(renderer, 'active-uuid');
+    await runBtcTransfer(renderer, MAIN_ACCOUNT_UUID);
 
     expect(mockExecuteAccountTransfer).toHaveBeenCalledTimes(1);
     expect(mockPublishParentAccountTransferMessage).not.toHaveBeenCalled();
@@ -1212,9 +1211,9 @@ describe('AccountTransferHalfModal optimistic balance snapshot', () => {
   });
 
   test('skips the active account — its live context owns the balance', async () => {
-    mockCustodyAccounts = [{ uuid: 'active-uuid', name: 'Active' }];
+    mockCustodyAccounts = [{ uuid: MAIN_ACCOUNT_UUID, name: 'Active' }];
     const renderer = await renderModal();
-    await runBtcTransfer(renderer, 'active-uuid');
+    await runBtcTransfer(renderer, MAIN_ACCOUNT_UUID);
 
     expect(mockExecuteAccountTransfer).toHaveBeenCalledTimes(1);
     expect(mockOptimisticallyUpdateBalanceSnapshot).not.toHaveBeenCalled();
@@ -1295,5 +1294,73 @@ describe('AccountTransferHalfModal live source balance', () => {
       await flushMicrotasks();
     });
     expect(mockUnsubscribeBalance).toHaveBeenCalledTimes(1);
+  });
+});
+
+// The picker hides empty accounts, and its list follows live balances: sending
+// everything from the only funded account empties it mid-transfer.
+describe('AccountTransferHalfModal whole balance transfer', () => {
+  const modalProps = { mode: 'add', setContentHeight: mockSetContentHeight };
+  const has = (renderer, testID) =>
+    renderer.root.findAllByProps({ testID }).length > 0;
+
+  async function drainMain(renderer, props) {
+    mockAccountBalances = { [MAIN_ACCOUNT_UUID]: 0 };
+    mockActiveAccountBalance = 0;
+    await act(async () => {
+      renderer.update(
+        <AccountTransferHalfModal
+          account={mockCurrentAccount}
+          {...modalProps}
+          {...props}
+        />,
+      );
+      await jest.advanceTimersByTimeAsync(50);
+      await flushMicrotasks();
+    });
+  }
+
+  beforeEach(() => {
+    mockCustodyAccounts = [{ uuid: MAIN_ACCOUNT_UUID, name: 'Main' }];
+  });
+
+  test('keeps the sending step, then shows the success page with Done', async () => {
+    let finish;
+    mockExecuteAccountTransfer.mockReturnValue(
+      new Promise(resolve => (finish = resolve)),
+    );
+    const onDone = jest.fn();
+    const renderer = await renderModal({ handleBackPressFunction: onDone });
+    await runBtcTransfer(renderer, MAIN_ACCOUNT_UUID);
+
+    await drainMain(renderer, { handleBackPressFunction: onDone });
+    expect(has(renderer, 'no-content-screen')).toBe(false);
+
+    await act(async () => {
+      finish({ didWork: true, response: { id: 'spark-transfer-id' } });
+      await flushMicrotasks();
+      await jest.advanceTimersByTimeAsync(50);
+    });
+    expect(has(renderer, 'no-content-screen')).toBe(false);
+    await confirmTransfer(renderer); // the success page's Done
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(mockExecuteAccountTransfer).toHaveBeenCalledTimes(1);
+  });
+
+  test('a balance emptied on the amount step blocks Confirm; Back shows the empty state', async () => {
+    const renderer = await renderModal();
+    await selectAccount(renderer, MAIN_ACCOUNT_UUID);
+    await enterAmount(renderer);
+    await drainMain(renderer);
+
+    expect(has(renderer, 'keyboard-input')).toBe(true);
+    await confirmTransfer(renderer);
+    expect(mockExecuteAccountTransfer).not.toHaveBeenCalled();
+
+    await act(async () => {
+      renderer.root.findByProps({ testID: 'sheet-back' }).props.onPress();
+      await jest.advanceTimersByTimeAsync(50);
+    });
+    expect(has(renderer, 'no-content-screen')).toBe(true);
   });
 });

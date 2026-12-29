@@ -78,8 +78,7 @@ import BalanceCard, {
 export default function EditAccountPage(props) {
   const accountId = props?.route?.params?.accountId;
   const fromPage = props?.route?.params?.from;
-  const { getAccountMnemonic, activeAccount, custodyAccountsList } =
-    useActiveCustodyAccount();
+  const { getAccountMnemonic, custodyAccountsList } = useActiveCustodyAccount();
   const { sparkInformation } = useSparkWallet();
   const { masterInfoObject } = useGlobalContextProvider();
   const { accountMnemoinc } = useKeysContext();
@@ -108,22 +107,25 @@ export default function EditAccountPage(props) {
   // custody store, and derive their seed from childIndex.
   const isChild = selectedAccount?.childIndex !== undefined;
 
-  const isActive = activeAccount.uuid === accountInformation.uuid;
+  const isMainAccount = accountInformation.uuid === MAIN_ACCOUNT_UUID;
 
   // Per-account Lightning address, once the registry sync has published this
-  // account's entry (main/child accounts have no entry → no row).
+  // account's entry. Only the main account uses the plain address: showing it for
+  // an account without an entry (yet) would send its payments to main.
   const lnurlAddress = useMemo(() => {
     const uniqueName = globalContactsInformation?.myProfile?.uniqueName;
     if (!uniqueName) return null; // no profile name yet → hide the row
     const entry = Object.entries(masterInfoObject.accountsLnurl || {}).find(
       ([, v]) => v.uuid === accountInformation.uuid,
     );
-    if (!entry) return `${uniqueName}@blitzwalletapp.com`;
+    if (!entry)
+      return isMainAccount ? `${uniqueName}@blitzwalletapp.com` : null;
     return `${uniqueName}-${entry[0]}@blitzwalletapp.com`;
   }, [
     globalContactsInformation,
     masterInfoObject.accountsLnurl,
     accountInformation.uuid,
+    isMainAccount,
   ]);
 
   const username = lnurlAddress?.split('@')?.[0];
@@ -146,7 +148,7 @@ export default function EditAccountPage(props) {
   const isReady = useAfterTransition();
 
   useEffect(() => {
-    if (isActive || !isReady) return; // active account uses live context (below)
+    if (isMainAccount || !isReady) return; // main uses live context (below)
     let cancelled = false;
     paintedFromSnapshotRef.current = false;
 
@@ -237,7 +239,7 @@ export default function EditAccountPage(props) {
       pubkeyRef.current = null;
     };
   }, [
-    isActive,
+    isMainAccount,
     accountInformation.uuid,
     isChild,
     accountMnemoinc,
@@ -245,7 +247,7 @@ export default function EditAccountPage(props) {
     isReady,
   ]);
 
-  const isConnecting = isActive
+  const isConnecting = isMainAccount
     ? false
     : accountBalance.status === 'connecting';
 
@@ -260,10 +262,10 @@ export default function EditAccountPage(props) {
     const timeout = setTimeout(() => setShowSlowConnectUI(true), 5000);
     return () => clearTimeout(timeout);
   }, [isConnecting]);
-  const btcBalance = isActive
+  const btcBalance = isMainAccount
     ? Number(sparkInformation?.balance || 0)
     : accountBalance.balance;
-  const tokensObj = isActive
+  const tokensObj = isMainAccount
     ? sparkInformation?.tokens
     : accountBalance.tokensObj;
 
@@ -342,19 +344,11 @@ export default function EditAccountPage(props) {
   }, [navigate, accountInformation]);
 
   const handleDeleteAccount = useCallback(() => {
-    if (isActive) {
-      navigate.navigate('ErrorScreen', {
-        errorMessage: t(
-          'settings.accountComponents.editAccountPage.activeAccountError',
-        ),
-      });
-      return;
-    }
     navigate.navigate('RemoveAccountPage', {
       accountId: accountInformation.uuid,
       from: fromPage,
     });
-  }, [isActive, accountInformation, fromPage, navigate, t]);
+  }, [accountInformation, fromPage, navigate]);
 
   const openTransfer = mode => () =>
     navigate.navigate('CustomHalfModal', {
@@ -591,7 +585,7 @@ export default function EditAccountPage(props) {
     );
   }
 
-  if (accountBalance.status === 'error' && !isActive) {
+  if (accountBalance.status === 'error' && !isMainAccount) {
     return (
       <GlobalThemeView useStandardWidth={true}>
         <View style={[styles.container, { width: contentWidth }]}>

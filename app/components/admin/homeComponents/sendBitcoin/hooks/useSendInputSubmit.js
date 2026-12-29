@@ -47,7 +47,6 @@ export default function useSendInputSubmit(preSelectedPaymentMethod) {
       if (!rawInput?.trim()) return;
       if (isSubmittingRef.current) return;
       isSubmittingRef.current = true;
-      setIsSubmitting(true);
       const input = rawInput.trim();
       const isContact = input.startsWith('@');
 
@@ -65,6 +64,7 @@ export default function useSendInputSubmit(preSelectedPaymentMethod) {
         : undefined;
 
       if (matchedContact) {
+        setIsSubmitting(true);
         const senderName =
           globalContactsInformation.myProfile?.name ||
           globalContactsInformation.myProfile?.uniqueName;

@@ -24,7 +24,7 @@ import { FADE } from '../../functions/CustomElements/redesign/BottomFade';
 import { FADE_TOP } from '../../functions/CustomElements/redesign/TopFade';
 
 export default function DisclaimerPage({ navigation: { navigate }, route }) {
-  const { accountMnemoinc, setAccountMnemonic } = useKeysContext();
+  const { setAccountMnemonic, newWalletMnemonicRef } = useKeysContext();
   const [termsAccepted, setTermsAccepted] = useState(false);
   const { t } = useTranslation();
   const { width } = useWindowDimensions();
@@ -39,12 +39,11 @@ export default function DisclaimerPage({ navigation: { navigate }, route }) {
       return;
     }
 
-    if (
-      nextPageName === 'PinSetup' &&
-      accountMnemoinc.split(' ').length !== 12
-    ) {
-      const mnemoinc = await createAccountMnemonic();
+    if (nextPageName === 'PinSetup') {
+      const mnemoinc =
+        newWalletMnemonicRef.current || (await createAccountMnemonic());
       if (mnemoinc) {
+        newWalletMnemonicRef.current = mnemoinc;
         setAccountMnemonic(mnemoinc);
       } else {
         navigate('ErrorScreen', {

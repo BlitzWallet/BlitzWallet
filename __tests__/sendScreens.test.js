@@ -139,9 +139,19 @@ jest.mock('../app/functions/CustomElements/button', () => mockStub('button'));
 jest.mock('../app/functions/CustomElements/sliderButton', () =>
   mockStub('slider'),
 );
-jest.mock('../app/functions/CustomElements/sendPaymentAnimation', () => ({
-  SliderProgressAnimation: mockStub('progress').default,
-}));
+jest.mock('../app/functions/CustomElements/sendPaymentAnimation', () => {
+  const MockReact = require('react');
+  return {
+    SliderProgressAnimation: ({ ref }) => {
+      MockReact.useImperativeHandle(ref, () => ({
+        startAtBeginning: () => {},
+        startProgress: () => {},
+        completeProgress: () => {},
+      }));
+      return null;
+    },
+  };
+});
 jest.mock('../app/functions/CustomElements/emojiBar', () => mockStub('emoji'));
 jest.mock('../app/functions/CustomElements/redesign/TopBar', () => ({
   ...mockStub('topbar'),
@@ -412,6 +422,246 @@ describe('SendReview late Flashnet', () => {
   });
 });
 
+// SEND-F20: the link was only marked paid when a deep link started the send, so
+// a pasted or scanned one could be paid again.
+describe('SendReview paylink', () => {
+  const send = async (params, response = { didWork: true }) => {
+    mockWrapper.mockResolvedValue({ response: { id: 'tx' }, ...response });
+    const renderer = await render(SendReviewScreen, params);
+    await act(async () => {
+      renderer.root.findByProps({ testID: 'slider' }).props.onSwipeSuccess();
+      // The stubbed progress animation has no methods to call.
+      renderer.unmount();
+    });
+    while (!mockNavigate.navigate.mock.calls.length)
+      await new Promise(res => setTimeout(res, 10));
+    expect(mockNavigate.navigate).toHaveBeenCalledWith(
+      'ConfirmTxPage',
+      expect.anything(),
+    );
+    expect(mockWrapper).toHaveBeenCalledTimes(1);
+  };
+
+  test.each(['', 'slideCamera', 'paylink', undefined])(
+    'a paid link is marked paid when the send came from %p',
+    async fromPage => {
+      const markPaid = jest.fn(async () => {});
+      await send({
+        fromPage,
+        paymentInfo: { ...invoice, markPaylinkPaid: markPaid },
+      });
+      expect(markPaid).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  test.each([
+    ['a paylink', { markPaylinkPaid: () => Promise.reject() }, {}, null],
+    ['a contact', {}, { publishMessageFunc: () => Promise.reject() }, false],
+  ])(
+    'the undelivered message notice after paying %s',
+    async (_, info, params, messageDelivery) => {
+      await send({
+        fromPage: 'contacts',
+        ...params,
+        paymentInfo: { ...invoice, ...info },
+      });
+      expect(mockNavigate.navigate).toHaveBeenCalledWith(
+        'ConfirmTxPage',
+        expect.objectContaining({ messageDelivery }),
+      );
+    },
+  );
+
+  test('a failed payment leaves the link unpaid', async () => {
+    const markPaid = jest.fn(async () => {});
+    await send(
+      {
+        fromPage: '',
+        paymentInfo: { ...invoice, markPaylinkPaid: markPaid },
+      },
+      { didWork: false, error: 'no' },
+    );
+    expect(markPaid).not.toHaveBeenCalled();
+  });
+
+  test('a contact message still only goes out from the contacts flow', async () => {
+    const publishMessageFunc = jest.fn(async () => {});
+    const params = { paymentInfo: invoice, publishMessageFunc };
+    await send({ ...params, fromPage: '' });
+    expect(publishMessageFunc).not.toHaveBeenCalled();
+    jest.clearAllMocks();
+    await send({ ...params, fromPage: 'contacts' });
+    expect(publishMessageFunc).toHaveBeenCalledTimes(1);
+  });
+});
+
+// CONT-F02: the send must run inside the request's guard, with its intent id.
+describe('SendReview paying a request', () => {
+  const pay = async payRequestFunc => {
+    mockWrapper.mockResolvedValue({ didWork: true, response: { id: 'tx' } });
+    const publishMessageFunc = jest.fn(async () => true);
+    const renderer = await render(SendReviewScreen, {
+      paymentInfo: invoice,
+      fromPage: 'contacts',
+      publishMessageFunc,
+      payRequestFunc,
+    });
+    await act(async () => {
+      renderer.root.findByProps({ testID: 'slider' }).props.onSwipeSuccess();
+      await new Promise(res => setTimeout(res, 50));
+    });
+    return publishMessageFunc;
+  };
+
+  test('sends with the intent id of the saved attempt', async () => {
+    const told = await pay(send => send('intent-1'));
+    expect(mockWrapper).toHaveBeenCalledTimes(1);
+    expect(mockWrapper.mock.calls[0][0].intentId).toBe('intent-1');
+    expect(told).toHaveBeenCalledTimes(1);
+  });
+
+  test('sends nothing when the request refuses', async () => {
+    const told = await pay(() => Promise.reject(new Error('open already')));
+    expect(mockWrapper).not.toHaveBeenCalled();
+    expect(told).not.toHaveBeenCalled();
+    expect(mockNavigate.replace).toHaveBeenCalledWith(
+      'ConfirmPaymentScreen',
+      expect.objectContaining({ errorMessage: 'open already' }),
+    );
+  });
+});
+
+// SEND-F40: fast pay sent an invoice Branta had reported as tampered with.
+describe('Branta flagged payment', () => {
+  const fastPayOn = () =>
+    baseDetails({
+      masterInfoObject: {
+        fastPay: { isFastPayEnabled: true, fastPayThresholdSats: 5000 },
+      },
+    });
+  const flagged = status => ({
+    paymentInfo: { ...invoice, brantaVerificationStatus: status },
+  });
+  const settle = () =>
+    act(async () => {
+      await new Promise(res => setTimeout(res, 400));
+    });
+  const slide = renderer =>
+    act(async () => {
+      renderer.root.findByProps({ testID: 'slider' }).props.onSwipeSuccess();
+    });
+
+  beforeEach(() => {
+    mockDetails = fastPayOn;
+    mockWrapper.mockResolvedValue({ didWork: true, response: { id: 'tx' } });
+  });
+
+  test('fast pay still sends an unflagged invoice', async () => {
+    await render(SendReviewScreen, flagged(undefined));
+    await settle();
+    expect(mockWrapper).toHaveBeenCalledTimes(1);
+  });
+
+  test.each(['tampered', 'incomplete'])(
+    'fast pay does not send a %s invoice',
+    async status => {
+      const renderer = await render(SendReviewScreen, flagged(status));
+      await settle();
+      expect(has(renderer, 'slider')).toBe(true);
+      expect(mockWrapper).not.toHaveBeenCalled();
+    },
+  );
+
+  test('sliding a tampered invoice opens the warning, every time', async () => {
+    const renderer = await render(SendReviewScreen, flagged('tampered'));
+    await slide(renderer);
+    await slide(renderer);
+    await settle();
+    expect(mockWrapper).not.toHaveBeenCalled();
+    expect(mockNavigate.navigate).toHaveBeenCalledTimes(2);
+    expect(mockNavigate.navigate).toHaveBeenLastCalledWith(
+      'CustomHalfModal',
+      expect.objectContaining({
+        wantedContent: 'brantaVerified',
+        verificationStatus: 'tampered',
+      }),
+    );
+  });
+
+  test('an incomplete check can still be sent by sliding', async () => {
+    const renderer = await render(SendReviewScreen, flagged('incomplete'));
+    await act(async () => {
+      renderer.root.findByProps({ testID: 'slider' }).props.onSwipeSuccess();
+      renderer.unmount();
+    });
+    await settle();
+    expect(mockWrapper).toHaveBeenCalledTimes(1);
+  });
+
+  test.each([
+    [undefined, 'constants.confirm'],
+    ['tampered', 'constants.review'],
+    ['incomplete', 'constants.review'],
+  ])('the amount page button for status %p is %s', async (status, label) => {
+    const renderer = await render(SendAmountScreen, {
+      ...flagged(status),
+      lockedAmount: true,
+    });
+    expect(buttonNamed(renderer, label)).toBeTruthy();
+  });
+});
+
+// SEND-F44: tokens can be hidden or synced away while Review is open.
+describe('SendReview asset', () => {
+  const slide = async masterTokenInfo => {
+    const renderer = await render(SendReviewScreen, {
+      paymentInfo: { ...invoice, type: 'spark', paymentNetwork: 'spark' },
+      masterTokenInfo,
+    });
+    await act(async () => {
+      renderer.root.findByProps({ testID: 'slider' }).props.onSwipeSuccess();
+    });
+  };
+  beforeEach(() => {
+    mockWrapper.mockResolvedValue({ didWork: true, response: { id: 'tx' } });
+  });
+
+  test('refuses an amount typed in another asset', async () => {
+    await slide({ tokenName: 'usdb-token-id' });
+    expect(mockWrapper).not.toHaveBeenCalled();
+    expect(mockNavigate.popTo).toHaveBeenCalledWith(
+      'SendAmount',
+      { validationError: expect.any(String) },
+      { merge: true },
+    );
+  });
+
+  test('fast pay does not send it either', async () => {
+    mockDetails = () =>
+      baseDetails({
+        masterInfoObject: {
+          fastPay: { isFastPayEnabled: true, fastPayThresholdSats: 5000 },
+        },
+      });
+    await render(SendReviewScreen, {
+      paymentInfo: invoice,
+      masterTokenInfo: { tokenName: 'usdb-token-id' },
+    });
+    await act(async () => {
+      await new Promise(res => setTimeout(res, 400));
+    });
+    expect(mockWrapper).not.toHaveBeenCalled();
+  });
+
+  test.each([[{ tokenName: 'Bitcoin' }], [undefined]])(
+    'sends when it matches: %j',
+    async token => {
+      await slide(token);
+      expect(mockWrapper).toHaveBeenCalledTimes(1);
+    },
+  );
+});
+
 describe('SendReview rate reset', () => {
   const pressReenter = async (params, overrides) => {
     mockDetails = () => baseDetails(overrides);
@@ -556,6 +806,39 @@ describe('SendAmount Next', () => {
         paymentInfo: decoded,
         selectedPaymentMethod: 'BTC',
         preSelectedPaymentMethod: undefined,
+      }),
+    );
+  });
+
+  // SEND-F44: Review fell back to the default spend token, so the typed number
+  // was sent in another currency.
+  test.each([
+    ['Bitcoin', {}],
+    ['usdb-token-id', { tokenMetadata: { decimals: 6 } }],
+  ])('a %s amount stays in that asset', async (asset, token) => {
+    const typedIn = seen =>
+      seen.masterTokenInfo?.tokenName ||
+      (seen.preSelectedPaymentMethod ? asset : 'default token');
+    const decodePayment = jest.fn(async () => ({ decoded: invoice }));
+    const checked = [];
+    mockDetails = ({ params: seen }) => {
+      checked.push(typedIn(seen));
+      return baseDetails({
+        decodePayment,
+        selectedLRC20Asset: typedIn(seen),
+        seletctedToken: token,
+      });
+    };
+    const renderer = await render(SendAmountScreen, {
+      ...params,
+      preSelectedPaymentMethod: asset === 'Bitcoin' ? 'BTC' : 'USD',
+    });
+    await act(async () => buttonNamed(renderer, next).props.actionFunction());
+    expect(new Set(checked)).toEqual(new Set([asset]));
+    expect(mockNavigate.navigate).toHaveBeenCalledWith(
+      'SendReview',
+      expect.objectContaining({
+        masterTokenInfo: { tokenName: asset, details: token },
       }),
     );
   });

@@ -11,6 +11,7 @@ import {
   retrieveData,
   setLocalStorageItem,
 } from '../app/functions';
+import { readLocalStorageItem } from '../app/functions/localStorage';
 import {
   CUSTODY_ACCOUNTS_STORAGE_KEY,
   CUSTODY_ACCOUNT_NAMES_KEY,
@@ -116,11 +117,8 @@ export const ActiveCustodyAccountProvider = ({ children }) => {
   const { authResetkey } = useAuthContext();
   const { t } = useTranslation();
   const [custodyAccounts, setCustodyAccounts] = useState([]);
-  const [isUsingNostr, setIsUsingNostr] = useState(false);
   const { accountMnemoinc, publicKey } = useKeysContext();
   const [nostrSeed, setNostrSeed] = useState('');
-  const [activeDerivedMnemonic, setActiveDerivedMnemonic] = useState(null);
-  const hasSessionReset = useRef(false);
   const hasAutoRestoreCheckRun = useRef(false);
   // True only after initializeAccouts decrypted the store on disk (or found it
   // empty). Cloud restore refuses to run against an unloaded list so an empty
@@ -129,8 +127,8 @@ export const ActiveCustodyAccountProvider = ({ children }) => {
   // Latest known account list. State is only ever set through setAccounts, so
   // persisted mutations base on this ref instead of a stale render closure.
   const custodyAccountsRef = useRef([]);
-  // Serializes persisted list mutations (create / remove / update / session
-  // reset / auto-restore): each waits for the previous write, so concurrent
+  // Serializes persisted list mutations (create / remove / update /
+  // auto-restore): each waits for the previous write, so concurrent
   // mutations can't read-modify-write the same base list and drop an account.
   const custodyWriteQueue = useRef(Promise.resolve());
   const lnurlSyncInFlight = useRef(false);
@@ -142,11 +140,6 @@ export const ActiveCustodyAccountProvider = ({ children }) => {
   // (accountsLnurl dep), which would spin on derived-pubkey derivation + retry.
   // Cooldown breaks the tight loop; a later account/doc change retries.
   const lnurlSyncCooldownRef = useRef(0);
-  const selectedAltAccount = useMemo(
-    () => custodyAccounts.filter(item => item.isActive),
-    [custodyAccounts],
-  );
-  const didSelectAltAccount = !!selectedAltAccount.length;
   const isInitialRender = useRef(true);
   // NWC does not exist on web; on native the account is always listed.
   const enabledNWC = Platform.OS !== 'web';
@@ -162,10 +155,6 @@ export const ActiveCustodyAccountProvider = ({ children }) => {
     }
     getNostrSeed();
   }, [nostrSeed, nwcIdentityPubKey]);
-
-  const toggleIsUsingNostr = useCallback(value => {
-    setIsUsingNostr(value);
-  }, []);
 
   const setAccounts = useCallback(next => {
     custodyAccountsRef.current = next;
@@ -192,7 +181,9 @@ export const ActiveCustodyAccountProvider = ({ children }) => {
   useEffect(() => {
     async function initializeAccouts() {
       try {
-        const accoutList = await getLocalStorageItem(
+        // Throws when it can't be read: an unread list must not pass for an
+        // empty one, or the restore below would write over it.
+        const accoutList = await readLocalStorageItem(
           CUSTODY_ACCOUNTS_STORAGE_KEY,
         );
         // loadCustodyAccounts decrypts v3 envelopes with the seed-derived key
@@ -219,49 +210,9 @@ export const ActiveCustodyAccountProvider = ({ children }) => {
     initializeAccouts();
   }, [accountMnemoinc, setAccounts]);
 
-  // Clear active account once per session to sync with default accountMnemonic
-  useEffect(() => {
-    if (!custodyAccounts.length || hasSessionReset.current || !accountMnemoinc)
-      return;
-
-    async function clearActiveAccountsOnSessionStart() {
-      try {
-        const hasActiveAccounts = custodyAccounts.some(
-          account => account.isActive,
-        );
-
-        if (hasActiveAccounts) {
-          console.log('Clearing active accounts for session sync...');
-
-          queueCustodyWrite(current => {
-            if (!current.some(account => account.isActive)) return null;
-            return current.map(account => ({ ...account, isActive: false }));
-          }).catch(err =>
-            console.log('Session reset custody write failed', err),
-          );
-        }
-
-        hasSessionReset.current = true;
-      } catch (err) {
-        console.log('Session reset error', err);
-        hasSessionReset.current = true;
-      }
-    }
-
-    clearActiveAccountsOnSessionStart();
-  }, [custodyAccounts, accountMnemoinc, queueCustodyWrite]);
-
   const removeAccount = useCallback(
     async account => {
       try {
-        const currentPins = masterInfoObject.pinnedAccounts || [];
-        const isPinned = currentPins.includes(account.uuid);
-        if (isPinned) {
-          // clear from pinned list
-          toggleMasterInfoObject({
-            pinnedAccounts: currentPins.filter(id => id !== account.uuid),
-          });
-        }
         // Prune the imported account's registry entry: it pins the account's
         // spark identity pubkey server-side, and merge-writes can't remove a map
         // key. Derived/child entries are re-derivable, so only imported accounts
@@ -325,38 +276,6 @@ export const ActiveCustodyAccountProvider = ({ children }) => {
     },
     [queueCustodyWrite],
   );
-  const updateAccountCacheOnly = useCallback(
-    async account => {
-      try {
-        if (!account) throw new Error('No account selected');
-        let accountInformation = JSON.parse(
-          JSON.stringify(custodyAccountsRef.current),
-        );
-        let newAccounts = accountInformation.map(accounts => {
-          if (account.uuid === accounts.uuid) {
-            return { ...accounts, ...account };
-          } else return { ...accounts, isActive: false };
-        });
-
-        if (account.isActive && typeof account.derivationIndex === 'number') {
-          const derivedMnemonic = await deriveAccountMnemonic(
-            accountMnemoinc,
-            account.derivationIndex,
-          );
-          setActiveDerivedMnemonic(derivedMnemonic);
-        } else {
-          setActiveDerivedMnemonic(null);
-        }
-
-        setAccounts(newAccounts);
-        return { didWork: true };
-      } catch (err) {
-        console.log('Remove account error', err);
-        return { didWork: false, err: err.message };
-      }
-    },
-    [accountMnemoinc, setAccounts],
-  );
 
   const createDerivedAccount = useCallback(
     async accountName => {
@@ -385,12 +304,12 @@ export const ActiveCustodyAccountProvider = ({ children }) => {
           name: accountName,
           derivationIndex: nextIndex,
           dateCreated: Date.now(),
-          isActive: false,
           accountType: 'derived',
           profileEmoji: '',
         };
 
-        await createAccount(accountInfo);
+        const created = await createAccount(accountInfo);
+        if (!created.didWork) return { didWork: false, error: created.err };
 
         // Update masterInfoObject with new index (automatically syncs to Firebase)
         await toggleMasterInfoObject({
@@ -488,7 +407,6 @@ export const ActiveCustodyAccountProvider = ({ children }) => {
           name: accountName,
           derivationIndex: derivationIndex,
           dateCreated: Date.now(),
-          isActive: false,
           accountType: 'derived',
           profileEmoji: '',
         };
@@ -533,7 +451,8 @@ export const ActiveCustodyAccountProvider = ({ children }) => {
           const seed = (await retrieveData(NWC_SECURE_STORE_MNEMOINC)).value;
           if (!seed) throw new Error('NWC seed unavailable');
           setNostrSeed(seed);
-          if (pubKey) toggleMasterInfoObject({ [NWC_IDENTITY_PUB_KEY]: pubKey });
+          if (pubKey)
+            toggleMasterInfoObject({ [NWC_IDENTITY_PUB_KEY]: pubKey });
           return seed;
         }
         // Linked (child) accounts derive from the parent seed via childIndex.
@@ -612,7 +531,6 @@ export const ActiveCustodyAccountProvider = ({ children }) => {
           derivationIndex: i,
           dateCreated: Date.now(),
           accountType: 'derived',
-          isActive: false,
           profileEmoji: '',
         });
         processedInBatch += 1;
@@ -674,7 +592,8 @@ export const ActiveCustodyAccountProvider = ({ children }) => {
       if (!didGetToHomepage) return;
       if (hasRunRestore) return;
 
-      if (custodyAccounts.length > 0) {
+      // false = an earlier restore failed, so having accounts doesn't mean done
+      if (custodyAccounts.length > 0 && hasRunRestore !== false) {
         hasAutoRestoreCheckRun.current = true;
         await setLocalStorageItem('hasRunAutoRestore', JSON.stringify(true));
         return;
@@ -689,6 +608,10 @@ export const ActiveCustodyAccountProvider = ({ children }) => {
       if (result?.didWork) {
         await setLocalStorageItem('hasRunAutoRestore', JSON.stringify(true));
       } else {
+        // Not loaded yet is not a failure: the load runs this again.
+        if (hasLoadedCustodyAccountsRef.current) {
+          await setLocalStorageItem('hasRunAutoRestore', JSON.stringify(false));
+        }
         hasAutoRestoreCheckRun.current = false;
       }
     }
@@ -702,42 +625,14 @@ export const ActiveCustodyAccountProvider = ({ children }) => {
       return;
     }
     setNostrSeed('');
-    setIsUsingNostr(false);
-    setActiveDerivedMnemonic(null);
     setAccounts([]);
     resetCustodyCryptoState();
     // Drop any queued/pending persisted writes: they captured the previous
     // seed and must not chain onto post-reset writes.
     custodyWriteQueue.current = Promise.resolve();
-    hasSessionReset.current = false;
     hasAutoRestoreCheckRun.current = false;
     hasLoadedCustodyAccountsRef.current = false;
   }, [authResetkey, setAccounts]);
-
-  const currentWalletMnemoinc = useMemo(() => {
-    if (didSelectAltAccount) {
-      const activeAccount = selectedAltAccount[0];
-      // For derived accounts, we'll need to derive the mnemonic
-      // But for backwards compatibility, check if mnemoinc exists first
-      if (activeAccount.mnemoinc) {
-        return activeAccount.mnemoinc; // Imported account
-      }
-      return activeDerivedMnemonic || accountMnemoinc;
-    } else if (isUsingNostr) {
-      return nostrSeed;
-    } else {
-      return accountMnemoinc;
-    }
-  }, [
-    accountMnemoinc,
-    selectedAltAccount,
-    didSelectAltAccount,
-    isUsingNostr,
-    nostrSeed,
-    activeDerivedMnemonic,
-  ]);
-
-  const isUsingAltAccount = didSelectAltAccount || isUsingNostr;
 
   const custodyAccountsList = useMemo(() => {
     const mainWalletName = masterInfoObject.isChildAccount
@@ -861,38 +756,17 @@ export const ActiveCustodyAccountProvider = ({ children }) => {
     masterInfoObject.accountsLnurl,
   ]);
 
-  const activeAccount = useMemo(() => {
-    const activeAltAccount = selectedAltAccount[0];
-    return custodyAccountsList.find(account => {
-      const isMainWallet = account.uuid === MAIN_ACCOUNT_UUID;
-      const isNWC = account.uuid === NWC_ACCOUNT_UUID;
-      const isActive = isNWC
-        ? isUsingNostr
-        : isMainWallet
-        ? !activeAltAccount && !isUsingNostr
-        : activeAltAccount?.uuid === account.uuid;
-      return isActive;
-    });
-  }, [custodyAccountsList, isUsingNostr, selectedAltAccount]);
-
   const accountValues = useMemo(() => {
     return {
       custodyAccounts,
       removeAccount,
       createAccount,
       updateAccount,
-      updateAccountCacheOnly,
       createDerivedAccount,
       restoreDerivedAccount,
       getAccountMnemonic,
       restoreDerivedAccountsFromCloud,
-      selectedAltAccount,
-      isUsingAltAccount,
-      currentWalletMnemoinc,
-      toggleIsUsingNostr,
-      isUsingNostr,
-      nostrSeed,
-      activeAccount,
+      currentWalletMnemoinc: accountMnemoinc,
       custodyAccountsList,
     };
   }, [
@@ -900,18 +774,11 @@ export const ActiveCustodyAccountProvider = ({ children }) => {
     removeAccount,
     createAccount,
     updateAccount,
-    updateAccountCacheOnly,
     createDerivedAccount,
     restoreDerivedAccount,
     getAccountMnemonic,
     restoreDerivedAccountsFromCloud,
-    selectedAltAccount,
-    isUsingAltAccount,
-    currentWalletMnemoinc,
-    toggleIsUsingNostr,
-    isUsingNostr,
-    nostrSeed,
-    activeAccount,
+    accountMnemoinc,
     custodyAccountsList,
   ]);
 

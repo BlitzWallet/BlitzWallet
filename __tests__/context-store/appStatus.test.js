@@ -117,4 +117,15 @@ describe('appStatus — didGetToHomepage background threshold (N2)', () => {
     });
     expect(captured.didGetToHomepage).toBe(true);
   });
+
+  test.each([
+    ['set back 30 days', -30 * 24 * 60 * 60 * 1000, true],
+    ['corrected by a few seconds', -5 * 1000, false],
+  ])('a clock %s while away', async (_, shift, locks) => {
+    const changeHandler = await renderProvider();
+    act(() => changeHandler('background'));
+    jest.setSystemTime(Date.now() + shift);
+    act(() => changeHandler('active'));
+    expect(captured.shouldResetStateRef.current).toBe(locks);
+  });
 });

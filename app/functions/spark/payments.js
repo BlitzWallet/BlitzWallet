@@ -78,6 +78,7 @@ export const sparkPaymenWrapper = async ({
   swapPaymentQuote = {},
   paymentInfo = {},
   fiatValueConvertedSendAmount,
+  requestedUsdbMicros,
   poolInfoRef,
   extraDetails = {},
   intentId,
@@ -398,6 +399,14 @@ export const sparkPaymenWrapper = async ({
             expectedReceiveType === 'tokens')) &&
         seletctedToken === 'Bitcoin';
 
+      // USDB a bitcoin-funded send delivers: the dollars a contact asked for,
+      // else the sats at the current price (which may have moved since Pay).
+      const usdbToDeliver = () =>
+        requestedUsdbMicros ??
+        dollarsToMicros(
+          satsToDollars(amountSats, poolInfoRef.currentPriceAInB).toFixed(3),
+        );
+
       let isSwap = false;
       let usedUSDB = false;
       if (needsSwap) {
@@ -438,11 +447,7 @@ export const sparkPaymenWrapper = async ({
             amountIn: formatted,
             ...(!capped && {
               // The USDB the send below delivers (same expression).
-              requiredOut: dollarsToMicros(
-                satsToDollars(amountSats, poolInfoRef.currentPriceAInB).toFixed(
-                  3,
-                ),
-              ),
+              requiredOut: usdbToDeliver(),
               maxAmountIn:
                 getBitcoinBalance() || swapPaymentQuote.bitcoinBalance,
             }),
@@ -488,9 +493,7 @@ export const sparkPaymenWrapper = async ({
       // the intent store + foreground reconcile own the retry decision.
       {
         if (expectedReceiveType === 'tokens' && seletctedToken === 'Bitcoin') {
-          const originalSendAmount = dollarsToMicros(
-            satsToDollars(amountSats, poolInfoRef.currentPriceAInB).toFixed(3),
-          );
+          const originalSendAmount = usdbToDeliver();
           const usdbAmount = isSwap
             ? executionResponse.swap.amountOut >= originalSendAmount
               ? originalSendAmount
@@ -515,15 +518,15 @@ export const sparkPaymenWrapper = async ({
             intentId,
           });
         } else {
-          const finalSatAmount = isSwap
-            ? executionResponse.swap.amountOut >= amountSats
-              ? amountSats
-              : executionResponse.swap.amountOut
-            : amountSats;
+          const finalSatAmount = Number(
+            isSwap
+              ? Math.min(executionResponse.swap.amountOut, amountSats)
+              : amountSats,
+          );
           amountOutSats = finalSatAmount;
           sparkPayResponse = await sendSparkPayment({
             receiverSparkAddress: address,
-            amountSats: Number(finalSatAmount),
+            amountSats: finalSatAmount,
             mnemonic,
             intentId,
             // After a swap `fee` is the swap fee, not the Spark fee.

@@ -12,11 +12,13 @@ import factoryResetWallet from '../../../functions/factoryResetWallet';
 import sha256Hash from '../../../functions/hash';
 import { useKeysContext } from '../../../../context-store/keys';
 import { decryptMnemonicWithPin } from '../../../functions/handleMnemonic';
+import { removeMigratedLegacySeed } from '../../../functions/legacyWebMigration';
 import { getStoredPasskeyInfo } from '../../../functions/passkeyMnemonic';
 import RNRestart from 'react-native-restart-newarch';
 import { tintStyle } from '../../../functions/webTintColor';
 import { Image } from 'expo-image';
 import { useTheme } from '../../../../context-store/theme';
+import { readLocalStorageItem } from '../../../functions/localStorage';
 
 export default function PasswordPage() {
   const [password, setPassword] = useState('');
@@ -37,7 +39,7 @@ export default function PasswordPage() {
           PERSISTED_LOGIN_COUNT_KEY,
         ).then(v => {
           try {
-            return JSON.parse(v) || 0;
+            return Number(JSON.parse(v)) || 0;
           } catch {
             return 0;
           }
@@ -50,40 +52,58 @@ export default function PasswordPage() {
     loadPageInformation();
   }, []);
 
-  const handleWrongPassword = useCallback(async () => {
-    // A stale password tab must never count attempts against a passkey wallet.
-    // An unreadable envelope is not evidence of a wrong password either.
-    try {
-      if (await getStoredPasskeyInfo()) {
-        window.location.reload();
+  const handleWrongPassword = useCallback(
+    async couldNotTest => {
+      // A stale password tab must never count attempts against a passkey wallet.
+      // An unreadable envelope is not evidence of a wrong password either.
+      try {
+        if (await getStoredPasskeyInfo()) {
+          window.location.reload();
+          return;
+        }
+        if (couldNotTest) throw new Error('Password could not be tested');
+      } catch {
+        setError(
+          t(
+            'adminLogin.passwordPage.storageError',
+            'Unable to read wallet storage. Please try again.',
+          ),
+        );
         return;
       }
-    } catch {
-      setError(
-        t(
-          'adminLogin.passwordPage.storageError',
-          'Unable to read wallet storage. Please try again.',
-        ),
-      );
-      return;
-    }
-    if (attemptCount >= 7) {
-      const deleted = await factoryResetWallet();
-      if (deleted) {
-        if (Platform.OS === 'web') window.location.reload();
-        else RNRestart.restart();
-      } else {
-        navigate.navigate('ErrorScreen', {
-          errorMessage: t('errormessages.deleteAccount'),
-        });
+      // Read at check time: a failed count must not restart the wipe limit.
+      let attempts;
+      try {
+        const count = await readLocalStorageItem(PERSISTED_LOGIN_COUNT_KEY);
+        attempts = Math.max(attemptCount, Number(count) || 0);
+      } catch {
+        setError(
+          t(
+            'adminLogin.passwordPage.storageError',
+            'Unable to read wallet storage. Please try again.',
+          ),
+        );
+        return;
       }
-    } else {
-      const next = attemptCount + 1;
-      setLocalStorageItem(PERSISTED_LOGIN_COUNT_KEY, JSON.stringify(next));
-      setAttemptCount(next);
-      setPassword('');
-    }
-  }, [attemptCount, navigate, t]);
+      if (attempts >= 7) {
+        const deleted = await factoryResetWallet();
+        if (deleted) {
+          if (Platform.OS === 'web') window.location.reload();
+          else RNRestart.restart();
+        } else {
+          navigate.navigate('ErrorScreen', {
+            errorMessage: t('errormessages.deleteAccount'),
+          });
+        }
+      } else {
+        const next = attempts + 1;
+        setLocalStorageItem(PERSISTED_LOGIN_COUNT_KEY, JSON.stringify(next));
+        setAttemptCount(next);
+        setPassword('');
+      }
+    },
+    [attemptCount, navigate, t],
+  );
 
   const handleSubmit = useCallback(async () => {
     if (isCheckingRef.current || didNavigate.current) return;
@@ -96,6 +116,8 @@ export default function PasswordPage() {
         JSON.stringify(password),
       );
       if (mnemonicPlain) {
+        // Best effort, retried at the next login.
+        removeMigratedLegacySeed(mnemonicPlain, password).catch(() => {});
         setAccountMnemonic(mnemonicPlain);
         didNavigate.current = true;
         navigate.replace('ConnectingToNodeLoadingScreen', {
@@ -103,7 +125,7 @@ export default function PasswordPage() {
         });
         return;
       }
-      await handleWrongPassword();
+      await handleWrongPassword(mnemonicPlain === null);
     } finally {
       isCheckingRef.current = false;
       setIsSubmitting(false);

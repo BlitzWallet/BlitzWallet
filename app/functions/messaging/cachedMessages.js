@@ -21,8 +21,27 @@ export const contactsSQLEventEmitter = new EventEmitter();
 const CURSOR_MAX_SKEW_MS = 600000;
 const isSaneCursor = ts => ts <= Date.now() + CURSOR_MAX_SKEW_MS;
 
+// The saved cursor, or 0 when there is none or a future timestamp poisoned it.
+const getSavedCursor = async () => {
+  const saved =
+    JSON.parse(
+      await getLocalStorageItem(LOCALSTORAGE_LAST_RECEIVED_TIME_KEY),
+    ) || 0;
+  return isSaneCursor(saved) ? saved : 0;
+};
+
 let messageQueue = [];
 let isProcessing = false;
+
+// Messages a failed write left out. They go in with the next ones: saving only
+// the newer ones would move the cursor past these, and they'd never come back.
+let unsaved = { myPubKey: null, list: [] };
+// Whether the table can hold it. If so, a failed write is the database's fault
+// and has to be retried; its error text can't tell (web: always the same).
+const isSaveable = m =>
+  [m.message?.uuid, m.fromPubKey, m.toPubKey].every(
+    v => typeof v === 'string',
+  ) && Number.isFinite(m.timestamp);
 
 // Schema is created separately by initializeDatabase(); no setup here.
 const messagesDB = createSelfHealingDatabase({
@@ -81,12 +100,7 @@ export const getCachedMessages = async () => {
       }
     }
 
-    const retrivedLocalStorageItem = await getLocalStorageItem(
-      LOCALSTORAGE_LAST_RECEIVED_TIME_KEY,
-    );
-    const savedValue = JSON.parse(retrivedLocalStorageItem) || 0;
-    // Heal devices whose saved cursor was poisoned by a future timestamp.
-    const savedNewestTime = isSaneCursor(savedValue) ? savedValue : 0;
+    const savedNewestTime = await getSavedCursor();
     const convertedTime = newestTimestap || getTwoWeeksAgoDate();
 
     console.log(
@@ -109,8 +123,12 @@ const processQueue = async () => {
   if (isProcessing) return;
   isProcessing = true;
   while (messageQueue.length > 0) {
-    const { newMessagesList, myPubKey } = messageQueue.shift();
+    const { newMessagesList, myPubKey, task } = messageQueue.shift();
     try {
+      if (task) {
+        await task();
+        continue;
+      }
       await Promise.all([
         addUnpaidContactTransactions({ newMessagesList, myPubKey }),
         setCashedMessages({
@@ -134,6 +152,95 @@ export const queueSetCashedMessages = ({ newMessagesList, myPubKey }) => {
     processQueue();
   }
 };
+
+// Marks a contact's request as paid on this device, without waiting for the
+// server, and flags that the contact still has to be told.
+export const markRequestPaid = ({ request, txid, myPubKey }) =>
+  queueSetCashedMessages({
+    newMessagesList: [
+      {
+        // Written as my own update, like the server's copy: as a received
+        // message it would relabel my outgoing payment.
+        fromPubKey: myPubKey,
+        toPubKey: request.fromPubKey,
+        // The request's own time. The newest saved time is the sync cursor, so
+        // "now" would skip messages this device hasn't received yet.
+        timestamp: request.timestamp,
+        message: { uuid: request.message.uuid, isRedeemed: true, txid },
+        paidUpdateUnsent: true,
+      },
+    ],
+    myPubKey,
+  });
+
+// Changes one saved request between the queued writes, which rewrite whole rows.
+// `change(saved)` returns the new row, or null to leave it. Rejects on failure.
+const editSavedRequest = (uuid, change) =>
+  new Promise((resolve, reject) => {
+    const task = async () => {
+      await ensureDatabaseReady();
+      const row = await sqlLiteDB.getFirstAsync(
+        `SELECT * FROM ${SQL_TABLE_NAME} WHERE messageUUID = $uuid;`,
+        { $uuid: uuid },
+      );
+      const edited = change(row ? JSON.parse(row.message) : null);
+      if (!edited) return;
+      await sqlLiteDB.runAsync(
+        `UPDATE ${SQL_TABLE_NAME} SET message = ? WHERE messageUUID = ?;`,
+        [JSON.stringify(edited), uuid],
+      );
+      handleEventEmitterPost(
+        contactsSQLEventEmitter,
+        CONTACTS_TRANSACTION_UPDATE_NAME,
+        'payAttempt',
+      );
+    };
+    messageQueue.push({ task: () => task().then(resolve, reject) });
+    processQueue();
+  });
+
+// The contact has been told I declined: show it without waiting for the
+// server's copy.
+export const markRequestDeclined = uuid =>
+  editSavedRequest(uuid, saved =>
+    saved && saved.message.isRedeemed == null
+      ? { ...saved, message: { ...saved.message, isRedeemed: false } }
+      : null,
+  );
+
+// Saves that a payment for this request is about to be sent. Resolves why it
+// may not be ('paid' | 'declined' | 'open'), or null when it is saved and may
+// go.
+export const openPayAttempt = async (uuid, intentId) => {
+  let refused = null;
+  await editSavedRequest(uuid, saved => {
+    if (saved?.message.isRedeemed) refused = 'paid';
+    else if (saved?.message.isRedeemed === false) refused = 'declined';
+    else if (!saved || saved.payIntentId) refused = 'open';
+    return refused ? null : { ...saved, payIntentId: intentId };
+  });
+  return refused;
+};
+
+// The payment never left: the request can be paid again.
+export const closePayAttempt = (uuid, intentId) =>
+  editSavedRequest(uuid, saved =>
+    saved?.payIntentId === intentId
+      ? { ...saved, payIntentId: undefined }
+      : null,
+  );
+
+// Requests with a payment whose result isn't known yet.
+export const getOpenPayAttempts = conversations =>
+  Object.values(conversations || {})
+    .flatMap(conversation => conversation?.messages || [])
+    .filter(saved => saved.payIntentId);
+
+// Requests I paid whose "paid" update hasn't reached the server.
+export const getUnsentPaidRequests = conversations =>
+  Object.values(conversations || {})
+    .flatMap(conversation => conversation?.messages || [])
+    .filter(saved => saved.paidUpdateUnsent);
 
 const addUnpaidContactTransactions = async ({ newMessagesList, myPubKey }) => {
   let newTransactions = [];
@@ -213,8 +320,11 @@ const addUnpaidContactTransactions = async ({ newMessagesList, myPubKey }) => {
   }
 };
 
-const setCashedMessages = async ({ newMessagesList, myPubKey }) => {
+const setCashedMessages = async ({ newMessagesList: incoming, myPubKey }) => {
   const BATCH_SIZE = 25;
+  const newMessagesList =
+    unsaved.myPubKey === myPubKey ? [...unsaved.list, ...incoming] : incoming;
+  unsaved = { myPubKey, list: [] };
   try {
     await ensureDatabaseReady();
     for (let i = 0; i < newMessagesList.length; i += BATCH_SIZE) {
@@ -250,6 +360,8 @@ const setCashedMessages = async ({ newMessagesList, myPubKey }) => {
           //   : newMessage.serverTimestamp;
 
           if (!parsedMessage) {
+            // The contact was deleted while I was paying: nothing to mark.
+            if (newMessage.paidUpdateUnsent) continue;
             const insertedMessage = {
               ...newMessage,
               message: { ...newMessage.message, ...addedProperties },
@@ -271,6 +383,13 @@ const setCashedMessages = async ({ newMessagesList, myPubKey }) => {
             // stay as first received.
             if (hasSavedMessage.contactPubKey !== contactsPubKey) continue;
             const isRequest = !!parsedMessage.message?.isRequest;
+            // Paid is final: a decline that timed out can still land after I paid.
+            if (
+              isRequest &&
+              parsedMessage.message.isRedeemed &&
+              newMessage.message.isRedeemed === false
+            )
+              continue;
             // Without this the contact page's mark-seen write is dropped and
             // it re-queues the same unseen messages forever.
             const markSeen =
@@ -291,6 +410,16 @@ const setCashedMessages = async ({ newMessagesList, myPubKey }) => {
                 }),
               },
               timestamp: timestamp,
+              // Set by markRequestPaid, cleared by the server's copy of my
+              // update. A write that carries no answer leaves it alone.
+              paidUpdateUnsent:
+                newMessage.message.isRedeemed == null
+                  ? parsedMessage.paidUpdateUnsent
+                  : newMessage.paidUpdateUnsent,
+              // Paid is final: nothing left to find out.
+              payIntentId: newMessage.message.isRedeemed
+                ? undefined
+                : parsedMessage.payIntentId,
             };
 
             await sqlLiteDB.runAsync(
@@ -311,6 +440,10 @@ const setCashedMessages = async ({ newMessagesList, myPubKey }) => {
             newMessage.timestamp,
             innerErr,
           );
+          // SyntaxError: the saved copy is damaged, trying again won't help.
+          if (isSaveable(newMessage) && !(innerErr instanceof SyntaxError)) {
+            throw innerErr;
+          }
         }
       }
 
@@ -320,11 +453,15 @@ const setCashedMessages = async ({ newMessagesList, myPubKey }) => {
     console.log('All message batches processed successfully');
     return true;
   } catch (err) {
+    // An open chat re-queues the same messages after every try: keep one each.
+    unsaved.list = [
+      ...new Map(newMessagesList.map(m => [JSON.stringify(m), m])).values(),
+    ];
     await sqlLiteDB.execAsync('ROLLBACK;');
     console.error('Fatal error in setCashedMessages:', err);
     return false;
   } finally {
-    if (newMessagesList?.length) {
+    if (newMessagesList?.length && !unsaved.list.length) {
       const newTimestamp = newMessagesList.reduce(
         (max, item) =>
           item.timestamp > max && isSaneCursor(item.timestamp)
@@ -332,8 +469,9 @@ const setCashedMessages = async ({ newMessagesList, myPubKey }) => {
             : max,
         0,
       );
-      // Only write a real value; 0 would rewind the stored cursor.
-      if (newTimestamp) {
+      // Never move back: re-saving an older message (mark-seen, paid request)
+      // would download a deleted contact's newer messages again.
+      if (newTimestamp > (await getSavedCursor())) {
         await setLocalStorageItem(
           LOCALSTORAGE_LAST_RECEIVED_TIME_KEY,
           JSON.stringify(newTimestamp),

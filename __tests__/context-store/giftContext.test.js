@@ -76,7 +76,8 @@ jest.mock('../../app/functions/gift/giftsStorage', () => ({
   bulkDeleteGiftsLocal: (...a) => mockStorage.bulkDeleteGiftsLocal(...a),
   bulkSaveGiftsLocal: (...a) => mockStorage.bulkSaveGiftsLocal(...a),
   deleteGiftLocal: (...a) => mockStorage.deleteGiftLocal(...a),
-  getAllLocalGifts: (...a) => mockStorage.getAllLocalGifts(...a),
+  getAllLocalGifts: (...a) => mockStorage.getAllLocalGifts(...a).catch(() => []),
+  readAllLocalGifts: (...a) => mockStorage.getAllLocalGifts(...a),
   saveGiftLocal: (...a) => mockStorage.saveGiftLocal(...a),
   updateGiftLocal: (...a) => mockStorage.updateGiftLocal(...a),
 }));
@@ -118,7 +119,7 @@ jest.mock('../../app/functions/messaging/encodingAndDecodingMessages', () => ({
   encriptMessage: jest.fn(() => 'ENCRYPTED_CIPHERTEXT'),
 }));
 
-const { GiftProvider } = require('../../context-store/giftContext');
+const { GiftProvider, useGifts } = require('../../context-store/giftContext');
 
 async function flush() {
   await act(async () => {
@@ -199,5 +200,252 @@ describe('giftContext — active gift restore', () => {
     expect(persisted.encryptedText).toBe('ENCRYPTED_CIPHERTEXT');
     expect('restoreKey' in persisted).toBe(false);
     expect(JSON.stringify(persisted)).not.toContain(mockMnemonic);
+  });
+});
+
+// APPS-F40: only a restore that finished may stop the next visit from trying.
+describe('giftContext — restore is retried until it finishes', () => {
+  const FLAG = 'checkForOutstandingGifts';
+  let flag, local;
+  const cloudGift = uuid => ({
+    uuid,
+    createdBy: 'me-uuid',
+    createdTime: CUTOFF + 1,
+    expireTime: Date.now() + 100000,
+    giftNum: 1002,
+    state: 'Unclaimed',
+  });
+  const savedIds = () =>
+    mockStorage.saveGiftLocal.mock.calls.map(([gift]) => gift.uuid);
+
+  beforeEach(() => {
+    flag = null;
+    local = [];
+    mockAppStatus.didGetToHomepage = true;
+    mockLocal.get.mockImplementation(async () => flag);
+    mockLocal.set.mockImplementation(async (key, value) => {
+      if (key === FLAG) flag = value;
+    });
+    mockStorage.getAllLocalGifts.mockImplementation(async () => [...local]);
+    mockStorage.saveGiftLocal.mockImplementation(async gift => {
+      local.push(gift);
+      return true;
+    });
+  });
+
+  test('a failed fetch is retried on the next visit, then never again', async () => {
+    mockDb.reloadGiftsOnDomesday.mockResolvedValueOnce(null);
+    await mount();
+    expect(flag).not.toBe('true');
+
+    mockDb.reloadGiftsOnDomesday.mockResolvedValue([cloudGift('a')]);
+    await mount();
+    expect(savedIds()).toEqual(['a']);
+    expect(flag).toBe('true');
+
+    await mount();
+    expect(mockDb.reloadGiftsOnDomesday).toHaveBeenCalledTimes(2);
+  });
+
+  test('still retried after a new gift is made, without touching that gift', async () => {
+    mockDb.reloadGiftsOnDomesday.mockResolvedValueOnce(null);
+    await mount();
+    local.push(cloudGift('new'));
+
+    mockDb.reloadGiftsOnDomesday.mockResolvedValue([
+      cloudGift('new'),
+      cloudGift('old'),
+    ]);
+    await mount();
+    expect(savedIds()).toEqual(['old']);
+    expect(mockDb.updateGiftInDatabase).toHaveBeenCalledTimes(1);
+    expect(flag).toBe('true');
+  });
+
+  test('a restore closed midway is finished on the next visit', async () => {
+    mockDb.reloadGiftsOnDomesday.mockReturnValueOnce(new Promise(() => {}));
+    await mount();
+    local.push(cloudGift('a'));
+
+    mockDb.reloadGiftsOnDomesday.mockResolvedValue([
+      cloudGift('a'),
+      cloudGift('b'),
+    ]);
+    await mount();
+    expect(savedIds()).toEqual(['b']);
+  });
+
+  test('a gift whose new link did not reach the cloud is restored again', async () => {
+    mockDb.reloadGiftsOnDomesday.mockResolvedValue([
+      cloudGift('a'),
+      cloudGift('b'),
+    ]);
+    mockDb.updateGiftInDatabase.mockImplementationOnce(async () => false);
+    await mount();
+    expect(savedIds()).toEqual(['b']);
+    expect(flag).toBe('false');
+
+    await mount();
+    expect(savedIds()).toEqual(['b', 'a']);
+    expect(local.every(gift => gift.claimURL)).toBe(true);
+    expect(flag).toBe('true');
+  });
+
+  test('connection lost while the new link uploads: restored again', async () => {
+    mockDb.reloadGiftsOnDomesday.mockResolvedValue([cloudGift('a')]);
+    mockDb.updateGiftInDatabase.mockReturnValueOnce(new Promise(() => {}));
+    await mount();
+    expect(savedIds()).toEqual([]);
+
+    await mount();
+    expect(savedIds()).toEqual(['a']);
+    expect(flag).toBe('true');
+  });
+
+  test('gifts on the device that cannot be read keep their link', async () => {
+    flag = 'false';
+    local.push(cloudGift('shared'));
+    mockDb.reloadGiftsOnDomesday.mockResolvedValue([
+      cloudGift('shared'),
+      cloudGift('old'),
+    ]);
+    const read = mockStorage.getAllLocalGifts.getMockImplementation();
+    mockStorage.getAllLocalGifts.mockRejectedValue(new Error('disk'));
+    await mount();
+    expect(mockDb.updateGiftInDatabase).not.toHaveBeenCalled();
+    expect(flag).toBe('false');
+
+    mockStorage.getAllLocalGifts.mockImplementation(read);
+    await mount();
+    expect(savedIds()).toEqual(['old']);
+    expect(flag).toBe('true');
+  });
+
+  test('an empty account is only checked once', async () => {
+    await mount();
+    expect(flag).toBe('true');
+    await mount();
+    expect(mockDb.reloadGiftsOnDomesday).toHaveBeenCalledTimes(1);
+  });
+
+  test('a device that already has gifts and no flag is left alone', async () => {
+    local.push(cloudGift('mine'));
+    await mount();
+    expect(mockDb.reloadGiftsOnDomesday).not.toHaveBeenCalled();
+    expect(flag).toBe(null);
+  });
+});
+
+// APPS-F10: money is only sent after a save returns true, so a save that did not
+// return true must not leave an (unfunded) gift behind.
+describe.each([
+  ['single', 1],
+  ['bulk', 3],
+])('giftContext — saving a new gift (%s)', (_, count) => {
+  let local, cloud, ctx;
+  const newGifts = () =>
+    Array.from({ length: count }, (__, i) => ({
+      uuid: `new-${i}`,
+      giftNum: 1001 + i,
+      claimURL: 'https://secret',
+      expireTime: Date.now() + 100000,
+    }));
+  const save = () =>
+    count === 1
+      ? ctx.saveGiftToCloud(newGifts()[0])
+      : ctx.bulkSaveGiftsToCloud(newGifts());
+  const cloudWrite = count === 1 ? 'addGiftToDatabase' : 'bulkAddGiftsToDatabase';
+  const localWrite = count === 1 ? 'saveGiftLocal' : 'bulkSaveGiftsLocal';
+
+  beforeEach(async () => {
+    local = {};
+    cloud = {};
+    const put = store => async gifts => {
+      [].concat(gifts).forEach(g => (store[g.uuid] = g));
+      return true;
+    };
+    const remove = store => async uuids => {
+      [].concat(uuids).forEach(id => delete store[id]);
+      return true;
+    };
+    mockStorage[localWrite].mockImplementation(put(local));
+    mockStorage.deleteGiftLocal.mockImplementation(remove(local));
+    mockStorage.bulkDeleteGiftsLocal.mockImplementation(remove(local));
+    mockDb[cloudWrite].mockImplementation(put(cloud));
+    mockDb.deleteGift.mockImplementation(remove(cloud));
+    mockDb.bulkDeleteGiftsFromDatabase.mockImplementation(remove(cloud));
+    const Probe = () => {
+      ctx = useGifts();
+      return null;
+    };
+    await act(async () => {
+      ReactTestRenderer.create(
+        React.createElement(GiftProvider, null, React.createElement(Probe)),
+      );
+    });
+  });
+
+  const run = async () => {
+    let result;
+    await act(async () => {
+      result = await save();
+    });
+    await flush();
+    return result;
+  };
+  const expectNothingLeft = () => {
+    expect(Object.keys(local)).toEqual([]);
+    expect(Object.keys(cloud)).toEqual([]);
+    expect(ctx.giftsArray).toEqual([]);
+  };
+
+  test('success: saved in both places and listed, the link stays on the device', async () => {
+    expect(await run()).toBe(true);
+    expect(Object.keys(local)).toHaveLength(count);
+    expect(Object.keys(cloud)).toHaveLength(count);
+    expect(ctx.giftsArray).toHaveLength(count);
+    expect(local['new-0'].claimURL).toBe('https://secret');
+  });
+
+  test('cloud write refused: nothing is left', async () => {
+    mockDb[cloudWrite].mockImplementation(async () => false);
+    expect(await run()).toBe(false);
+    expectNothingLeft();
+  });
+
+  test('cloud write landed but its reply was lost: nothing is left', async () => {
+    const write = mockDb[cloudWrite].getMockImplementation();
+    mockDb[cloudWrite].mockImplementation(async g => {
+      await write(g);
+      return false;
+    });
+    expect(await run()).toBe(false);
+    expectNothingLeft();
+  });
+
+  test('local write fails: nothing is left', async () => {
+    mockStorage[localWrite].mockImplementation(async () => {
+      if (count === 1) throw new Error('disk');
+      return false;
+    });
+    expect(await run()).toBe(false);
+    expectNothingLeft();
+  });
+
+  test('app closed while the cloud write hangs: no local gift', async () => {
+    mockDb[cloudWrite].mockImplementation(() => new Promise(() => {}));
+    save();
+    await flush();
+    expect(Object.keys(local)).toEqual([]);
+  });
+
+  test('cleanup that hangs offline does not hold back the error', async () => {
+    mockDb[cloudWrite].mockImplementation(async () => false);
+    mockDb.deleteGift.mockImplementation(() => new Promise(() => {}));
+    mockDb.bulkDeleteGiftsFromDatabase.mockImplementation(
+      () => new Promise(() => {}),
+    );
+    expect(await run()).toBe(false);
+    expect(Object.keys(local)).toEqual([]);
   });
 });

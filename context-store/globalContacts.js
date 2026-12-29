@@ -30,9 +30,14 @@ import {
   contactsSQLEventEmitter,
   deleteCachedMessages,
   getCachedMessages,
+  getOpenPayAttempts,
+  getUnsentPaidRequests,
   queueSetCashedMessages,
   startContactPaymentMatchRetrySequance,
 } from '../app/functions/messaging/cachedMessages';
+import { retryPaidUpdates } from '../app/functions/messaging/publishMessage';
+import { retryWithBackoff } from '../app/functions/retryWithBackoff';
+import { settlePayAttempt } from '../app/functions/messaging/payContactRequest';
 import { db } from '../db/initializeFirebase';
 import { useKeysContext } from './keys';
 import {
@@ -67,7 +72,8 @@ export const GlobalContactsList = ({ children }) => {
   const [globalContactsInformation, setGlobalContactsInformation] = useState(
     {},
   );
-  const { didGetToHomepage } = useAppStatus();
+  const { didGetToHomepage, appState, isConnectedToTheInternet } =
+    useAppStatus();
   const [contactsMessags, setContactsMessagses] = useState({});
   const unsubscribeMessagesRef = useRef(null);
   const isInitialLoad = useRef(true);
@@ -395,6 +401,44 @@ export const GlobalContactsList = ({ children }) => {
     contactsPrivateKey,
     updatedCachedMessagesStateFunction,
   ]);
+
+  // Paid requests the contact hasn't been told about (the post failed). A new
+  // one, coming back to the app or reconnecting restarts the backoff.
+  const unsentPaidRequests = useMemo(
+    () => getUnsentPaidRequests(contactsMessags),
+    [contactsMessags],
+  );
+  const unsentPaidKey = unsentPaidRequests.map(r => r.message.uuid).join(',');
+  useEffect(() => {
+    const myProfile = globalContactsInformationRef.current?.myProfile;
+    if (!unsentPaidKey || appState !== 'active') return;
+    if (!contactsPrivateKey || !publicKey || !myProfile) return;
+    return retryPaidUpdates(unsentPaidRequests, {
+      myProfile,
+      publicKey,
+      privateKey: contactsPrivateKey,
+    });
+  }, [
+    unsentPaidKey,
+    appState,
+    isConnectedToTheInternet,
+    contactsPrivateKey,
+    publicKey,
+  ]);
+
+  // Requests whose payment has an unknown result (lost reply, app closed): ask
+  // the wallet what became of it, until each is paid or free to pay again.
+  const openPayAttempts = useMemo(
+    () => getOpenPayAttempts(contactsMessags),
+    [contactsMessags],
+  );
+  const openPayAttemptsKey = openPayAttempts.map(r => r.payIntentId).join(',');
+  useEffect(() => {
+    if (!openPayAttemptsKey || appState !== 'active' || !publicKey) return;
+    return retryWithBackoff(openPayAttempts, request =>
+      settlePayAttempt(request, publicKey),
+    );
+  }, [openPayAttemptsKey, appState, isConnectedToTheInternet, publicKey]);
 
   useEffect(() => {
     if (isInitialLoad.current) {

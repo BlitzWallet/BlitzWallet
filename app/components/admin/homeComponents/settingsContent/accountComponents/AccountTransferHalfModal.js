@@ -68,6 +68,7 @@ import { publishParentAccountTransferMessage } from '../../../../../functions/me
 import {
   AMOUNT_HERO_SIZE,
   FONT,
+  MAIN_ACCOUNT_UUID,
   SATSPERBITCOIN,
   TYPE,
 } from '../../../../../constants';
@@ -104,8 +105,7 @@ export default function AccountTransferHalfModal({
   const { tokens } = useTheme();
   const { accountMnemoinc, contactsPrivateKey } = useKeysContext();
   const { globalContactsInformation } = useGlobalContactsInfo();
-  const { getAccountMnemonic, custodyAccountsList, activeAccount } =
-    useActiveCustodyAccount();
+  const { getAccountMnemonic, custodyAccountsList } = useActiveCustodyAccount();
   const {
     bitcoinBalance: activeBitcoinBalance,
     dollarBalanceToken: activeDollarBalance,
@@ -171,10 +171,9 @@ export default function AccountTransferHalfModal({
   const sourceAccount = isAdd ? selectedAccount : currentAccount;
   const destinationAccount = isAdd ? currentAccount : selectedAccount;
 
-  const isSourceActive =
-    !!sourceAccount?.uuid && sourceAccount.uuid === activeAccount?.uuid;
+  const isSourceMain = sourceAccount?.uuid === MAIN_ACCOUNT_UUID;
 
-  // The source's spendable balance. The active account's balance is already
+  // The source's spendable balance. The main account's balance is already
   // loaded in userBalanceContext (instant, no init); any other source wallet is
   // initialized and subscribed here. It has to be a live subscription, not a
   // one-shot read: withdraw never re-picks its source, so a single read would
@@ -183,7 +182,7 @@ export default function AccountTransferHalfModal({
   // the edit page's own stabilized subscription deliberately hides. Same hook
   // and same stabilize policy as editAccountPage, so the two always agree.
   useEffect(() => {
-    if (!sourceAccount?.uuid || isSourceActive) return;
+    if (!sourceAccount?.uuid || isSourceMain) return;
     let cancelled = false;
     let subscription = null;
     setSourceBalance({
@@ -273,7 +272,7 @@ export default function AccountTransferHalfModal({
     };
   }, [
     sourceAccount?.uuid,
-    isSourceActive,
+    isSourceMain,
     getAccountMnemonic,
     accountMnemoinc,
     currentAccount?.uuid,
@@ -296,13 +295,13 @@ export default function AccountTransferHalfModal({
     };
   }, []);
 
-  const sourceBtcSats = isSourceActive
+  const sourceBtcSats = isSourceMain
     ? activeBitcoinBalance
     : sourceBalance.btcSats;
-  const sourceUsdDollars = isSourceActive
+  const sourceUsdDollars = isSourceMain
     ? activeDollarBalance
     : sourceBalance.usdDollars;
-  const sourceStatus = isSourceActive ? 'ready' : sourceBalance.status;
+  const sourceStatus = isSourceMain ? 'ready' : sourceBalance.status;
   const sourceUsdMicros = dollarsToMicros(sourceUsdDollars);
 
   const { computeTotalSats } = useAccountBalancePreviews();
@@ -535,11 +534,11 @@ export default function AccountTransferHalfModal({
       // would stay stale until that page is next opened. Persist the change
       // optimistically: the sender side adjusts from the freshly-read balance,
       // the receiver side from its cached snapshot (best available without
-      // initializing the wallet). The active account is skipped — its live
+      // initializing the wallet). The main account is skipped — its live
       // balance context owns and snapshots it. Best-effort: a failure here
       // only logs; the transfer itself already succeeded.
       const pickedAccount = isAdd ? sourceAccount : destinationAccount;
-      if (pickedAccount?.uuid && pickedAccount.uuid !== activeAccount?.uuid) {
+      if (pickedAccount?.uuid && pickedAccount.uuid !== MAIN_ACCOUNT_UUID) {
         try {
           const mnemonic = isAdd
             ? sourceMnemonicRef.current
@@ -613,7 +612,6 @@ export default function AccountTransferHalfModal({
     sourceBtcSats,
     sourceBalance.tokensObj,
     sourceUsdMicros,
-    activeAccount?.uuid,
     swapUSDPriceDollars,
     masterInfoObject,
     globalContactsInformation,
@@ -633,7 +631,7 @@ export default function AccountTransferHalfModal({
       : 'settings.accountComponents.editAccountPage.withdrawMoneyButton',
   );
 
-  if (!candidates.length) {
+  if (page === 'account' && !candidates.length) {
     return (
       <View style={styles.container}>
         <SheetHeader title={sheetTitle} first={true} />
@@ -689,20 +687,19 @@ export default function AccountTransferHalfModal({
         >
           <ListCard tone="flush" dividerInset={52}>
             {candidates.map((candidate, index) => {
-              // Only the currently-active account's balance is already in
+              // Only the main account's balance is already in
               // context (instant, no fetch); every other source is fetched.
               // Keyed on the tapped card — NOT the component-scoped
-              // isSourceActive, which reflects the previously selected account —
+              // isSourceMain, which reflects the previously selected account —
               // so the loading row and the seeded 'loading' status always
-              // describe the card actually tapped (the main wallet may not be
-              // active, and the active account may not be the main wallet).
-              const candidateIsActive = candidate.uuid === activeAccount?.uuid;
+              // describe the card actually tapped.
+              const candidateIsMain = candidate.uuid === MAIN_ACCOUNT_UUID;
               return (
                 <AccountCard
                   key={candidate.uuid || `Account ${index}`}
                   account={candidate}
                   isLoading={
-                    loadingAccountUuid === candidate.uuid && !candidateIsActive
+                    loadingAccountUuid === candidate.uuid && !candidateIsMain
                   }
                   onPress={() => {
                     // Only one account loads at a time; ignore presses mid-load.
@@ -718,7 +715,7 @@ export default function AccountTransferHalfModal({
                     // synchronously with the selection change, or the ready-
                     // watcher would see the prior account's 'ready' status.
                     setSourceBalance({
-                      status: candidateIsActive ? 'ready' : 'loading',
+                      status: candidateIsMain ? 'ready' : 'loading',
                       btcSats: 0,
                       usdDollars: 0,
                       tokensObj: null,

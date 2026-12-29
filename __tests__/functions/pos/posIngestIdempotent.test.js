@@ -4,13 +4,20 @@
 //  1. One re-delivered row fails the UNIQUE(dbDateAdded) insert and rolls back
 //     the new rows batched with it, on every relaunch.
 //  2. A re-delivered row overwrites the stored one (e.g. resets didPay).
+//  3. A batch that could not be saved is followed by a newer one that was: the
+//     catch-up starts after the newer one, so the first batch never comes back.
+//  4. A record that can never be saved blocks every other one.
+const mockDisk = { full: false };
 jest.mock('expo-sqlite', () => {
   const { DatabaseSync: DB } = require('node:sqlite');
   const sqlite = new DB(':memory:');
   return {
     openDatabaseAsync: jest.fn(async () => ({
       execAsync: async sql => sqlite.exec(sql),
-      runAsync: async (sql, params = []) => sqlite.prepare(sql).run(...params),
+      runAsync: async (sql, params = []) => {
+        if (mockDisk.full) throw new Error('Error finalizing statement');
+        return sqlite.prepare(sql).run(...params);
+      },
       getAllAsync: async (sql, params = []) => sqlite.prepare(sql).all(...params),
       getFirstAsync: async (sql, params = []) =>
         sqlite.prepare(sql).get(...params) ?? null,
@@ -60,4 +67,32 @@ test('a re-delivered row keeps the new rows of its batch and its own state (1, 2
     { dbDateAdded: 100, didPay: 1 },
     { dbDateAdded: 200, didPay: 0 },
   ]);
+});
+
+test('a batch that could not be saved goes in with the next one (3)', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  await initializePOSTransactionsDatabase();
+  __sqlite.exec('DELETE FROM POS_TRANSACTIONS');
+  mockDisk.full = true;
+  queuePOSTransactions({ transactionsList: [record(300)], privateKey: 'k' });
+  await flush();
+  mockDisk.full = false;
+  queuePOSTransactions({ transactionsList: [record(400)], privateKey: 'k' });
+  await flush();
+  expect(rows().map(r => r.dbDateAdded)).toEqual([300, 400]);
+});
+
+test('a record that can never be saved does not block the others (4)', async () => {
+  jest.spyOn(console, 'error').mockImplementation(() => {});
+  await initializePOSTransactionsDatabase();
+  __sqlite.exec('DELETE FROM POS_TRANSACTIONS');
+  const queue = (...transactionsList) =>
+    queuePOSTransactions({ transactionsList, privateKey: 'k' });
+  queue({ dateAdded: 500, tx: 'not json' }, record(510));
+  await flush();
+  queue({ dateAdded: 520, tx: '{"tipAmountSats":{}}' });
+  await flush();
+  queue(record(530));
+  await flush();
+  expect(rows().map(r => r.dbDateAdded)).toEqual([510, 530]);
 });

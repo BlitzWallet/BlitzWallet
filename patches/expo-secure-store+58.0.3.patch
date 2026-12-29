@@ -1,0 +1,19 @@
+diff --git a/android/src/main/java/expo/modules/securestore/SecureStoreModule.kt b/android/src/main/java/expo/modules/securestore/SecureStoreModule.kt
+--- a/android/src/main/java/expo/modules/securestore/SecureStoreModule.kt
++++ b/android/src/main/java/expo/modules/securestore/SecureStoreModule.kt
+@@ -242,7 +242,14 @@ open class SecureStoreModule : Module() {
+       throw WriteException("Could not JSON-encode the encrypted item for SecureStore - the string $encryptedItemString is null or empty", key, keychainService)
+     }
+ 
+-    return prefs.edit().putString(key, encryptedItemString).commit()
++    // Android keeps a value in memory even when writing it to disk fails (full storage), so reads would
++    // return it until the app restarts and it is gone. Put the old value back and report the failure.
++    val previousItemString = prefs.getString(key, null)
++    if (!prefs.edit().putString(key, encryptedItemString).commit()) {
++      prefs.edit().putString(key, previousItemString).commit()
++      throw WriteException("Could not save the encrypted item to disk", key, keychainService)
++    }
++    return true
+   }
+ 
+   private fun deleteItemImpl(key: String, options: SecureStoreOptions) {

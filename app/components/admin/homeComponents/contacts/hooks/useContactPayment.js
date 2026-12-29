@@ -120,6 +120,8 @@ export default function useContactPayment({
   // clear; only the latest token clears the loading state.
   const autoResolveTokenRef = useRef(0);
   const quoteId = useRef(null);
+  // The last request that wasn't confirmed as sent: { details, uuid }.
+  const unsentRequestRef = useRef(null);
   const poolInfoRefSnapshotRef = useRef(poolInfoRef);
   const userChangedPaymentMethodRef = useRef(Boolean(explicitPaymentMethod));
   const previousExplicitMethodRef = useRef(explicitPaymentMethod);
@@ -703,7 +705,9 @@ export default function useContactPayment({
   ]);
 
   const canProceed =
-    paymentType === 'request' ? !!amountValue : paymentValidation.canProceed;
+    paymentType === 'request'
+      ? convertedSendAmount > 0
+      : paymentValidation.canProceed;
   const lnurlBoundsReady = !selectedContact?.isLNURL || Boolean(lnurlPayData);
   const canReview =
     canProceed &&
@@ -984,8 +988,25 @@ export default function useContactPayment({
       sendObject.description = descriptionValue;
       sendObject.isRequest = true;
       sendObject.paymentDenomination = paymentMethod;
+      // What was asked for, so the payer pays exactly this whatever bitcoin
+      // costs by then. Older apps ignore it and pay amountMsat.
+      if (primaryDisplay.denomination === 'fiat' && Number(amountValue) > 0) {
+        sendObject.requestedFiat = {
+          amount: String(Number(amountValue)),
+          currency: primaryDisplay.forceCurrency,
+        };
+      }
 
-      await publishMessage({
+      // The post may have landed with only its reply lost. Contacts keep one
+      // row per uuid, so trying the same request again must not change it.
+      const { uuid, ...rest } = sendObject;
+      const details = JSON.stringify(rest);
+      if (unsentRequestRef.current?.details === details) {
+        sendObject.uuid = unsentRequestRef.current.uuid;
+      }
+      unsentRequestRef.current = { details, uuid: sendObject.uuid };
+
+      const didSend = await publishMessage({
         toPubKey: selectedContact.uuid,
         fromPubKey: globalContactsInformation.myProfile.uuid,
         data: sendObject,
@@ -997,7 +1018,14 @@ export default function useContactPayment({
         currentTime: base.currentTime,
         masterInfoObject,
       });
+      if (!didSend) {
+        return {
+          didWork: false,
+          errorMessage: t('errormessages.requestError'),
+        };
+      }
 
+      unsentRequestRef.current = null;
       return { didWork: true };
     } catch (err) {
       console.log(err, 'publishing message error');
@@ -1011,6 +1039,8 @@ export default function useContactPayment({
       setIsLoading(false);
     }
   }, [
+    amountValue,
+    primaryDisplay,
     buildBasePaymentObjects,
     contactsPrivateKey,
     convertedSendAmount,

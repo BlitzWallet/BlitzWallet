@@ -31,10 +31,10 @@ export default function NWCAccountPage(props) {
   const { width } = useWindowDimensions();
   const contentWidth = Math.min(width, MAX_WEB_CONTENT_WIDTH) - 40;
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     const updatedAccounts = { ...(masterInfoObject?.NWC?.accounts || {}) };
     delete updatedAccounts[accountID];
-    toggleNWCInformation({ accounts: updatedAccounts });
+    if (!(await toggleNWCInformation({ accounts: updatedAccounts }))) return;
     navigate.goBack();
   };
 

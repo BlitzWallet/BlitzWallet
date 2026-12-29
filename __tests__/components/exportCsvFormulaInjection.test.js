@@ -10,10 +10,6 @@ jest.mock('../../app/functions/crashlyticsLogs', () => ({
   crashlyticsLogReport: jest.fn(),
 }));
 jest.mock('../../context-store/sparkContext', () => ({}));
-jest.mock('../../context-store/context', () => ({}));
-jest.mock('../../app/functions', () => ({
-  formatBalanceAmount: v => String(v),
-}));
 jest.mock('../../app/functions/formatDate', () => () => '2026-01-01');
 jest.mock('../../app/functions/writeFileToFilesystem', () => jest.fn());
 jest.mock('../../app/functions/spark/transactions', () => ({
@@ -39,7 +35,7 @@ test('formula-leading descriptions are neutralized, plain ones untouched', async
     tx('@SUM(A1)'),
     tx('coffee = good'),
   ]);
-  await exportTransactionsCsv({ accountId: 'a', masterInfoObject: {}, t: k => k });
+  await exportTransactionsCsv({ accountId: 'a', tokens: {}, t: k => k });
   const rows = write.mock.calls[0][0].split('\n').slice(1);
   const descriptions = rows.map(r => r.split('","')[1]);
   expect(descriptions).toEqual([

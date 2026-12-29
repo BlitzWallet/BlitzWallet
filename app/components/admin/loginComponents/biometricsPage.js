@@ -30,7 +30,10 @@ import Animated, {
 import { useReducedMotion, enterAnim } from '../../../constants/motion';
 import { LOGIN_LOGO_TOP } from './loginLayout';
 
-export default function BiometricsLogin() {
+export default function BiometricsLogin({
+  didLoginMethodChange,
+  onFailedTries,
+}) {
   const reduced = useReducedMotion();
   const { appState, isAppFocused } = useAppStatus();
   const { t } = useTranslation();
@@ -40,13 +43,17 @@ export default function BiometricsLogin() {
   const didNavigate = useRef(null);
   const numRetriesBiometric = useRef(0);
   // After more than 4 unsuccessful biometric prompts, reveal a trash icon that
-  // lets the user remove the wallet from the biometric system. Biometrics keep
-  // retrying regardless — this is an escape hatch, not a forced dead end.
+  // lets the user remove the wallet from the biometric system. The button keeps
+  // working regardless — this is an escape hatch, not a forced dead end.
   const [showRemoveOption, setShowRemoveOption] = useState(false);
   // Tracks whether a biometric attempt is currently in flight. We guard
   // re-entry on this ref (not the isAuthenticating state) so a stale render
   // closure can't slip a second concurrent attempt through.
   const isAuthenticatingRef = useRef(false);
+  // The prompt shows by itself once; after that only the button shows it.
+  // Closing the prompt returns focus to the app, so without this every cancel
+  // would bring it straight back.
+  const hasPromptedRef = useRef(false);
   const authTimeoutRef = useRef(null);
   // Drives only the button's in-flight visual/disabled state. It starts false
   // so the button is always tappable as a manual fallback — a stuck focus
@@ -83,10 +90,7 @@ export default function BiometricsLogin() {
     // Only proceed if app is active AND screen is focused AND Android focus events say we're focused
     const isFullyFocused = appState === 'active' && isFocused && isAppFocused;
 
-    // Once the remove option is showing (>4 failed prompts), stop auto-firing
-    // biometrics on focus — otherwise the prompt would always be up and the
-    // user could never reach the trash icon. From here it's button-driven only.
-    if (isFullyFocused && numRetriesBiometric.current <= 4) {
+    if (isFullyFocused && !hasPromptedRef.current) {
       console.log(
         'App fully focused (appState + isFocused + isAppFocused), starting 500ms timer...',
       );
@@ -122,6 +126,7 @@ export default function BiometricsLogin() {
     if (didNavigate.current) return;
 
     isAuthenticatingRef.current = true;
+    hasPromptedRef.current = true;
     setIsAuthenticating(true);
 
     try {
@@ -134,40 +139,19 @@ export default function BiometricsLogin() {
     }
   };
 
+  // The stored seed decides the path, not the pinHash marker.
   async function loadPageInformation() {
-    const [storedPin] = await Promise.all([retrieveData('pinHash')]);
+    const savedMnemonic = await retrieveData('encryptedMnemonic');
 
-    let needsToBeMigrated;
-    try {
-      JSON.parse(storedPin.value);
-      needsToBeMigrated = true;
-    } catch (err) {
-      console.log('comparison value error', err);
-      needsToBeMigrated = false;
-    }
-
-    if (needsToBeMigrated) {
-      console.log('before login security switch');
+    // Anything but a readable plaintext seed (an encrypted value, or a failed
+    // read) goes to the biometric prompt, which re-reads and counts the try.
+    // Re-encrypting ciphertext here would corrupt the wallet identity.
+    if (
+      savedMnemonic.didWork &&
+      !!savedMnemonic.value &&
+      validateMnemonic(savedMnemonic.value, wordlist)
+    ) {
       if (didNavigate.current) return;
-
-      const savedMnemonic = await retrieveData('encryptedMnemonic');
-
-      // Only migrate when encryptedMnemonic is still the plaintext seed. If a
-      // prior migration already encrypted it but crashed before writing the
-      // marker, re-running handleLoginSecuritySwitch would double-encrypt the
-      // ciphertext (under the biometric key) and corrupt the wallet identity.
-      // In that case the migration is effectively done — just finish the marker
-      // and fall through to the normal biometric decrypt path.
-      const isPlaintextSeed =
-        !!savedMnemonic.value &&
-        validateMnemonic(savedMnemonic.value, wordlist);
-
-      if (!isPlaintextSeed) {
-        await storeData('pinHash', PIN_MARKER);
-        await handleFaceID();
-        return;
-      }
-
       const migrationResponse = await handleLoginSecuritySwitch(
         savedMnemonic.value,
         '',
@@ -176,8 +160,7 @@ export default function BiometricsLogin() {
       console.log('after login security switch');
 
       if (migrationResponse) {
-        // Marker last (handleLoginSecuritySwitch wrote the ciphertext first), so
-        // a crash before this line self-heals via the isPlaintextSeed guard above.
+        // Marker last (handleLoginSecuritySwitch wrote the ciphertext first).
         await storeData('pinHash', PIN_MARKER);
         setAccountMnemonic(savedMnemonic.value);
         didNavigate.current = true;
@@ -185,13 +168,23 @@ export default function BiometricsLogin() {
           expectedMnemonicHash: sha256Hash(savedMnemonic.value),
         });
       } else {
-        promptBiometricRemoval();
+        // Also what a cancelled prompt looks like, with the seed untouched:
+        // retry, and offer removal only after repeated failures.
+        countAttempt();
       }
       return;
     }
 
     await handleFaceID();
   }
+
+  // Once tried more than 4 times with no success, surface the trash icon.
+  const countAttempt = () => {
+    numRetriesBiometric.current++;
+    if (numRetriesBiometric.current > 4) {
+      setShowRemoveOption(true);
+    }
+  };
 
   // Routes to the confirm page that removes the wallet from the biometric
   // system (factory reset). Shared by the migration-failure path and the trash
@@ -217,18 +210,15 @@ export default function BiometricsLogin() {
   const handleFaceID = async () => {
     if (didNavigate.current) return;
 
-    // Count each biometric prompt. Once it's been tried more than 4 times with
-    // no success, surface the trash icon — but keep prompting either way.
-    numRetriesBiometric.current++;
-    if (numRetriesBiometric.current > 4) {
-      setShowRemoveOption(true);
-    }
+    countAttempt();
 
     console.log('Starting biometric authentication...');
 
     const decryptResponse = await decryptMnemonicWithBiometrics();
 
     if (decryptResponse) {
+      // Scrubs a legacy raw PIN left in the marker; never reports failure.
+      await storeData('pinHash', PIN_MARKER);
       setAccountMnemonic(decryptResponse);
       didNavigate.current = true;
       // Logo scales 1 → 0.9 and fades over 200 ms into the loading screen.
@@ -239,6 +229,9 @@ export default function BiometricsLogin() {
           expectedMnemonicHash: sha256Hash(decryptResponse),
         });
       }, 200);
+    } else {
+      onFailedTries?.(numRetriesBiometric.current);
+      await didLoginMethodChange?.();
     }
   };
 
@@ -251,7 +244,10 @@ export default function BiometricsLogin() {
         />
       </Animated.View>
       {showRemoveOption && (
-        <Animated.View entering={enterAnim(FadeIn, reduced)} style={styles.removeButton}>
+        <Animated.View
+          entering={enterAnim(FadeIn, reduced)}
+          style={styles.removeButton}
+        >
           <IconButton
             onPress={promptBiometricRemoval}
             icon={'Trash2'}

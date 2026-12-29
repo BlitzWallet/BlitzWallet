@@ -7,6 +7,7 @@ jest.mock('../../../app/functions/spark/spendAndReplaceStorage', () => ({
   claimIntents: jest.fn(),
   resolveIntents: jest.fn(),
   releaseIntents: jest.fn(),
+  getUnresolvedDeposits: jest.fn(),
 }));
 
 jest.mock('../../../app/functions/spark/flashnet', () => ({
@@ -26,6 +27,7 @@ jest.mock('../../../app/functions/spark/balanceStore', () => ({
 
 jest.mock('../../../app/functions/spark/index', () => ({
   sendSparkTokens: jest.fn(),
+  checkSendIntentStatus: jest.fn(),
 }));
 
 jest.mock('../../../app/constants', () => ({
@@ -50,12 +52,19 @@ const {
   claimIntents,
   resolveIntents,
   releaseIntents,
+  getUnresolvedDeposits,
 } = require('../../../app/functions/spark/spendAndReplaceStorage');
 const { satsToDollars } = require('../../../app/functions/spark/flashnet');
 const {
   getDollarBalanceToken,
 } = require('../../../app/functions/spark/balanceStore');
-const { sendSparkTokens } = require('../../../app/functions/spark/index');
+const {
+  sendSparkTokens,
+  checkSendIntentStatus,
+} = require('../../../app/functions/spark/index');
+const {
+  bulkUpdateSparkTransactions,
+} = require('../../../app/functions/spark/transactions');
 const fetchBackend = require('../../../db/handleBackend').default;
 
 const {
@@ -83,6 +92,8 @@ const runPass = (overrides = {}) =>
 describe('processSpendAndReplaceIntents', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    getEligiblePayments.mockResolvedValue([]);
+    getUnresolvedDeposits.mockResolvedValue([]);
     getDollarBalanceToken.mockReturnValue(10_000_000); // $10
     satsToDollars.mockReturnValue(5.0); // $5 needed → 5_000_000 micro
     sendSparkTokens.mockResolvedValue({ didWork: true, response: 'spark-tx-1' });
@@ -223,10 +234,11 @@ describe('processSpendAndReplaceIntents', () => {
     expect(releaseIntents).toHaveBeenCalledWith(db, ACCOUNT, ['p1']);
   });
 
-  it('releases the claim when the USDB deposit fails with a network error', async () => {
+  it('releases the claim when the USDB deposit provably failed with a network error', async () => {
     sendSparkTokens.mockResolvedValue({
       didWork: false,
       error: 'Network request failed',
+      outcome: 'failed',
     });
     getEligiblePayments.mockResolvedValue([
       { payment_id: 'p1', amount_sats: 1000 },
@@ -236,7 +248,12 @@ describe('processSpendAndReplaceIntents', () => {
     const result = await runPass();
 
     expect(result).toEqual({ processed: 1 });
-    expect(resolveIntents).not.toHaveBeenCalled();
+    expect(resolveIntents).not.toHaveBeenCalledWith(
+      db,
+      ACCOUNT,
+      ['p1'],
+      expect.objectContaining({ status: 'failed' }),
+    );
     expect(releaseIntents).toHaveBeenCalledWith(db, ACCOUNT, ['p1']);
   });
 
@@ -244,6 +261,7 @@ describe('processSpendAndReplaceIntents', () => {
     sendSparkTokens.mockResolvedValue({
       didWork: false,
       error: 'insufficient token balance',
+      outcome: 'failed',
     });
     getEligiblePayments.mockResolvedValue([
       { payment_id: 'p1', amount_sats: 1000 },
@@ -276,12 +294,141 @@ describe('processSpendAndReplaceIntents', () => {
     expect(second).toEqual({ processed: 1 });
 
     expect(quoteCalls()).toHaveLength(2);
-    expect(resolveIntents).toHaveBeenNthCalledWith(
-      2,
+    expect(resolveIntents).toHaveBeenLastCalledWith(
       db,
       ACCOUNT,
       ['p2'],
       expect.objectContaining({ status: 'completed' }),
     );
+  });
+
+  // RECV-F01: a lost reply must never release the claim (that buys again).
+  describe('deposit with an unknown outcome', () => {
+    const claimOne = () => {
+      getEligiblePayments.mockResolvedValue([
+        { payment_id: 'p1', amount_sats: 1000 },
+      ]);
+      claimIntents.mockResolvedValue([{ payment_id: 'p1', amount_sats: 1000 }]);
+    };
+    const unresolved = [
+      { payment_id: 'p1', quote_id: 'quote-1', amount_micro: 5_000_000 },
+      { payment_id: 'p2', quote_id: 'quote-1', amount_micro: 5_000_000 },
+    ];
+
+    it('records the quote on the claim before the deposit, under the same id', async () => {
+      claimOne();
+      let recordedBeforeSend;
+      sendSparkTokens.mockImplementation(async () => {
+        recordedBeforeSend = [...resolveIntents.mock.calls];
+        return { didWork: true, response: 'spark-tx-1' };
+      });
+
+      await runPass();
+
+      expect(recordedBeforeSend).toEqual([
+        [
+          db,
+          ACCOUNT,
+          ['p1'],
+          {
+            status: 'pending',
+            swapRequestId: 'quote-1',
+            amountSwappedMicro: 5_000_000,
+          },
+        ],
+      ]);
+      expect(sendSparkTokens).toHaveBeenCalledTimes(1);
+      expect(sendSparkTokens.mock.calls[0][0].intentId).toBe('quote-1');
+    });
+
+    it('sends nothing when the quote cannot be recorded', async () => {
+      claimOne();
+      resolveIntents.mockRejectedValueOnce(new Error('disk full'));
+
+      await runPass();
+
+      expect(sendSparkTokens).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['a network error', 'Network error: request timed out', 'unknown'],
+      ['another error', 'Tree service error', 'unknown'],
+      ['no outcome at all', 'Network request failed', undefined],
+    ])('keeps the claim after %s', async (_, error, outcome) => {
+      claimOne();
+      sendSparkTokens.mockResolvedValue({ didWork: false, error, outcome });
+
+      await runPass();
+
+      expect(releaseIntents).not.toHaveBeenCalled();
+      expect(resolveIntents).toHaveBeenCalledTimes(1); // the quote record only
+      expect(resolveIntents.mock.calls[0][3].status).toBe('pending');
+    });
+
+    it('finishes a deposit found later, once, without sending again', async () => {
+      getUnresolvedDeposits.mockResolvedValue(unresolved);
+      checkSendIntentStatus.mockResolvedValue({
+        status: 'completed',
+        payment: {
+          id: 'hash-1:0',
+          timestamp: 1_700_000_000,
+          details: { txHash: 'hash-1' },
+        },
+      });
+
+      await runPass();
+
+      expect(checkSendIntentStatus.mock.calls).toEqual([
+        [{ intentId: 'quote-1' }],
+      ]);
+      expect(sendSparkTokens).not.toHaveBeenCalled();
+      expect(quoteCalls()).toHaveLength(0);
+      const [leg] = bulkUpdateSparkTransactions.mock.calls[0][0];
+      expect(leg.id).toBe('hash-1');
+      expect(leg.details).toMatchObject({
+        quoteId: 'quote-1',
+        amount: 5_000_000,
+        sarFundingTx: true,
+        time: 1_700_000_000_000,
+      });
+      expect(resolveIntents).toHaveBeenCalledWith(db, ACCOUNT, ['p1', 'p2'], {
+        status: 'completed',
+        swapRequestId: 'quote-1',
+        amountSwappedMicro: 5_000_000,
+      });
+    });
+
+    it('leaves a still-unknown deposit alone', async () => {
+      getUnresolvedDeposits.mockResolvedValue(unresolved);
+      checkSendIntentStatus.mockResolvedValue({ status: 'unknown' });
+
+      await runPass();
+
+      expect(sendSparkTokens).not.toHaveBeenCalled();
+      expect(resolveIntents).not.toHaveBeenCalled();
+      expect(releaseIntents).not.toHaveBeenCalled();
+    });
+
+    it('closes a deposit that never happened without buying again', async () => {
+      getUnresolvedDeposits.mockResolvedValue(unresolved);
+      checkSendIntentStatus.mockResolvedValue({ status: 'failed' });
+
+      await runPass();
+
+      expect(sendSparkTokens).not.toHaveBeenCalled();
+      expect(releaseIntents).not.toHaveBeenCalled();
+      expect(resolveIntents).toHaveBeenCalledWith(db, ACCOUNT, ['p1', 'p2'], {
+        status: 'failed',
+      });
+    });
+
+    it('still replaces new payments when the lookup throws', async () => {
+      claimOne();
+      getUnresolvedDeposits.mockRejectedValue(new Error('db locked'));
+
+      await runPass();
+
+      expect(sendSparkTokens).toHaveBeenCalledTimes(1);
+    });
   });
 });

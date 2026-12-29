@@ -1,15 +1,28 @@
-import React, { useCallback, useState, useMemo } from 'react';
+import React, {
+  useCallback,
+  useState,
+  useMemo,
+  useSyncExternalStore,
+} from 'react';
 import { View, StyleSheet } from 'react-native';
 import { useGlobalContextProvider } from '../../../../../../context-store/context';
 import { useNavigation } from '@react-navigation/native';
 import FormattedSatText from '../../../../../functions/CustomElements/satTextDisplay';
 import GetThemeColors from '../../../../../hooks/themeColors';
-import { getPublicUser, updateMessage } from '../../../../../../db';
-import { buildContactNotification } from '../../../../../functions/messaging/publishMessage';
+import {
+  sendRequestPaid,
+  sendRequestUpdate,
+} from '../../../../../functions/messaging/publishMessage';
+import { markRequestPaid } from '../../../../../functions/messaging/cachedMessages';
+import {
+  declineContactRequest,
+  isDeclining,
+  payContactRequest,
+  subscribeToDeclines,
+} from '../../../../../functions/messaging/payContactRequest';
 import { useGlobalThemeContext } from '../../../../../../context-store/theme';
 import { useKeysContext } from '../../../../../../context-store/keys';
 import CustomButton from '../../../../../functions/CustomElements/button';
-import { useServerTimeOnly } from '../../../../../../context-store/serverTime';
 import { useTranslation } from 'react-i18next';
 import GiftCardTxItem from './giftCardTxItem';
 import { getTimeDisplay } from '../../../../../functions/contacts';
@@ -17,7 +30,18 @@ import getReceiveAddressAndContactForContactsPayment from './getReceiveAddressAn
 import { useGlobalContactsInfo } from '../../../../../../context-store/globalContacts';
 import { getTransactionContent } from '../contactsPageComponents/transactionText';
 import { PARENT_ACCOUNT_TRANSFER_MARKER } from '../../../../../functions/messaging/parentAccountTransferMessage';
-import { formatSats, formatUsd } from '../../../../../functions/displayAmount';
+import {
+  formatFiat,
+  formatSats,
+  formatUsd,
+} from '../../../../../functions/displayAmount';
+import {
+  getRequestedFiat,
+  loadRequestRate,
+} from '../../../../../functions/contacts/requestedFiat';
+import { fiatToSats } from '../../../../../functions/money';
+import useDisplayUsdRate from '../../../../../hooks/useDisplayUsdRate';
+import ThemeText from '../../../../../functions/CustomElements/textTheme';
 import { useNodeContext } from '../../../../../../context-store/nodeContext';
 import ListRow from '../../../../../functions/CustomElements/redesign/ListRow';
 import Disc from '../../../../../functions/CustomElements/redesign/Disc';
@@ -34,13 +58,14 @@ export const isAwaitingMyPayment = message =>
   !!message.isRequest &&
   message.isRedeemed == null;
 
-// A payment the contact says they sent me. The message alone proves nothing:
-// anyone can write one, so its amount is only shown from my wallet's own
-// record of the matching incoming payment.
+// A payment the contact says they sent me, on its own or for my request. The
+// message alone proves nothing: anyone can write one, so its amount is only
+// shown from my wallet's own record of the matching incoming payment.
 export const isIncomingPaymentClaim = message =>
   !!message &&
-  !message.isRequest &&
-  !message.didSend &&
+  (message.isRequest
+    ? !!message.didSend && !!message.isRedeemed
+    : !message.didSend) &&
   !message.giftCardInfo &&
   !message[PARENT_ACCOUNT_TRANSFER_MARKER];
 
@@ -52,6 +77,25 @@ export const receivedAmount = payment =>
     : payment.isToken
     ? { dollars: payment.amount / Math.pow(10, payment.decimals) }
     : { sats: payment.amount };
+
+// The wallet's payment for the claim at `index` (messages are newest first).
+// One payment settles one request: not a request when it was already a payment
+// of its own, or already settled an older request.
+export const findReceivedPayment = (messages, index, received) => {
+  const { message } = messages[index];
+  const payment = received?.get(message?.txid);
+  const isReused =
+    !!payment &&
+    message.isRequest &&
+    messages.some(
+      ({ message: other }, i) =>
+        isIncomingPaymentClaim(other) &&
+        (!other.isRequest || i > index) &&
+        // Not by txid: a token payment is known by more than one.
+        received.get(other.txid) === payment,
+    );
+  return isReused ? undefined : payment;
+};
 
 const ConfirmedOrSentTransaction = React.memo(
   ({
@@ -65,6 +109,7 @@ const ConfirmedOrSentTransaction = React.memo(
     contactName,
     onPress,
     claim,
+    fiatText,
   }) => {
     const { t } = useTranslation();
     const { tokens, backgroundOffset } = GetThemeColors();
@@ -104,10 +149,11 @@ const ConfirmedOrSentTransaction = React.memo(
         txParsed?.[PARENT_ACCOUNT_TRANSFER_MARKER] &&
         typeof txParsed.isDeposit === 'boolean';
       if (isUnreceivedClaim) {
-        return t(
-          'contacts.internalComponents.contactsTransactions.paymentFrom',
-          { name: contactName },
-        );
+        return txParsed.isRequest
+          ? t('transactionLabelText.requestSent')
+          : t('contacts.internalComponents.contactsTransactions.paymentFrom', {
+              name: contactName,
+            });
       }
       if (!isTransfer && !txParsed.isRequest) {
         return t(
@@ -146,6 +192,19 @@ const ConfirmedOrSentTransaction = React.memo(
         masterInfoObject,
       ],
     );
+
+    const sign =
+      didDeclinePayment ||
+      isPendingRequest ||
+      masterInfoObject.userBalanceDenomination === 'hidden'
+        ? ''
+        : isOutgoingPayment
+        ? '-'
+        : '+';
+    const amountStyle = {
+      ...styles.amount,
+      ...(didDeclinePayment && { color: tokens.danger }),
+    };
 
     if (txParsed.giftCardInfo) {
       return (
@@ -190,26 +249,23 @@ const ConfirmedOrSentTransaction = React.memo(
         sub={[
           paymentDescription,
           isUnreceivedClaim &&
-            t('contacts.internalComponents.contactsTransactions.waitingToArrive'),
+            t(
+              'contacts.internalComponents.contactsTransactions.waitingToArrive',
+            ),
           timeText,
         ]
           .filter(Boolean)
           .join(' · ')}
         trailing={
-          claim && !claim.received ? null : (
+          claim && !claim.received ? null : fiatText ? (
+            <ThemeText
+              styles={{ ...amountStyle, paddingHorizontal: 5 }}
+              content={`${sign}${fiatText}`}
+            />
+          ) : (
             <FormattedSatText
-              frontText={
-                didDeclinePayment ||
-                masterInfoObject.userBalanceDenomination === 'hidden'
-                  ? ''
-                  : isOutgoingPayment
-                  ? '-'
-                  : '+'
-              }
-              styles={{
-                ...styles.amount,
-                ...(didDeclinePayment && { color: tokens.danger }),
-              }}
+              frontText={sign}
+              styles={amountStyle}
               balance={balanceValue}
               neverHideBalance={true}
               useMillionDenomination
@@ -229,7 +285,6 @@ export default function ContactsTransactionItem(props) {
   const {
     selectedContact,
     transaction,
-    myProfile,
     currentTime,
     imageData,
     receivedPayment,
@@ -238,17 +293,17 @@ export default function ContactsTransactionItem(props) {
 
   const { t } = useTranslation();
   const { fiatStats } = useNodeContext();
+  const usdRate = useDisplayUsdRate();
   const { masterInfoObject } = useGlobalContextProvider();
   const { contactsPrivateKey, publicKey } = useKeysContext();
   const { tokens } = GetThemeColors();
   const navigate = useNavigation();
-  const getServerTime = useServerTimeOnly();
   const { globalContactsInformation } = useGlobalContactsInfo();
 
-  const [isLoading, setIsLoading] = useState({
-    sendBTN: false,
-    declineBTN: false,
-  });
+  const [isPayLoading, setIsPayLoading] = useState(false);
+  const isDeclineLoading = useSyncExternalStore(subscribeToDeclines, () =>
+    isDeclining(transaction.message?.uuid),
+  );
 
   const timeCalculations = useMemo(() => {
     const timeDifferenceMs = Math.abs(currentTime - transaction.timestamp);
@@ -263,6 +318,10 @@ export default function ContactsTransactionItem(props) {
 
   const txParsed = transaction.message;
   const paymentDescription = txParsed?.description || '';
+  const requestedFiat = useMemo(
+    () => (txParsed?.isRequest ? getRequestedFiat(txParsed) : null),
+    [txParsed],
+  );
 
   // Memoized computed values
   const isCompletedTransaction = useMemo(
@@ -279,7 +338,8 @@ export default function ContactsTransactionItem(props) {
     () =>
       isIncomingPaymentClaim(txParsed)
         ? {
-            checking: !!isCheckingPayments,
+            // A request never reads "paid" before the wallet confirms it.
+            checking: !!isCheckingPayments && !txParsed.isRequest,
             received: receivedAmount(receivedPayment),
           }
         : undefined,
@@ -292,11 +352,15 @@ export default function ContactsTransactionItem(props) {
     const ctx = { masterInfoObject, fiatStats };
     const sats = value =>
       formatSats(value, ctx, { compact: true, reveal: true });
-    if (claim) {
+    // A request's sheet says what was requested, paid or not.
+    if (claim && !txParsed.isRequest) {
       const { dollars, sats: claimSats } = claim.received || {};
       if (dollars != null) return formatUsd(dollars, ctx);
       if (claimSats == null) return '';
       return sats(claimSats);
+    }
+    if (requestedFiat) {
+      return formatFiat(requestedFiat.amount, requestedFiat.currency, ctx);
     }
     if (txParsed?.paymentDenomination === 'USD') {
       return formatUsd(parseFloat(txParsed?.amountDollars || 0), ctx);
@@ -304,6 +368,8 @@ export default function ContactsTransactionItem(props) {
     return sats(txParsed?.amountMsat / 1000);
   }, [
     claim,
+    requestedFiat,
+    txParsed?.isRequest,
     txParsed?.paymentDenomination,
     txParsed?.amountDollars,
     txParsed?.amountMsat,
@@ -322,107 +388,65 @@ export default function ContactsTransactionItem(props) {
     [timeCalculations],
   );
 
-  const updatePaymentStatus = useCallback(
-    async (transaction, usingOnPage, didPay, txid) => {
+  const requestSender = useMemo(
+    () => ({
+      myProfile: globalContactsInformation.myProfile,
+      publicKey,
+      privateKey: contactsPrivateKey,
+    }),
+    [globalContactsInformation.myProfile, publicKey, contactsPrivateKey],
+  );
+
+  const declineRequest = useCallback(
+    async request => {
       try {
-        if (usingOnPage) {
-          setIsLoading(prev => ({
-            ...prev,
-            [didPay ? 'sendBTN' : 'declineBTN']: true,
-          }));
-        }
-
-        const newMessage = {
-          ...transaction.message,
-          isRedeemed: didPay,
-          txid,
-          name:
-            globalContactsInformation.myProfile.name ||
-            globalContactsInformation.myProfile.uniqueName,
-        };
-
-        if (newMessage.senderProfileSnapshot) {
-          newMessage.senderProfileSnapshot.uniqueName =
-            globalContactsInformation.myProfile.uniqueName;
-        }
-        delete newMessage.didSend;
-        delete newMessage.wasSeen;
-
-        const retrivedContact = await getPublicUser(selectedContact.uuid);
-
-        if (!retrivedContact) {
-          throw new Error(t('errormessages.userDataFetchError'));
-        }
-
-        const currentTime = getServerTime();
-
-        const updateMessageParams = retrivedContact.isUsingEncriptedMessaging
-          ? {
-              newMessage,
-              fromPubKey: publicKey,
-              toPubKey: selectedContact.uuid,
-              retrivedContact,
-              privateKey: contactsPrivateKey,
-              currentTime,
-            }
-          : {
-              newMessage,
-              fromPubKey: transaction.fromPubKey,
-              toPubKey: transaction.toPubKey,
-              retrivedContact,
-              privateKey: contactsPrivateKey,
-              currentTime,
-            };
-
-        const didUpdateMessage = await updateMessage({
-          ...updateMessageParams,
-          notification: buildContactNotification({
-            isUpdate: true,
-            option: didPay ? 'paid' : 'declined',
-          }),
-        });
-
-        if (!didUpdateMessage && usingOnPage) {
+        const didUpdateMessage = await declineContactRequest(request, () =>
+          sendRequestUpdate({ ...requestSender, request, didPay: false }),
+        );
+        if (!didUpdateMessage) {
           navigate.navigate('ErrorScreen', {
             errorMessage: t('errormessages.updateContactMessageError'),
           });
         }
-        return !!didUpdateMessage;
       } catch (err) {
         console.error('Update payment status error:', err);
-        if (usingOnPage) {
-          navigate.navigate('ErrorScreen', {
-            errorMessage: t('errormessages.declinePaymentError'),
-          });
-        }
-        return false;
-      } finally {
-        if (usingOnPage) {
-          setIsLoading(prev => ({
-            ...prev,
-            [didPay ? 'sendBTN' : 'declineBTN']: false,
-          }));
-        }
+        navigate.navigate('ErrorScreen', {
+          errorMessage: t('errormessages.declinePaymentError'),
+        });
       }
     },
-    [
-      selectedContact,
-      myProfile,
-      contactsPrivateKey,
-      publicKey,
-      getServerTime,
-      navigate,
-      masterInfoObject,
-      globalContactsInformation,
-      t,
-    ],
+    [requestSender, navigate, t],
   );
 
   const acceptPayRequest = useCallback(
     async (transaction, selectedContact) => {
-      setIsLoading(prev => ({ ...prev, sendBTN: true }));
+      setIsPayLoading(true);
 
-      const sendingAmount = transaction.message.amountMsat / 1000;
+      // Fiat requests pay that fiat at today's rate. Without a rate nothing is
+      // sent: the message's sats are from the day the request was made.
+      let sendingAmount = transaction.message.amountMsat / 1000;
+      let requestRate = null;
+      if (requestedFiat) {
+        requestRate = await loadRequestRate(
+          requestedFiat.currency,
+          usdRate,
+          contactsPrivateKey,
+          publicKey,
+          masterInfoObject,
+        );
+        if (!requestRate) {
+          setIsPayLoading(false);
+          navigate.navigate('ErrorScreen', {
+            errorMessage: t('contacts.sendAndRequestPage.fiatRateLoadFailed'),
+          });
+          return;
+        }
+        // At least 1: with no amount the send page would ask for one.
+        sendingAmount = Math.max(
+          fiatToSats(requestedFiat.amount, requestRate),
+          1,
+        );
+      }
       const myProfileMessage = t(
         'contacts.internalComponents.contactsTransactions.acceptProfileMessage',
         {
@@ -452,7 +476,7 @@ export default function ContactsTransactionItem(props) {
       });
 
       if (!didWork) {
-        setIsLoading(prev => ({ ...prev, sendBTN: false }));
+        setIsPayLoading(false);
         navigate.navigate('ErrorScreen', {
           errorMessage: error,
           useTranslationString: true,
@@ -460,15 +484,24 @@ export default function ContactsTransactionItem(props) {
         return;
       }
 
-      setIsLoading(prev => ({ ...prev, sendBTN: false }));
+      setIsPayLoading(false);
 
       navigate.navigate('ConfirmPaymentScreen', {
         btcAdress: receiveAddress,
         comingFromAccept: true,
+        ...(requestedFiat && {
+          paymentDisplayCurrency: requestedFiat.currency,
+          paymentDisplayFiatStats: requestRate,
+        }),
         enteredPaymentInfo: {
           fromContacts: true,
           payingContactsRequest: true,
           amount: sendingAmount,
+          ...(requestedFiat && {
+            displayAmount: requestedFiat.amount,
+            displayDenomination: 'fiat',
+            displayCurrency: requestedFiat.currency,
+          }),
           description: myProfileMessage,
           inputCurrency: transaction.message.paymentDenomination || 'BTC',
           endReceiveType: transaction.message.paymentDenomination || 'BTC',
@@ -481,11 +514,31 @@ export default function ContactsTransactionItem(props) {
           uuid: retrivedContact?.uuid,
         },
         fromPage: 'contacts',
-        publishMessageFunc: txid =>
-          updatePaymentStatus(transaction, false, true, txid),
+        payRequestFunc: send => payContactRequest(transaction, send),
+        publishMessageFunc: txid => {
+          // Saved first: if the post fails, Pay must still be gone.
+          // globalContacts retries the post until the contact is told.
+          markRequestPaid({ request: transaction, txid, myPubKey: publicKey });
+          return sendRequestPaid({
+            ...requestSender,
+            request: transaction,
+            txid,
+          });
+        },
       });
     },
-    [navigate, updatePaymentStatus, globalContactsInformation, imageData, t],
+    [
+      navigate,
+      requestSender,
+      publicKey,
+      contactsPrivateKey,
+      masterInfoObject,
+      requestedFiat,
+      usdRate,
+      globalContactsInformation,
+      imageData,
+      t,
+    ],
   );
 
   const handlePress = useCallback(() => {
@@ -498,6 +551,7 @@ export default function ContactsTransactionItem(props) {
         selectedContact,
         txParsed,
         amount: requestAmount,
+        isWaitingToArrive: !!claim && !claim.checking && !claim.received,
         timestamp: transaction.timestamp,
       });
     }
@@ -507,6 +561,7 @@ export default function ContactsTransactionItem(props) {
     txParsed,
     selectedContact,
     requestAmount,
+    claim,
     transaction.timestamp,
   ]);
 
@@ -526,6 +581,7 @@ export default function ContactsTransactionItem(props) {
         isPendingRequest={isPendingRequest}
         contactName={contactName}
         claim={claim}
+        fiatText={requestedFiat && !claim ? requestAmount : ''}
         onPress={
           paymentDescription && !txParsed?.[PARENT_ACCOUNT_TRANSFER_MARKER]
             ? handlePress
@@ -535,6 +591,8 @@ export default function ContactsTransactionItem(props) {
     );
   }
 
+  // A payment may already be on its way: no Pay, and no Decline either.
+  const isPayUnknown = !!transaction.payIntentId;
   const payText = t('constants.pay');
   const declineText = t('constants.decline');
 
@@ -552,41 +610,49 @@ export default function ContactsTransactionItem(props) {
           'contacts.internalComponents.contactsTransactions.requestedAmount',
           { name: contactName, amount: requestAmount },
         )}
-        sub={[paymentDescription, timeDisplay].filter(Boolean).join(' · ')}
+        sub={[
+          paymentDescription,
+          isPayUnknown && t('screens.inAccount.confirmTxPage.statusUnknown'),
+          timeDisplay,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
       />
-      <AdaptiveButtonRow
-        pill
-        labels={[declineText, payText]}
-        containerStyle={styles.waitingButtons}
-      >
-        {({ buttonStyle }) => (
-          <>
-            <CustomButton
-              useLoading={isLoading.declineBTN}
-              loadingColor={tokens.ink}
-              actionFunction={() =>
-                updatePaymentStatus(transaction, true, false)
-              }
-              buttonStyles={[buttonStyle, { backgroundColor: tokens.ground }]}
-              enableElipsis={false}
-              textContent={declineText}
-              size={'compact'}
-              tone={'secondary'}
-            />
-            <CustomButton
-              useLoading={isLoading.sendBTN}
-              loadingColor={tokens.onAccent}
-              actionFunction={() =>
-                acceptPayRequest(transaction, selectedContact)
-              }
-              buttonStyles={buttonStyle}
-              enableElipsis={false}
-              textContent={payText}
-              size={'compact'}
-            />
-          </>
-        )}
-      </AdaptiveButtonRow>
+      {!isPayUnknown && (
+        <AdaptiveButtonRow
+          pill
+          labels={[declineText, payText]}
+          containerStyle={styles.waitingButtons}
+        >
+          {({ buttonStyle }) => (
+            <>
+              <CustomButton
+                useLoading={isDeclineLoading}
+                disabled={isPayLoading}
+                loadingColor={tokens.ink}
+                actionFunction={() => declineRequest(transaction)}
+                buttonStyles={[buttonStyle, { backgroundColor: tokens.ground }]}
+                enableElipsis={false}
+                textContent={declineText}
+                size={'compact'}
+                tone={'secondary'}
+              />
+              <CustomButton
+                useLoading={isPayLoading}
+                disabled={isDeclineLoading}
+                loadingColor={tokens.onAccent}
+                actionFunction={() =>
+                  acceptPayRequest(transaction, selectedContact)
+                }
+                buttonStyles={buttonStyle}
+                enableElipsis={false}
+                textContent={payText}
+                size={'compact'}
+              />
+            </>
+          )}
+        </AdaptiveButtonRow>
+      )}
     </View>
   );
 }

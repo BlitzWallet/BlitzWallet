@@ -73,6 +73,7 @@ export default function SendAmountScreen(props) {
     params: prepared
       ? {
           ...params,
+          masterTokenInfo: prepared.extra.masterTokenInfo,
           selectedPaymentMethod: prepared.method,
           preSelectedPaymentMethod: undefined,
         }
@@ -269,6 +270,7 @@ export default function SendAmountScreen(props) {
     masterInfoObject[QUICK_PAY_STORAGE_KEY]?.fastPayThresholdSats >=
       convertedSendAmount &&
     !isUsingLRC20 &&
+    !draft?.brantaVerificationStatus &&
     !shouldWarn;
   const hasDescriptionStep = descriptionAvailable(draft, contactInfo);
 
@@ -364,6 +366,13 @@ export default function SendAmountScreen(props) {
       },
       method,
       extra: {
+        // The asset the amount was typed in, as if picked in the selector.
+        // Without it the next page falls back to the default spend token and
+        // reads the same number in another currency.
+        masterTokenInfo: {
+          tokenName: selectedLRC20Asset,
+          details: seletctedToken,
+        },
         basePaymentInfo: draft,
         preparedEntry: entered,
         paymentDisplayCurrency: displayCurrency,
@@ -383,6 +392,8 @@ export default function SendAmountScreen(props) {
     navigate,
     displayCurrency,
     conversionFiatStats,
+    selectedLRC20Asset,
+    seletctedToken,
     t,
   ]);
 

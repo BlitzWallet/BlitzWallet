@@ -139,6 +139,9 @@ export default function StablecoinSendScreen() {
   const countdownRef = useRef(null);
   const quoteExpiresAt = useRef(null);
   const isSendingPayment = useRef(null);
+  // True only from the slide until the outcome is known. Unlike `sending`, which
+  // stays true after the send so ConfirmTxPage can clear this screen.
+  const isSendInFlight = useRef(false);
   const progressAnimationRef = useRef(null);
   const fetchTokenRef = useRef(0);
   const balanceRef = useRef({
@@ -287,7 +290,8 @@ export default function StablecoinSendScreen() {
         if (myToken !== fetchTokenRef.current) return;
 
         if (!result || result.error) {
-          const { code, minimumSats } = result.error;
+          // fetchBackend returns false when the request fails, so there may be no error object.
+          const { code, minimumSats } = result?.error || {};
 
           if (code === 'amount_too_small') {
             if (minimumSats) {
@@ -302,7 +306,12 @@ export default function StablecoinSendScreen() {
             );
           }
 
-          throw new Error(t(`flashnetUSDCUSDTMessages.${code}`));
+          throw new Error(
+            t([
+              `flashnetUSDCUSDTMessages.${code}`,
+              'wallet.stablecoinSend.quoteError',
+            ]),
+          );
         }
 
         const expiresAt = result.expiresAt || Date.now() + QUOTE_TTL_MS;
@@ -406,6 +415,13 @@ export default function StablecoinSendScreen() {
   // Handle back press from CONFIRM_PAYMENT — return to EDIT_AMOUNT
   useEffect(() => {
     const unsubscribe = navigate.addListener('beforeRemove', e => {
+      // Never a back press: the app lock uses RESET to show login.
+      if (e.data.action.type === 'RESET') return;
+      // Leaving mid-send hides the payment, so it could be sent again.
+      if (isSendInFlight.current) {
+        e.preventDefault();
+        return;
+      }
       if (screenMode !== 'CONFIRM_PAYMENT') return;
       if (isSendingPayment.current) return;
       e.preventDefault();
@@ -446,16 +462,19 @@ export default function StablecoinSendScreen() {
       return;
     }
 
+    isSendInFlight.current = true;
     setSending(true);
     // Snapshot the auth-reset counter: if a reset lands while the payment is in
     // flight, its result is a bridge-cleanup (not a real outcome) and login
     // navigation has already fired — the send screen must not navigate on it.
     const startAuthResetKey = authResetkeyRef.current;
     isSendingPayingEventEmiiter.emit(SENDING_PAYMENT_EVENT_NAME, true);
-    clearCountdown();
+    // Stop the timer but keep its last value: the row is still fading out.
+    clearInterval(countdownRef.current);
+    countdownRef.current = null;
 
+    let result;
     try {
-      let result;
       if (sourceMethod === 'BTC') {
         // Spark charges its fee on top of the amount, so the balance must cover both.
         const feeResponse = await getSparkPaymentFeeEstimate(
@@ -562,11 +581,17 @@ export default function StablecoinSendScreen() {
       });
     } catch (err) {
       console.log(err, 'error navigating to bla bla bla');
+      // The deposit left (didWork, then a later step threw) or may have left:
+      // show the non-final page, never "Failed to send", which invites a resend.
+      const mayHaveSent = result?.didWork || result?.outcome === 'unknown';
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           navigate.navigate('ConfirmTxPage', {
             transaction: {},
             error: err.message,
+            ...(mayHaveSent
+              ? { paymentStatus: 'unknown', intentId: result.intentId }
+              : {}),
             lnurlAddress: undefined,
             blitzContactInfo: undefined,
             stablecoinInfo: { asset, label: chainLabel },
@@ -574,6 +599,7 @@ export default function StablecoinSendScreen() {
         });
       });
     } finally {
+      isSendInFlight.current = false;
       isSendingPayingEventEmiiter.emit(SENDING_PAYMENT_EVENT_NAME, false);
     }
   }, [
@@ -755,7 +781,9 @@ export default function StablecoinSendScreen() {
       <View style={[styles.replacementContainer, { width: contentWidth }]}>
         <TopBar
           sideWidth={TOPBAR_SIDE.pill}
-          fade
+          // Off for the review so the hero and dust sit where ConfirmTxPage expects.
+          fade={!isConfirmMode}
+          showBack={!sending}
           title={`${t('constants.send')}`}
           right={
             <View

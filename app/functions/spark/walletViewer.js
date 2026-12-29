@@ -49,16 +49,22 @@ export function expireViewerSync() {
   lastSync.clear();
 }
 
+// Resolves true when the sync reached the server. The outcome is kept for the
+// throttle window, so a throttled read can't pass a failed sync off as fresh.
 async function syncOnce(handle) {
   const prev = lastSync.get(handle.identity);
   if (prev && (prev.promise || Date.now() - prev.at < SYNC_MIN_INTERVAL_MS)) {
-    return prev.promise;
+    return prev.promise ?? prev.ok;
   }
-  const promise = handle.sync().finally(() => {
-    // A sync superseded by a forced one must not replace its entry.
-    if (lastSync.get(handle.identity)?.promise !== promise) return;
-    lastSync.set(handle.identity, { at: Date.now() });
-  });
+  let ok = false;
+  const promise = handle
+    .sync()
+    .then(res => (ok = !res?.timedOut && !res?.error && !res?.syncError))
+    .finally(() => {
+      // A sync superseded by a forced one must not replace its entry.
+      if (lastSync.get(handle.identity)?.promise !== promise) return;
+      lastSync.set(handle.identity, { at: Date.now(), ok });
+    });
   lastSync.set(handle.identity, { at: 0, promise });
   return promise;
 }
@@ -70,12 +76,12 @@ async function withViewer(sparkAddress, fn) {
 
   // Already open as a client (the active account): read through it.
   const live = peek(await identityFor(mnemonic));
-  if (live?.mode === 'client') return fn(live);
+  if (live?.mode === 'client') return fn(live, true);
 
   const handle = await acquire(mnemonic, { mode: 'server' });
   try {
-    await syncOnce(handle);
-    return await fn(handle);
+    const synced = await syncOnce(handle);
+    return await fn(handle, synced);
   } finally {
     release(handle, { ttlMs: VIEWER_TTL_MS });
   }
@@ -119,7 +125,7 @@ export async function getTokenTransactions(
   { pageSize = DEFAULT_PAGE_SIZE, cursor } = {},
 ) {
   try {
-    return await withViewer(sparkAddress, async h => {
+    return await withViewer(sparkAddress, async (h, synced) => {
       const offset = Number(cursor) || 0;
       const payments = await h.listPayments({
         assetFilter: { type: 'token', tokenIdentifier: USDB_TOKEN_ID },
@@ -127,6 +133,8 @@ export async function getTokenTransactions(
         offset,
         limit: pageSize + 1,
       });
+      // An empty first page that never synced is unknown, not "no history".
+      if (!synced && !offset && !payments.length) return false;
       const page = payments.slice(0, pageSize);
       const identity = bytesOfHex(h.identity);
       return {
@@ -162,13 +170,14 @@ export async function getBitcoinWithdrawls(
   { limit = DEFAULT_PAGE_SIZE, offset = 0 } = {},
 ) {
   try {
-    return await withViewer(sparkAddress, async h => {
+    return await withViewer(sparkAddress, async (h, synced) => {
       const payments = await h.listPayments({
         assetFilter: { type: 'bitcoin' },
         statusFilter: ['completed'],
         offset,
         limit,
       });
+      if (!synced && !offset && !payments.length) return false;
       const identity = bytesOfHex(h.identity);
       return {
         transfers: payments.map(p => ({

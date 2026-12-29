@@ -369,6 +369,7 @@
       "goodAfternoon": "Guten Tag",
       "goodEvening": "Guten Abend",
       "biometricsResetTitle": "Wir konnten Ihre Biometrie nicht bestätigen",
+      "unreadableResetTitle": "Ihre Wallet-Daten sind möglicherweise beschädigt",
       "removeWalletLabel": "Wallet von diesem Gerät entfernen"
     },
     "passwordPage": {
@@ -1588,6 +1589,7 @@
       "loadingMessage": "Kontakt wird gesucht…",
       "profileImage": "Profilbild wird geladen…",
       "blitzUsers": "Blitz-Nutzer",
+      "searchError": "Suche fehlgeschlagen",
       "noProfilesHint": "Prüfen Sie die Schreibweise oder suchen Sie nach ihrer Lightning-Adresse.",
       "lightningAddress": "Lightning-Adresse",
       "noName": "Kein Name festgelegt",
@@ -1720,6 +1722,7 @@
         "theySentYou": "{{name}} hat Ihnen gesendet",
         "youPaid": "Sie haben {{name}} bezahlt",
         "paymentFrom": "Zahlung von {{name}}",
+        "youRequested": "Sie haben {{amount}} angefordert",
         "waitingToArrive": "Wartet auf Eingang"
       },
       "viewAllGiftCards": {
@@ -1918,6 +1921,7 @@
       "text5": "Gerät hat kein biometrisches Profil. Erstellen Sie eines in den Einstellungen, um fortzufahren.",
       "text6": "Fehler beim Anmelden mit Biometrie.",
       "text7": "Gerät unterstützt keine biometrische Anmeldung.",
+      "switchUnconfirmed": "Die Änderung konnte nicht bestätigt werden. Schließe die App, öffne sie erneut und probiere zuerst die neue Methode.",
       "unsuccessfulLoginSwitch": "Anmeldetyp konnte nicht gewechselt werden.",
       "toggleSecurityModeError": "Beim Wechseln Ihrer Sicherheitseinstellungen ist etwas schiefgelaufen. Bitte versuchen Sie es erneut.",
       "noBiometricsError": "Gerät unterstützt keine biometrische Anmeldung.",
@@ -2346,14 +2350,6 @@
       }
     },
     "accountComponents": {
-      "homepage": {
-        "addNewAccount": "Hinzufügen",
-        "swap": "Guthaben übertragen",
-        "viewSeed": "Wiederherstellungsphrase (Seed-Phrase) anzeigen",
-        "editAccount": "Konto bearbeiten",
-        "swapAccountError": "Sie benötigen mindestens zwei Konten, um eine Überweisung durchzuführen.",
-        "noAccountsFound": "Keine Konten entsprechen Ihrer Suche."
-      },
       "accountPaymentPage": {
         "noAmountError": "Bitte geben Sie einen Betrag zum Übertragen ein.",
         "noAccountError": "Bitte wählen Sie ein Konto aus, von dem die Gelder übertragen werden sollen.",
@@ -2374,7 +2370,6 @@
       "createAccountPage": {
         "editTitle": "Konto bearbeiten",
         "updateTitle": "Konto aktualisieren",
-        "cannotDeleteActiveAccountError": "Sie können das aktive Konto nicht löschen. Bitte wählen Sie ein anderes Konto aus, bevor Sie es löschen.",
         "deleteAccountConfirmation": "Sind Sie sicher, dass Sie dieses Konto löschen möchten?",
         "nameTakenError": "Dieser Name ist derzeit in Verwendung. Bitte verwenden Sie einen anderen Kontonamen."
       },
@@ -2391,21 +2386,7 @@
         "showRecoveryPhraseLabel": "Wiederherstellungsphrase anzeigen",
         "lightningAddressLabel": "Kontoadresse",
         "removeAccountLabel": "Konto entfernen",
-        "activeAccountError": "Sie können das derzeit aktive Konto nicht löschen. Bitte wechseln Sie zu einem anderen Konto, bevor Sie es löschen.",
-        "account_pin": "Konto anheften",
-        "account_unpin": "Konto loslösen",
-        "pin_account_info": "Wenn Sie ein Konto anheften, wird es auf der Hauptseite der Einstellungen angezeigt, sodass Sie schnell zwischen Ihrem Hauptkonto und dem angehefteten Konto wechseln können.",
-        "accountTypeLabel": "Kontotyp",
-        "accountType_derived": "Abgeleitet",
-        "accountType_imported": "Importiert",
-        "accountType_main": "Hauptkonto",
-        "accountType_nwc": "Wallet Connect",
-        "accountTypeDerivedInfo": "Dieses Konto basiert auf Ihrer Blitz-Wiederherstellungsphrase und wird zusammen mit Ihrer Blitz-Wallet wiederhergestellt.",
-        "accountTypeImportedInfo": "Dieses Konto hat eine eigene Seed-Phrase und wird nicht wiederhergestellt, wenn Sie Ihre Blitz-Wallet wiederherstellen. Bewahren Sie die Wiederherstellungsphrase sicher auf.",
-        "accountTypeNwcInfo": "Dies ist Ihr Wallet-Connect-Konto. Es wird von Apps verwendet, die mit Blitz verbunden sind, und kann jederzeit mithilfe der Wiederherstellungsphrase Ihres Blitz-Hauptkontos wiederhergestellt werden.",
         "balanceLabel": "Guthaben",
-        "activeLabel": "Aktives Konto",
-        "activateButton": "Konto aktivieren",
         "addMoneyButton": "Geld hinzufügen",
         "withdrawMoneyButton": "Geld abheben",
         "viewActivityLabel": "Kontoverlauf anzeigen",
@@ -2450,10 +2431,6 @@
         "errorMessage": "Fehler beim Wiederherstellen des Kontos.",
         "restoringLabel": "Wird wiederhergestellt…",
         "subtitle": "Konten, die Sie entfernt haben und die Ihre Wiederherstellungsphrase zurückholen kann."
-      },
-      "selectAltAccount": {
-        "from": "Wählen Sie das Konto, von dem Sie senden möchten.",
-        "to": "Wählen Sie das Konto, auf das Sie empfangen möchten."
       },
       "removeAccountPage": {
         "title": "Konto entfernen",

@@ -57,10 +57,8 @@ export default function ExploreUsers() {
   const { t } = useTranslation();
   const { width } = useWindowDimensions();
   const contentWidth = Math.min(width, MAX_WEB_CONTENT_WIDTH) - 40;
-  const dataObject = masterInfoObject.exploreData
-    ? JSON.parse(JSON.stringify(masterInfoObject.exploreData))
-    : false;
-  const data = dataObject ? dataObject[timeFrame].reverse() : [];
+  const points = masterInfoObject.exploreData?.[timeFrame];
+  const data = Array.isArray(points) ? [...points].reverse() : [];
   const getServerTime = useServerTimeOnly();
   const currentTime = getServerTime();
 
@@ -202,9 +200,7 @@ export default function ExploreUsers() {
       ? rawGoalPercent.toFixed(1)
       : String(Math.floor(rawGoalPercent));
 
-  const hasData =
-    !!masterInfoObject.exploreData &&
-    !!Object.keys(masterInfoObject.exploreData).length;
+  const hasData = data.length > 0;
 
   return (
     <GlobalThemeView edgeToEdge useStandardWidth={true}>

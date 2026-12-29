@@ -1,6 +1,7 @@
 jest.mock('i18next', () => ({ t: k => k }));
 jest.mock('../app/constants', () => ({
   IS_BLITZ_URL_REGEX: /x^/,
+  PAYLINK_DEEPLINK_REGEX: /x^/,
   WEBSITE_REGEX: /^https?:/,
 }));
 jest.mock('../app/functions/testURLForInvoice', () => () => null);

@@ -8935,12 +8935,21 @@ __metadata:
   languageName: node
   linkType: hard
 
-"expo-secure-store@npm:~58.0.3":
+"expo-secure-store@npm:58.0.3":
   version: 58.0.3
   resolution: "expo-secure-store@npm:58.0.3"
   peerDependencies:
     expo: "*"
   checksum: 10/da42d8ea76f5254b3f8079f698a92e1e698b122a3683a0f847d7b400faeb00c3dea029e316213ade81871c1e774d85f5af5e99b4637347bd20d770a4c0bd7651
+  languageName: node
+  linkType: hard
+
+"expo-secure-store@patch:expo-secure-store@npm%3A58.0.3#./patches/expo-secure-store+58.0.3.patch::locator=BlitzWallet%40workspace%3A.":
+  version: 58.0.3
+  resolution: "expo-secure-store@patch:expo-secure-store@npm%3A58.0.3#./patches/expo-secure-store+58.0.3.patch::version=58.0.3&hash=267514&locator=BlitzWallet%40workspace%3A."
+  peerDependencies:
+    expo: "*"
+  checksum: 10/ba82d3f151ee544d168c7980844a971fd50030be253d1bc036fbeeb93a78250537dccef9cc17d193c0266f0323da648010fc3b5e33e0031fc002a53789e71a96
   languageName: node
   linkType: hard
 

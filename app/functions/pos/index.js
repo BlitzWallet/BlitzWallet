@@ -13,6 +13,9 @@ export const pointOfSaleEventEmitter = new EventEmitter();
 
 let sqlLiteDB;
 let messageQueue = [];
+// Rows a failed write left out, saved with the next ones: the catch-up starts
+// after the newest saved row, so saving only newer ones would lose these.
+let unsaved = { privateKey: null, list: [] };
 let isProcessing = false;
 let isInitialized = false;
 let initPromise = null;
@@ -141,31 +144,51 @@ export const queuePOSTransactions = ({ transactionsList, privateKey }) => {
   }
 };
 
-const setPOSTransactions = async ({ transactionsList, privateKey }) => {
+const setPOSTransactions = async ({
+  transactionsList: incoming,
+  privateKey,
+}) => {
+  const transactionsList =
+    unsaved.privateKey === privateKey
+      ? [...unsaved.list, ...incoming]
+      : incoming;
+  unsaved = { privateKey, list: [] };
   try {
     await ensurePOSDatabaseReady();
     // Start a database transaction for better performance
     await sqlLiteDB.execAsync('BEGIN TRANSACTION;');
 
     for (const newMessage of transactionsList) {
-      const decryptedMessage = decryptMessage(
-        privateKey,
-        process.env.BACKEND_PUB_KEY,
-        newMessage.tx,
-      );
+      // An unreadable record is skipped, or it would block every later one. A
+      // write that fails is the database's fault: retry them all.
+      let values;
+      try {
+        const decryptedMessage = decryptMessage(
+          privateKey,
+          process.env.BACKEND_PUB_KEY,
+          newMessage.tx,
+        );
 
-      if (!decryptedMessage) continue;
-      const parsedMessage = JSON.parse(decryptedMessage);
-      await sqlLiteDB.runAsync(
-        `INSERT OR IGNORE INTO ${POS_TRANSACTION_TABLE_NAME} (tipAmountSats, orderAmountSats, serverName, timestamp, dbDateAdded)
-            VALUES (?, ?, ?, ?, ?);`,
-        [
+        if (!decryptedMessage) continue;
+        const parsedMessage = JSON.parse(decryptedMessage);
+        values = [
           parsedMessage.tipAmountSats,
           parsedMessage.orderAmountSats,
           parsedMessage.serverName || '',
           parsedMessage.time,
           newMessage.dateAdded,
-        ],
+        ];
+      } catch (err) {
+        console.error('Skipping unreadable pos transaction', err);
+        continue;
+      }
+      if (!values.every(v => typeof v === 'string' || Number.isFinite(v))) {
+        continue;
+      }
+      await sqlLiteDB.runAsync(
+        `INSERT OR IGNORE INTO ${POS_TRANSACTION_TABLE_NAME} (tipAmountSats, orderAmountSats, serverName, timestamp, dbDateAdded)
+            VALUES (?, ?, ?, ?, ?);`,
+        values,
       );
     }
 
@@ -174,6 +197,7 @@ const setPOSTransactions = async ({ transactionsList, privateKey }) => {
     console.log('Bulk transactions processed successfully');
     return true;
   } catch (err) {
+    unsaved.list = transactionsList;
     // Rollback the transaction in case of an error
     await sqlLiteDB.execAsync('ROLLBACK;');
     console.error(err, 'set transactions SQL error');
