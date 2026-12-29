@@ -64,6 +64,7 @@ export function AddContactContent({
   const [searchInput, setSearchInput] = useState(startingSearchValue || '');
   const [users, setUsers] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
+  const [searchErrorKey, setSearchErrorKey] = useState('');
   const [remoteLoadingMessage, setRemoteLoadingMessage] = useState('');
   const navigate = useNavigation();
   const { refreshCacheObject } = useImageCache();
@@ -114,7 +115,21 @@ export function AddContactContent({
 
     const searchTerm = term.replace(/@/g, '');
     if (searchTerm) {
-      const results = await searchUsers(searchTerm);
+      let errorKey = 'screens.inAccount.viewAllTxPage.historyErrorSub';
+      const results = await searchUsers(searchTerm).catch(err => {
+        console.log('search users error', err);
+        if (err?.code === 'RATE_LIMITED')
+          errorKey = 'settings.childAccounts.claim.rateLimited';
+        return null;
+      });
+      // The field changed while this was loading: a newer search owns the list.
+      if (searchTrackerRef.current !== requestUUID) return;
+      if (!results) {
+        setUsers([]);
+        setSearchErrorKey(errorKey);
+        setIsSearching(false);
+        return;
+      }
       const newUsers = (
         await Promise.all(
           results.map(async savedContact => {
@@ -145,6 +160,7 @@ export function AddContactContent({
 
       refreshCacheObject();
       searchCacheRef.current.set(getSearchCacheKey(term), newUsers);
+      if (searchTrackerRef.current !== requestUUID) return;
       setIsSearching(false);
       setUsers(newUsers);
     } else {
@@ -154,6 +170,7 @@ export function AddContactContent({
 
   const handleSearch = term => {
     setSearchInput(term);
+    setSearchErrorKey('');
     handleSearchTrackerRef();
     if (isUsingLNURL) {
       searchTrackerRef.current = null;
@@ -200,7 +217,7 @@ export function AddContactContent({
 
   const parseContact = async data => {
     try {
-      const sanitizedData = data.trim();
+      const sanitizedData = data.trim().replace(/^lightning:/i, '');
       setIsSearching(true);
       setRemoteLoadingMessage(
         t('contacts.addContactsHalfModal.loadingMessage'),
@@ -237,6 +254,11 @@ export function AddContactContent({
           return;
         }
         newContact = userProfile;
+      } else if (EMAIL_REGEX.test(sanitizedData)) {
+        newContact = createLNURLContact({
+          name: sanitizedData.split('@')[0],
+          receiveAddress: sanitizedData,
+        });
       } else {
         const decoded = atob(sanitizedData);
         const parsedData = JSON.parse(decoded);
@@ -258,8 +280,12 @@ export function AddContactContent({
         newContact = userProfile;
       }
 
-      setRemoteLoadingMessage(t('contacts.addContactsHalfModal.profileImage'));
-      await getCachedProfileImage(newContact.uuid);
+      if (!newContact.isLNURL) {
+        setRemoteLoadingMessage(
+          t('contacts.addContactsHalfModal.profileImage'),
+        );
+        await getCachedProfileImage(newContact.uuid);
+      }
 
       if (!isFocused.current) {
         console.log('Page is not focused, do not navigate');
@@ -413,6 +439,8 @@ export function AddContactContent({
     ? 'address'
     : isSearching
     ? 'loading'
+    : searchErrorKey
+    ? 'searchError'
     : users.length
     ? 'results'
     : noUserProfiles
@@ -473,6 +501,20 @@ export function AddContactContent({
               sub={t('contacts.addContactsHalfModal.noProfilesHint')}
             />
           </View>
+        </AnimatedStep>
+
+        <AnimatedStep active={step === 'searchError'} direction={1} fadeOnly>
+          <CustomScrollView
+            contentContainerStyle={styles.searchError}
+            keyboardShouldPersistTaps="handled"
+          >
+            <EmptyState
+              icon={'WifiOff'}
+              title={t('contacts.addContactsHalfModal.searchError')}
+              sub={t(searchErrorKey)}
+              onRetry={() => handleSearch(searchInput)}
+            />
+          </CustomScrollView>
         </AnimatedStep>
 
         <AnimatedStep active={step === 'results'} direction={1} fadeOnly>
@@ -600,6 +642,7 @@ const styles = StyleSheet.create({
   steps: { flex: 1 },
   hint: { marginTop: 56 },
   noMatch: { marginTop: 40 },
+  searchError: { paddingVertical: 12 },
   sectionHeader: { marginTop: 20 },
   results: { flexShrink: 1 },
   address: { flex: 1, marginTop: 20 },

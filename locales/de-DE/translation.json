@@ -1589,6 +1589,7 @@
       "loadingMessage": "Kontakt wird gesucht…",
       "profileImage": "Profilbild wird geladen…",
       "blitzUsers": "Blitz-Nutzer",
+      "searchError": "Suche fehlgeschlagen",
       "noProfilesHint": "Prüfen Sie die Schreibweise oder suchen Sie nach ihrer Lightning-Adresse.",
       "lightningAddress": "Lightning-Adresse",
       "noName": "Kein Name festgelegt",
@@ -1721,6 +1722,7 @@
         "theySentYou": "{{name}} hat Ihnen gesendet",
         "youPaid": "Sie haben {{name}} bezahlt",
         "paymentFrom": "Zahlung von {{name}}",
+        "youRequested": "Sie haben {{amount}} angefordert",
         "waitingToArrive": "Wartet auf Eingang"
       },
       "viewAllGiftCards": {

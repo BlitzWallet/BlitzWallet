@@ -79,7 +79,11 @@ jest.mock(
   '../../app/components/admin/homeComponents/sendBitcoin/functions/paymentValidation',
   () => ({
     __esModule: true,
-    default: () => ({ canProceed: true, isValid: true }),
+    default: () => ({
+      canProceed: true,
+      isValid: true,
+      getErrorMessage: () => 'no amount',
+    }),
   }),
 );
 jest.mock('../../app/hooks/useCurrencyDisplay', () => ({
@@ -212,4 +216,15 @@ test('a request typed in sats carries no fiat amount', async () => {
   const { submit } = await setup();
   await submit();
   expect(sent(0)).not.toHaveProperty('requestedFiat');
+});
+
+test('a request for nothing cannot go on', async () => {
+  const { result, setAmount, submit } = await setup();
+  expect(result.current.canReview).toBe(true);
+  for (const amount of ['0', '0.', '0.00', '']) {
+    await setAmount(amount);
+    expect(result.current.canReview).toBe(false);
+  }
+  expect((await submit()).didWork).toBe(false);
+  expect(mockPublish).not.toHaveBeenCalled();
 });

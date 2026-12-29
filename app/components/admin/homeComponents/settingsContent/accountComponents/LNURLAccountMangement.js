@@ -5,7 +5,10 @@ import { useGlobalContextProvider } from '../../../../../../context-store/contex
 import { copyToClipboard } from '../../../../../functions';
 import CustomButton from '../../../../../functions/CustomElements/button';
 import { useTranslation } from 'react-i18next';
-import { CONTENT_KEYBOARD_OFFSET } from '../../../../../constants';
+import {
+  CONTENT_KEYBOARD_OFFSET,
+  MAIN_ACCOUNT_UUID,
+} from '../../../../../constants';
 import { useNavigation } from '@react-navigation/native';
 import QrCard from '../../../../../functions/CustomElements/redesign/QrCard';
 import TextButton from '../../../../../functions/CustomElements/redesign/TextButton';
@@ -32,7 +35,9 @@ export default function LNURLAccountMangement({
     return entry ? entry[0] : null;
   }, [masterInfoObject.accountsLnurl, account?.uuid]);
 
-  const isMain = !accountsLnurlId;
+  // Not "has no entry": a failed registry write takes a sub-account's entry away
+  // again, and this sheet would then share and change main's address.
+  const isMain = account?.uuid === MAIN_ACCOUNT_UUID;
 
   const handleCopy = useCallback(() => {
     if (!lnurlAddress) return;
@@ -70,7 +75,7 @@ export default function LNURLAccountMangement({
         }
         size={'regular'}
       />
-      {!masterInfoObject.bitcoinOnlyMode && (
+      {!masterInfoObject.bitcoinOnlyMode && (isMain || accountsLnurlId) && (
         <TextButton
           align="center"
           text={t('wallet.halfModal.changeReceiveCurrency')}

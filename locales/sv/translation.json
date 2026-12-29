@@ -1589,6 +1589,7 @@
       "loadingMessage": "Söker efter kontakt...",
       "profileImage": "Laddar profilbild...",
       "blitzUsers": "Blitz-användare",
+      "searchError": "Det gick inte att söka",
       "noProfilesHint": "Kontrollera stavningen eller sök efter deras Lightning-adress.",
       "lightningAddress": "Lightning-adress",
       "noName": "Inget namn angett",
@@ -1721,6 +1722,7 @@
         "theySentYou": "{{name}} skickade till dig",
         "youPaid": "Du betalade {{name}}",
         "paymentFrom": "Betalning från {{name}}",
+        "youRequested": "Du begärde {{amount}}",
         "waitingToArrive": "Väntar på att komma fram"
       },
       "viewAllGiftCards": {

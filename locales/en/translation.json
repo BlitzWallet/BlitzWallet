@@ -1589,6 +1589,7 @@
       "loadingMessage": "Looking up contact...",
       "profileImage": "Loading profile photo...",
       "blitzUsers": "Blitz users",
+      "searchError": "Couldn’t search",
       "noProfilesHint": "Check the spelling, or search their Lightning address.",
       "lightningAddress": "Lightning address",
       "noName": "No name set",
@@ -1721,6 +1722,7 @@
         "youPaid": "You paid {{name}}",
         "send": "Send",
         "paymentFrom": "Payment from {{name}}",
+        "youRequested": "You requested {{amount}}",
         "waitingToArrive": "Waiting to arrive"
       },
       "viewAllGiftCards": {

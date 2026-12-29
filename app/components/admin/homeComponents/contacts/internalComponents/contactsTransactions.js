@@ -194,7 +194,9 @@ const ConfirmedOrSentTransaction = React.memo(
     );
 
     const sign =
-      didDeclinePayment || masterInfoObject.userBalanceDenomination === 'hidden'
+      didDeclinePayment ||
+      isPendingRequest ||
+      masterInfoObject.userBalanceDenomination === 'hidden'
         ? ''
         : isOutgoingPayment
         ? '-'
@@ -549,6 +551,7 @@ export default function ContactsTransactionItem(props) {
         selectedContact,
         txParsed,
         amount: requestAmount,
+        isWaitingToArrive: !!claim && !claim.checking && !claim.received,
         timestamp: transaction.timestamp,
       });
     }
@@ -558,6 +561,7 @@ export default function ContactsTransactionItem(props) {
     txParsed,
     selectedContact,
     requestAmount,
+    claim,
     transaction.timestamp,
   ]);
 

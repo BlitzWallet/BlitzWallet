@@ -1589,6 +1589,7 @@
       "loadingMessage": "Mingi seet jokkoo bi...",
       "profileImage": "Mingi yeb nataalu profil bi...",
       "blitzUsers": "Jëfandikukat Blitz",
+      "searchError": "Mënunu seet",
       "noProfilesHint": "Xool mbind mi, walla seet seen adreesu Lightning.",
       "lightningAddress": "Adreesu Lightning",
       "noName": "Tur dencuñu ko",
@@ -1721,6 +1722,7 @@
         "youPaid": "Fey nga {{name}}",
         "send": "Yónnee",
         "paymentFrom": "Fey bu jóge ci {{name}}",
+        "youRequested": "Laaj nga {{amount}}",
         "waitingToArrive": "Mungiy xaar mu agsi"
       },
       "viewAllGiftCards": {

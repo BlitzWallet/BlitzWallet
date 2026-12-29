@@ -1603,6 +1603,7 @@
       "loadingMessage": "Поиск контакта...",
       "profileImage": "Загрузка фото профиля...",
       "blitzUsers": "Пользователи Blitz",
+      "searchError": "Не удалось выполнить поиск",
       "noProfilesHint": "Проверьте написание или найдите их Lightning-адрес.",
       "lightningAddress": "Lightning-адрес",
       "noName": "Имя не задано",
@@ -1735,6 +1736,7 @@
         "theySentYou": "{{name}} отправил вам",
         "youPaid": "Вы заплатили {{name}}",
         "paymentFrom": "Платёж от {{name}}",
+        "youRequested": "Вы запросили {{amount}}",
         "waitingToArrive": "Ожидает поступления"
       },
       "viewAllGiftCards": {

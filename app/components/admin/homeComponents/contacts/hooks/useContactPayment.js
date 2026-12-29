@@ -705,7 +705,9 @@ export default function useContactPayment({
   ]);
 
   const canProceed =
-    paymentType === 'request' ? !!amountValue : paymentValidation.canProceed;
+    paymentType === 'request'
+      ? convertedSendAmount > 0
+      : paymentValidation.canProceed;
   const lnurlBoundsReady = !selectedContact?.isLNURL || Boolean(lnurlPayData);
   const canReview =
     canProceed &&

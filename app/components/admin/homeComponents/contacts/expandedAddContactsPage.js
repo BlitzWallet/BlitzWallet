@@ -145,8 +145,11 @@ export default function ExpandedAddContactsPage(props) {
   }, [decodedAddedContacts, newContact]);
 
   const isContactAdded = !!selectedContact;
-  const imageData = cache[newContact?.uuid];
-  const contactTransactions = contactsMessags[newContact?.uuid]?.messages || [];
+
+  const shownContact = selectedContact || newContact;
+  const imageData = cache[shownContact?.uuid];
+  const contactTransactions =
+    contactsMessags[shownContact?.uuid]?.messages || [];
 
   // Memoize back handler
   const handleBack = useMemo(() => {
@@ -177,7 +180,7 @@ export default function ExpandedAddContactsPage(props) {
           scrollEnabled={isContactAdded && !!contactTransactions.length}
         >
           <SharedHeader
-            selectedContact={newContact}
+            selectedContact={shownContact}
             imageData={imageData}
             isContactAdded={isContactAdded}
           />

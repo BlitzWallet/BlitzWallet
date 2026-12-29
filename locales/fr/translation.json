@@ -119,7 +119,7 @@
     "recover": "Récupérer",
     "search": "Recherche",
     "review": "Révision",
-    "loadMore": "En savoir plus",
+    "loadMore": "Afficher plus",
     "invoice": "Facture",
     "annonName": "Utilisateur anonyme",
     "claim": "Réclamation",
@@ -1589,6 +1589,7 @@
       "loadingMessage": "Recherche du contact...",
       "profileImage": "Chargement de la photo de profil...",
       "blitzUsers": "Utilisateurs Blitz",
+      "searchError": "Recherche impossible",
       "noProfilesHint": "Vérifiez l'orthographe ou recherchez son adresse Lightning.",
       "lightningAddress": "Adresse Lightning",
       "noName": "Aucun nom défini",
@@ -1721,6 +1722,7 @@
         "theySentYou": "{{name}} vous a envoyé",
         "youPaid": "Vous avez payé {{name}}",
         "paymentFrom": "Paiement de {{name}}",
+        "youRequested": "Vous avez demandé {{amount}}",
         "waitingToArrive": "En attente de réception"
       },
       "viewAllGiftCards": {

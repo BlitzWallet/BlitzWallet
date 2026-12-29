@@ -110,19 +110,22 @@ export default function EditAccountPage(props) {
   const isMainAccount = accountInformation.uuid === MAIN_ACCOUNT_UUID;
 
   // Per-account Lightning address, once the registry sync has published this
-  // account's entry (main/child accounts have no entry → no row).
+  // account's entry. Only the main account uses the plain address: showing it for
+  // an account without an entry (yet) would send its payments to main.
   const lnurlAddress = useMemo(() => {
     const uniqueName = globalContactsInformation?.myProfile?.uniqueName;
     if (!uniqueName) return null; // no profile name yet → hide the row
     const entry = Object.entries(masterInfoObject.accountsLnurl || {}).find(
       ([, v]) => v.uuid === accountInformation.uuid,
     );
-    if (!entry) return `${uniqueName}@blitzwalletapp.com`;
+    if (!entry)
+      return isMainAccount ? `${uniqueName}@blitzwalletapp.com` : null;
     return `${uniqueName}-${entry[0]}@blitzwalletapp.com`;
   }, [
     globalContactsInformation,
     masterInfoObject.accountsLnurl,
     accountInformation.uuid,
+    isMainAccount,
   ]);
 
   const username = lnurlAddress?.split('@')?.[0];
