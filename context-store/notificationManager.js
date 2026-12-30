@@ -42,6 +42,8 @@ export const NOTIFICATION_SERVICES = [
 ];
 
 const REGISTER_TIMEOUT_MS = 15000;
+// How often a push registration that looks fine is checked anyway.
+const VERIFY_REGISTRATION_MS = 24 * 60 * 60 * 1000;
 
 const PERMISSION_REQUEST = {
   ios: {
@@ -57,11 +59,16 @@ const PushNotificationContext = createContext({});
 
 // Provider component
 export const PushNotificationProvider = ({ children }) => {
-  const { masterInfoObject, toggleMasterInfoObject, toggleNWCInformation } =
-    useGlobalContextProvider();
+  const {
+    masterInfoObject,
+    toggleMasterInfoObject,
+    toggleNWCInformation,
+    resendNWCRegistration,
+  } = useGlobalContextProvider();
   const { contactsPrivateKey } = useKeysContext();
   const { appState, didGetToHomepage } = useAppStatus();
   const isSyncingRef = useRef(false);
+  const verifiedAtRef = useRef(0); // per launch: starts unverified
   const [isRegisteringPush, setIsRegisteringPush] = useState(false);
   const pushNotificationData = masterInfoObject?.pushNotifications;
 
@@ -158,7 +165,7 @@ export const PushNotificationProvider = ({ children }) => {
 
   // Saves push settings and mirrors the copy the NWC backend gates on.
   const savePushNotificationSettings = useCallback(
-    newObject => {
+    async newObject => {
       toggleMasterInfoObject({ pushNotifications: newObject });
 
       const nwcPushEnabled = !!(
@@ -171,7 +178,7 @@ export const PushNotificationProvider = ({ children }) => {
         newObject.hash !== nwcPush?.hash ||
         nwcPushEnabled !== nwcPush?.isEnabled
       ) {
-        toggleNWCInformation({
+        await toggleNWCInformation({
           pushNotifications: {
             hash: newObject.hash,
             platform: newObject.platform,
@@ -183,6 +190,10 @@ export const PushNotificationProvider = ({ children }) => {
     },
     [masterInfoObject.NWC, toggleMasterInfoObject, toggleNWCInformation],
   );
+  // For the sync below, which awaits the network first: NWC data may change
+  // meanwhile, and saving through an old closure would write it back.
+  const saveRef = useRef(savePushNotificationSettings);
+  saveRef.current = savePushNotificationSettings;
 
   // The OS notification permission is the master switch: isEnabled mirrors
   // it so backends stop sending when the user turns notifications off.
@@ -200,30 +211,35 @@ export const PushNotificationProvider = ({ children }) => {
         permissionSynced: true,
       };
 
-      if (
+      const needsToken =
         granted &&
-        (!pushNotificationData.isEnabled || !pushNotificationData.hash)
-      ) {
-        // Usually ~1s (APNs/FCM token + one POST to Expo). Expo's fetch has no
-        // timeout, so cap it: a hung request would keep the screen loading and
-        // block every later sync behind isSyncingRef.
+        (!pushNotificationData.isEnabled || !pushNotificationData.hash);
+
+      const verify =
+        granted &&
+        !needsToken &&
+        Date.now() - verifiedAtRef.current > VERIFY_REGISTRATION_MS;
+      let verified = false;
+
+      if (verify) {
+        const response = await registerWithTimeout();
+        const checked =
+          response.didWork &&
+          (await checkAndSavePushNotificationToDatabase(response.token));
+        // On failure keep what is saved and check again on the next foreground.
+        if (checked?.didWork) {
+          verified = true;
+          verifiedAtRef.current = Date.now();
+          if (checked.shouldUpdate) {
+            const { hash, key, platform } = checked.data;
+            Object.assign(newObject, { hash, key, platform });
+          }
+        }
+      }
+
+      if (needsToken) {
         setIsRegisteringPush(true);
-        let timer;
-        const response = await Promise.race([
-          registerForPushNotificationsAsync(),
-          new Promise(resolve => {
-            timer = setTimeout(
-              () =>
-                resolve({
-                  didWork: false,
-                  error: `Push registration timed out after ${
-                    REGISTER_TIMEOUT_MS / 1000
-                  } seconds`,
-                }),
-              REGISTER_TIMEOUT_MS,
-            );
-          }),
-        ]).finally(() => clearTimeout(timer));
+        const response = await registerWithTimeout();
         if (!response.didWork) return response;
         const checkResponse = await checkAndSavePushNotificationToDatabase(
           response.token,
@@ -250,7 +266,12 @@ export const PushNotificationProvider = ({ children }) => {
       }
 
       if (JSON.stringify(newObject) !== JSON.stringify(pushNotificationData))
-        savePushNotificationSettings(newObject);
+        await saveRef.current(newObject);
+      if (verified) {
+        resendNWCRegistration().catch(err =>
+          console.log('Error resending NWC registration', err),
+        );
+      }
       return { didWork: true };
     } catch (err) {
       console.log('Error syncing push notification permission', err);
@@ -263,7 +284,7 @@ export const PushNotificationProvider = ({ children }) => {
     pushNotificationData,
     contactsPrivateKey,
     checkAndSavePushNotificationToDatabase,
-    savePushNotificationSettings,
+    resendNWCRegistration,
   ]);
 
   // Re-sync on every foreground; covers returning from the OS settings app.
@@ -353,6 +374,25 @@ export const PushNotificationProvider = ({ children }) => {
     </PushNotificationContext.Provider>
   );
 };
+
+async function registerWithTimeout() {
+  let timer;
+  return Promise.race([
+    registerForPushNotificationsAsync(),
+    new Promise(resolve => {
+      timer = setTimeout(
+        () =>
+          resolve({
+            didWork: false,
+            error: `Push registration timed out after ${
+              REGISTER_TIMEOUT_MS / 1000
+            } seconds`,
+          }),
+        REGISTER_TIMEOUT_MS,
+      );
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
 
 async function registerForPushNotificationsAsync() {
   try {

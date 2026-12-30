@@ -17,6 +17,8 @@ const MAX_ATTEMPTS = 3;
 // A native handler (iOS NSE ~30 s, Android service) that has held a claim this
 // long without finishing was killed; its raw event is still in nwc_handoff.
 const NATIVE_LEASE_MS = 60 * 1000;
+// Longer than any handler works on a payment (JS send timeout, native deadlines).
+const BUDGET_HOLD_SETTLE_MS = 2 * 60 * 1000;
 
 class EventLedger {
   constructor() {
@@ -79,10 +81,25 @@ class EventLedger {
 
     // Raw events a native handler claimed. Native deletes its row once the
     // event is done/failed; rows left behind are handed to this JS handler.
+    // A payload with a `response` key is a finished request whose signed
+    // response still has to reach the relay: publish it, never redo the work.
     await this.db.execAsync(`
       CREATE TABLE IF NOT EXISTS nwc_handoff (
         event_id TEXT PRIMARY KEY NOT NULL,
         payload TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      );
+    `);
+
+    // Budget reserved by payments that have no final outcome yet. Without it a
+    // payment whose outcome was unclear keeps its share of the budget for good.
+    await this.db.execAsync(`
+      CREATE TABLE IF NOT EXISTS nwc_budget_holds (
+        payment_hash TEXT PRIMARY KEY NOT NULL,
+        invoice TEXT NOT NULL,
+        account_pubkey TEXT NOT NULL,
+        window_start INTEGER NOT NULL,
+        held_msat INTEGER NOT NULL,
         created_at INTEGER NOT NULL
       );
     `);
@@ -100,6 +117,7 @@ class EventLedger {
         DROP TABLE IF EXISTS handled_events;
         DROP TABLE IF EXISTS nwc_ledger_state;
         DROP TABLE IF EXISTS nwc_handoff;
+        DROP TABLE IF EXISTS nwc_budget_holds;
       `);
       await this.createTables();
       console.log('NWC event ledger reset completed successfully');
@@ -199,16 +217,55 @@ class EventLedger {
          WHERE account_pubkey = ? AND status = 'done'
          AND method IN (${placeholders})
          AND processed_at > ?`,
-        [
-          accountPubkey,
-          ...NWC_READ_METHODS,
-          now - NWC_BURST_WINDOW_MS,
-        ],
+        [accountPubkey, ...NWC_READ_METHODS, now - NWC_BURST_WINDOW_MS],
       );
       return Number(Object.values(row ?? {})[0] ?? 0);
     } catch (error) {
       console.error('Failed to count recent NWC reads:', accountPubkey, error);
       return 0;
+    }
+  }
+
+  // Keeps a finished request's signed response until it is delivered. Same row
+  // and shape in the native handlers. Returns whether it was stored.
+  async saveResponse(event, response, now) {
+    try {
+      await this.ensureInitialized();
+      await this.db.runAsync(
+        `INSERT OR REPLACE INTO nwc_handoff (event_id, payload, created_at)
+         VALUES (?, ?, ?)`,
+        [event.id, JSON.stringify({ ...event, response }), now],
+      );
+      return true;
+    } catch (error) {
+      console.error('Failed to save NWC response:', event.id, error);
+      return false;
+    }
+  }
+
+  // The undelivered response of a request that already ran, or null. Throws if
+  // storage is unreadable: running the request again could repeat its effects.
+  async getSavedResponse(eventId) {
+    await this.ensureInitialized();
+    const row = await this.db.getFirstAsync(
+      'SELECT payload FROM nwc_handoff WHERE event_id = ?',
+      [eventId],
+    );
+    return row ? JSON.parse(row.payload).response ?? null : null;
+  }
+
+  // Leaves a saved response to the next drain (app start / foreground, or the
+  // next push in the native handlers).
+  async markUndelivered(eventId, now) {
+    await this.ensureInitialized();
+
+    try {
+      await this.db.runAsync(
+        "UPDATE handled_events SET status = 'handoff', processed_at = ? WHERE event_id = ?",
+        [now, eventId],
+      );
+    } catch (error) {
+      console.error('Failed to mark event undelivered:', eventId, error);
     }
   }
 
@@ -335,7 +392,14 @@ class EventLedger {
       `UPDATE nwc_ledger_state SET budget_sent_msat = budget_sent_msat + ?
        WHERE account_pubkey = ? AND window_start = ?
        AND (? IS NULL OR budget_sent_msat + ? <= ?)`,
-      [amountMsat, accountPubkey, windowStart, limitMsat, amountMsat, limitMsat],
+      [
+        amountMsat,
+        accountPubkey,
+        windowStart,
+        limitMsat,
+        amountMsat,
+        limitMsat,
+      ],
     );
     return reserved.changes > 0 ? windowStart : null;
   }
@@ -350,6 +414,63 @@ class EventLedger {
       `UPDATE nwc_ledger_state SET budget_sent_msat = MAX(0, budget_sent_msat + ?)
        WHERE account_pubkey = ? AND window_start = ?`,
       [deltaMsat, accountPubkey, windowStart],
+    );
+  }
+
+  // Ties a reservation to its payment, before sending, so whoever learns the
+  // outcome (this run, a later one, another process) can settle it. Only for
+  // the owner of the payment_hash claim: a hold still there belongs to an
+  // attempt that failed (lookup_invoice may have found out), so release it.
+  async holdBudget({
+    paymentHash,
+    invoice,
+    accountPubkey,
+    windowStart,
+    heldMsat,
+    now,
+  }) {
+    await this.settleBudget(paymentHash, 0);
+
+    await this.db.runAsync(
+      `INSERT OR REPLACE INTO nwc_budget_holds
+       (payment_hash, invoice, account_pubkey, window_start, held_msat, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [paymentHash, invoice, accountPubkey, windowStart, heldMsat, now],
+    );
+  }
+
+  // Ends a payment's reservation at what it really cost: 0 = nothing was paid,
+  // null = the reserved amount. Only the caller that removes the hold adjusts
+  // the budget, so it is never given back twice.
+  async settleBudget(paymentHash, actualMsat) {
+    await this.ensureInitialized();
+
+    const hold = await this.db.getFirstAsync(
+      'SELECT * FROM nwc_budget_holds WHERE payment_hash = ?',
+      [paymentHash],
+    );
+    if (!hold) return;
+    const removed = await this.db.runAsync(
+      'DELETE FROM nwc_budget_holds WHERE payment_hash = ? AND created_at = ?',
+      [paymentHash, hold.created_at],
+    );
+    if (removed.changes > 0) {
+      await this.adjustSpend(
+        hold.account_pubkey,
+        hold.window_start,
+        (actualMsat ?? hold.held_msat) - hold.held_msat,
+      );
+    }
+  }
+
+  // Holds old enough that the run that made them is over.
+  async getOpenHolds(now) {
+    await this.ensureInitialized();
+
+    return await this.db.getAllAsync(
+      `SELECT payment_hash, invoice, created_at FROM nwc_budget_holds
+       WHERE created_at < ? ORDER BY created_at DESC LIMIT 10`,
+      [now - BUDGET_HOLD_SETTLE_MS],
     );
   }
 }

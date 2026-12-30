@@ -1,11 +1,12 @@
 import BreezSdkSpark
+import CryptoKit
 import Foundation
 
 // Thin Breez Spark adapter for the NWC methods. Server mode: no background
 // sync/claim/optimization tasks, the handler drives sync explicitly, so a short
 // extension run stays cheap. Same seed + derivation as the JS Spark SDK
 // (m/8797555'/1' on mainnet), so this is the user's existing NWC wallet.
-final class NwcWallet {
+final class NwcWallet: @unchecked Sendable {
   private let sdk: BreezSdk
 
   private init(sdk: BreezSdk) { self.sdk = sdk }
@@ -22,17 +23,32 @@ final class NwcWallet {
     config.useDefaultExternalInputParsers = false
     try FileManager.default.createDirectory(
       at: storageDirectory, withIntermediateDirectories: true)
-    let sdk = try await BreezSdkSpark.connect(
-      request: ConnectRequest(
-        config: config, seed: .mnemonic(mnemonic: mnemonic, passphrase: nil),
-        storageDir: storageDirectory.path))
-    let wallet = NwcWallet(sdk: sdk)
-    try await wallet.sync()
-    return wallet
+    // What BreezSdkSpark.connect does, plus the saved logins.
+    let builder = SdkBuilder(config: config, seed: .mnemonic(mnemonic: mnemonic, passphrase: nil))
+    await builder.withDefaultStorage(storageDir: storageDirectory.path)
+    await builder.withSessionStore(
+      sessionStore: NwcSessions(
+        file: storageDirectory.deletingLastPathComponent().appendingPathComponent("nwc_sessions"),
+        mnemonic: mnemonic))
+    return NwcWallet(sdk: try await builder.build())
   }
 
   // Also claims incoming transfers, so a paid invoice shows up as completed.
-  func sync() async throws { _ = try await sdk.syncWallet(request: SyncWalletRequest()) }
+  // Two ways Breez reports a sync wrongly for our purpose:
+  //  - a failed wallet sync resolves normally, with lastSyncError set;
+  //  - syncWallet also collects unilateral-exit backup data and throws when that
+  //    fails, although the wallet itself is already up to date.
+  func sync() async throws {
+    let started = UInt64(NwcClock.nowSeconds)
+    do {
+      if try await sdk.syncWallet(request: SyncWalletRequest()).lastSyncError != nil {
+        throw NwcError.handOff("wallet sync failed")
+      }
+    } catch {
+      let info = try await sdk.getInfo(request: GetInfoRequest(ensureSynced: false))
+      guard info.lastSyncError == nil, let at = info.lastSyncedAt, at >= started else { throw error }
+    }
+  }
 
   func disconnect() async { try? await sdk.disconnect() }
 
@@ -79,6 +95,14 @@ final class NwcWallet {
     ).payment
   }
 
+  // Asks the Spark operators about our payment of `invoice`, without a sync.
+  // They see every NWC send, since those never use a direct Spark transfer.
+  // status is nil when this wallet never started one.
+  func sendStatus(invoice: String) async throws -> FetchLightningSendStatusResponse {
+    try await sdk.fetchLightningSendStatus(
+      request: FetchLightningSendStatusRequest(invoice: invoice))
+  }
+
   func payments(offset: UInt32, limit: UInt32, from: UInt64?, until: UInt64?, type: PaymentType?)
     async throws -> [Payment]
   {
@@ -95,6 +119,57 @@ final class NwcWallet {
       request: ListPaymentsRequest(
         paymentDetailsFilter: [.lightning(htlcStatus: nil)], limit: 100)
     ).payments.first { $0.lightning?.htlcDetails.paymentHash == paymentHash }
+  }
+}
+
+// Logins to the Spark operators and service provider, kept between processes.
+// Breez keeps them in memory only, so every push logged in to each of them again.
+// They last minutes, and Breez logs in again by itself when one expired or was
+// refused. Encrypted with a key from the seed: useless without the wallet, and
+// unreadable (so ignored) once the wallet changes.
+final class NwcSessions: SessionStore, @unchecked Sendable {
+  private struct Saved: Codable {
+    let token: String
+    let expiration: UInt64
+    let refresh: String?
+    let refreshExpiration: UInt64?
+  }
+
+  private let lock = NSLock()
+  private let file: URL
+  private let key: [UInt8]
+  private var sessions: [String: Saved]
+
+  init(file: URL, mnemonic: String) {
+    self.file = file
+    key = [UInt8](SHA256.hash(data: Data("blitz-nwc-sessions:\(mnemonic)".utf8)))
+    sessions =
+      (try? JSONDecoder().decode(
+        [String: Saved].self,
+        from: Data(
+          NwcCrypto.nip44Decrypt(String(contentsOf: file, encoding: .utf8), conversationKey: key)
+            .utf8))) ?? [:]
+  }
+
+  func getSession(serviceIdentityKey: PublicKey) async throws -> Session {
+    guard let saved = lock.withLock({ sessions[serviceIdentityKey] }) else {
+      throw SessionStoreError.NotFound
+    }
+    return Session(
+      token: saved.token, expiration: saved.expiration, refreshToken: saved.refresh,
+      refreshTokenExpiration: saved.refreshExpiration)
+  }
+
+  func setSession(serviceIdentityKey: PublicKey, session: Session) async throws {
+    lock.withLock {
+      sessions[serviceIdentityKey] = Saved(
+        token: session.token, expiration: session.expiration, refresh: session.refreshToken,
+        refreshExpiration: session.refreshTokenExpiration)
+      // Only a cache: if it cannot be written, the next push logs in again.
+      guard let json = try? JSONEncoder().encode(sessions) else { return }
+      try? NwcCrypto.nip44Encrypt(String(decoding: json, as: UTF8.self), conversationKey: key)
+        .write(to: file, atomically: true, encoding: .utf8)
+    }
   }
 }
 

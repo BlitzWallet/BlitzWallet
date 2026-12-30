@@ -153,6 +153,11 @@ class NwcLedger(context: Context) : AutoCloseable {
       """CREATE TABLE IF NOT EXISTS nwc_handoff (
         event_id TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL, created_at INTEGER NOT NULL)""",
     )
+    execSQL(
+      """CREATE TABLE IF NOT EXISTS nwc_budget_holds (
+        payment_hash TEXT PRIMARY KEY NOT NULL, invoice TEXT NOT NULL, account_pubkey TEXT NOT NULL,
+        window_start INTEGER NOT NULL, held_msat INTEGER NOT NULL, created_at INTEGER NOT NULL)""",
+    )
   }
 
   // Claim + keep the raw event so the JS handler can recover it if this process
@@ -205,6 +210,43 @@ class NwcLedger(context: Context) : AutoCloseable {
       db.execSQL("DELETE FROM nwc_handoff WHERE event_id = ?", arrayOf(eventId))
     }
   }
+
+  // Keeps a finished request's signed response until it is delivered, in the
+  // event's own recovery row. Whoever picks that row up next (this handler, JS)
+  // publishes the response instead of running the request again. Same shape as
+  // eventLedger.js saveResponse. false = not stored.
+  fun saveResponse(eventId: String, payload: String): Boolean = runCatching {
+    db.compileStatement("UPDATE nwc_handoff SET payload = ? WHERE event_id = ?").use {
+      it.bindString(1, payload)
+      it.bindString(2, eventId)
+      it.executeUpdateDelete() > 0
+    }
+  }.getOrDefault(false)
+
+  // Undelivered responses of recent requests, each taken by exactly one caller.
+  fun takeUndelivered(now: Long): List<Pair<String, JSONObject>> = runCatching {
+    val rows = mutableListOf<Pair<String, JSONObject>>()
+    db.rawQuery(
+      """SELECT h.event_id, h.payload FROM nwc_handoff h
+      JOIN handled_events e ON e.event_id = h.event_id
+      WHERE e.status = 'handoff' AND h.created_at > ?""",
+      arrayOf((now - 300_000).toString()),
+    ).use {
+      while (it.moveToNext()) {
+        val response = runCatching { JSONObject(it.getString(1)).optJSONObject("response") }.getOrNull()
+        if (response != null) rows += it.getString(0) to response
+      }
+    }
+    rows.filter { (id, _) ->
+      db.compileStatement(
+        "UPDATE handled_events SET status = 'processing', processed_at = ? WHERE event_id = ? AND status = 'handoff'",
+      ).use {
+        it.bindLong(1, now)
+        it.bindString(2, id)
+        it.executeUpdateDelete() > 0
+      }
+    }
+  }.getOrDefault(emptyList())
 
   // Give the event to the JS handler (it claims 'handoff' rows).
   fun handOff(eventId: String) = runCatching {
@@ -274,6 +316,42 @@ class NwcLedger(context: Context) : AutoCloseable {
       arrayOf<Any?>(deltaMsat, account, windowStart),
     )
   }
+
+  // eventLedger.js holdBudget: ties a reservation to its payment, before
+  // sending, so whoever learns the outcome can settle it. Releases the hold of
+  // an earlier failed attempt first.
+  fun holdBudget(paymentHash: String, invoice: String, account: String, windowStart: Long, heldMsat: Long, now: Long) {
+    settleBudget(paymentHash, 0)
+    db.execSQL(
+      """INSERT OR REPLACE INTO nwc_budget_holds
+      (payment_hash, invoice, account_pubkey, window_start, held_msat, created_at) VALUES (?, ?, ?, ?, ?, ?)""",
+      arrayOf<Any?>(paymentHash, invoice, account, windowStart, heldMsat, now),
+    )
+  }
+
+  // eventLedger.js settleBudget: ends a payment's reservation at what it really
+  // cost (0 = nothing was paid, null = the reserved amount), exactly once.
+  fun settleBudget(paymentHash: String, actualMsat: Long?) {
+    db.transaction {
+      val (hold, held) = db.rawQuery(
+        "SELECT account_pubkey, window_start, held_msat FROM nwc_budget_holds WHERE payment_hash = ?",
+        arrayOf(paymentHash),
+      ).use {
+        if (!it.moveToFirst()) return@transaction
+        (it.getString(0) to it.getLong(1)) to it.getLong(2)
+      }
+      db.execSQL("DELETE FROM nwc_budget_holds WHERE payment_hash = ?", arrayOf(paymentHash))
+      adjustSpend(hold.first, hold.second, (actualMsat ?: held) - held)
+    }
+  }
+
+  // Holds old enough that the run that made them is over: hash, invoice, age.
+  fun openHolds(now: Long): List<Triple<String, String, Long>> =
+    db.rawQuery(
+      """SELECT payment_hash, invoice, created_at FROM nwc_budget_holds
+      WHERE created_at < ? ORDER BY created_at DESC LIMIT 10""",
+      arrayOf((now - 120_000).toString()),
+    ).use { buildList { while (it.moveToNext()) add(Triple(it.getString(0), it.getString(1), now - it.getLong(2))) } }
 
   override fun close() = db.close()
 }

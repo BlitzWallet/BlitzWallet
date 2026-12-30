@@ -23,6 +23,17 @@ const PRELOAD_TIMEOUT_MS = 12000;
 // Initiate context
 const GlobalContextManger = createContext(null);
 
+function sendNWCToBackend(data, publicKey) {
+  if (!data.accounts) return addDataToCollection(data, 'NWC', publicKey);
+  const accounts = Object.entries(data.accounts).map(([key, value]) => ({
+    [key]: {
+      permissions: value.permissions,
+      budgetSettings: value.budgetRenewalSettings,
+    },
+  }));
+  return addDataToCollection({ ...data, accounts }, 'NWC', publicKey);
+}
+
 const GlobalContextProvider = ({ children }) => {
   const { publicKey } = useKeysContext();
 
@@ -38,9 +49,11 @@ const GlobalContextProvider = ({ children }) => {
 
   const toggleNWCInformation = useCallback(
     async (newData, { waitForSync = false } = {}) => {
-      // Allways add push notification data if it doesn't exist in new Data
+      // Always add push notification data if it doesn't exist in new Data. Local
+      // NWC data may have none (reinstall, restore) while the backend still
+      // holds the previous install's token, so a new connection must send it.
       if (
-        masterInfoObject?.NWC?.pushNotifications &&
+        masterInfoObject?.pushNotifications?.hash &&
         !newData.pushNotifications
       ) {
         newData.pushNotifications = {
@@ -84,27 +97,21 @@ const GlobalContextProvider = ({ children }) => {
         },
       }));
 
-      let formattedNewData = newData;
-      if (newData.accounts) {
-        formattedNewData = {
-          ...newData,
-          accounts: Object.entries(newData.accounts).map(([key, value]) => ({
-            [key]: {
-              permissions: value.permissions,
-              budgetSettings: value.budgetRenewalSettings,
-            },
-          })),
-        };
-      }
-
       // Resolves only on server ack, so callers opt in: awaiting it offline
       // would hang their screen on a change already saved on the device.
-      const sync = addDataToCollection(formattedNewData, 'NWC', publicKey);
+      const sync = sendNWCToBackend(newData, publicKey);
       if (waitForSync) await sync;
       return true;
     },
-    [publicKey, masterInfoObject?.NWC],
+    [publicKey, masterInfoObject?.NWC, masterInfoObject?.pushNotifications],
   );
+
+  const resendNWCRegistration = useCallback(async () => {
+    const { accounts, pushNotifications } = await getNWCData();
+    if (!pushNotifications || !Object.keys(accounts || {}).length) return;
+    await sendNWCToBackend({ accounts, pushNotifications }, publicKey);
+  }, [publicKey]);
+
   const toggleMasterInfoObject = useCallback(
     async (newData, shouldSendToDb = true) => {
       if (newData.userSelectedLanguage) {
@@ -227,6 +234,7 @@ const GlobalContextProvider = ({ children }) => {
       setMasterInfoObject,
       masterInfoObject,
       toggleNWCInformation,
+      resendNWCRegistration,
       preloadedUserData,
       setPreLoadedUserData,
     }),
@@ -236,6 +244,7 @@ const GlobalContextProvider = ({ children }) => {
       masterInfoObject,
       setMasterInfoObject,
       toggleNWCInformation,
+      resendNWCRegistration,
       preloadedUserData,
       setPreLoadedUserData,
     ],

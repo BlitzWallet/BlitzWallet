@@ -326,6 +326,14 @@ function makeHandle(entry) {
       const res = await sdk.listPayments(req);
       return (res.payments || []).map(p => normalizePayment(p, true));
     },
+    // Asks the Spark operators, so it needs no sync. 'none' = this wallet never
+    // started a Lightning payment of the invoice (Breez leaves status unset).
+    async lightningSendOutcome(invoice) {
+      const res = await sdk.fetchLightningSendStatus({ invoice });
+      const known = Object.keys(STATUSES).find(s => STATUSES[s] === res.status);
+      if (!known && res.status != null) throw new Error('Unknown send status');
+      return { outcome: known ?? 'none', preimage: res.preimage };
+    },
     async getPayment(id) {
       try {
         const res = await sdk.getPayment({ paymentId: id });

@@ -83,6 +83,9 @@ export function normalizeInfo(info) {
     balanceSats: big(info.balanceSats),
     tokenBalances: tokens,
     recoverableFundsSats: big(info.recoverableFundsSats),
+    lastSyncError: info.lastSyncError,
+    lastSyncedAt:
+      info.lastSyncedAt != null ? Number(info.lastSyncedAt) : undefined,
   };
 }
 

@@ -45,6 +45,15 @@ private func restricted(_ method: String) -> [String: Any] {
   errorResponse(method, "RESTRICTED", "Requested service is not authorized")
 }
 
+private let publishUrl = URL(string: "https://api.getalby.com/nwc/publish")!
+
+private final class NwcFlag: @unchecked Sendable {
+  private let lock = NSLock()
+  private var value = false
+  var isSet: Bool { lock.withLock { value } }
+  func set() { lock.withLock { value = true } }
+}
+
 final class NwcHandler: @unchecked Sendable {
   // No wallet work or payment starts after this; leaves the OS limit room to
   // publish and hand off.
@@ -58,6 +67,9 @@ final class NwcHandler: @unchecked Sendable {
   private var expired = false
   private var ledger: NwcLedger?
   private var wallet: NwcWallet?
+  private var walletSynced = false
+  // A sync a payment started but does not wait for to the end.
+  private var syncing: Task<Bool, Never>?
 
   init(deadline: Date, hardDeadline: Date) {
     self.deadline = deadline
@@ -165,9 +177,30 @@ final class NwcHandler: @unchecked Sendable {
       claimed.append((event, account))
     }
     lock.withLock { queued = claimed.map { $0.0.id } }
+    // The wallet work leaves time to have the publish connection ready.
+    if !claimed.isEmpty { Self.preconnect() }
 
+    var notifications: [(payload: [String: Any], account: NwcAccount, client: String)] = []
     for (event, account) in claimed {
-      await process(event, account, config, ledger, invoices, &outcome)
+      if let payload = await process(event, account, config, ledger, invoices, &outcome) {
+        notifications.append((payload, account, event.clientPubKey))
+      }
+    }
+
+    // Best effort, after every response a client is waiting for.
+    for item in notifications {
+      await publishNotification(
+        item.payload, account: item.account, config: config, client: item.client)
+    }
+    // Responses an earlier push could not get out.
+    for item in ledger.takeUndelivered(now: NwcClock.nowMs) {
+      // One this push just failed to deliver goes back for the next one.
+      let justFailed = claimed.contains { $0.0.id == item.eventId }
+      if !justFailed, await publish(item.response, relay: config.relayUrl) {
+        ledger.finish(item.eventId, status: "done")
+      } else {
+        ledger.handOff(item.eventId)
+      }
     }
 
     if let method = outcome.notifyMethod, let account = outcome.notifyAccount,
@@ -176,6 +209,9 @@ final class NwcHandler: @unchecked Sendable {
       outcome.readCount = ledger.countRecentReads(account, now: NwcClock.nowMs)
     }
 
+    // Lets a sync that a payment did not wait for finish: it also claims incoming
+    // transfers, and must not be cut off by the extension stopping.
+    if let syncing { _ = try? await withTimeout(max(0.1, remaining)) { await syncing.value } }
     await wallet?.disconnect()
     nwcLog.log(
       "NWC native: done in \(Int(Date().timeIntervalSince(self.started) * 1000)) ms, handedOff=\(outcome.handedOff)"
@@ -183,17 +219,18 @@ final class NwcHandler: @unchecked Sendable {
     return outcome
   }
 
+  // Returns the NWC notification to publish once every response is out, if any.
   private func process(
     _ event: RawEvent, _ account: NwcAccount, _ config: NwcConfig, _ ledger: NwcLedger,
     _ invoices: NwcInvoices?, _ outcome: inout NwcOutcome
-  ) async {
-    guard dequeue(event.id) else { return }
+  ) async -> [String: Any]? {
+    guard dequeue(event.id) else { return nil }
     defer { _ = setCurrent(nil) }
 
     guard remaining > 0 else {
       ledger.handOff(event.id)
       outcome.handedOff = true
-      return
+      return nil
     }
 
     let clientKey = [UInt8](hex: event.clientPubKey) ?? []
@@ -211,7 +248,7 @@ final class NwcHandler: @unchecked Sendable {
     else {
       nwcLog.error("NWC native: undecryptable event \(event.id, privacy: .public)")
       ledger.finish(event.id, status: "failed")
-      return
+      return nil
     }
     let method = request["method"] as? String ?? ""
     let params = request["params"] as? [String: Any] ?? [:]
@@ -219,9 +256,19 @@ final class NwcHandler: @unchecked Sendable {
     let methodStart = Date()
 
     do {
-      let response = try await dispatch(method, params, event, account, config, ledger, invoices)
-      await respond(response, to: event, account: account, nip44: usesNip44, relay: config.relayUrl)
-      guard setCurrent(nil) else { return }
+      var response = try await dispatch(method, params, event, account, config, ledger, invoices)
+      let notification = response.removeValue(forKey: "notification") as? [String: Any]
+      let delivered = await respond(
+        response, to: event, account: account, ledger: ledger, nip44: usesNip44,
+        relay: config.relayUrl)
+      guard setCurrent(nil) else { return notification }
+      guard delivered else {
+        // Done, but the client does not know yet. The next push or app open
+        // republishes the stored response.
+        ledger.handOff(event.id)
+        outcome.handedOff = true
+        return notification
+      }
       ledger.finish(event.id, status: "done")
       // One notification per push: a later read must not hide (and silence) a
       // payment or invoice.
@@ -235,14 +282,16 @@ final class NwcHandler: @unchecked Sendable {
       nwcLog.log(
         "NWC native: \(method, privacy: .public) handled in \(Int(Date().timeIntervalSince(methodStart) * 1000)) ms"
       )
+      return notification
     } catch {
       nwcLog.error(
         "NWC native: \(method, privacy: .public) not completed: \(String(describing: error), privacy: .public)"
       )
       let (sending, isExpired) = lock.withLock { (current?.sending ?? false, expired) }
-      if isExpired { return }
+      if isExpired { return nil }
       if sending { ledger.abandon(event.id) } else { ledger.handOff(event.id) }
       outcome.handedOff = true
+      return nil
     }
   }
 
@@ -265,7 +314,7 @@ final class NwcHandler: @unchecked Sendable {
       ]
     case "get_balance":
       guard allowed["getBalance"] == true else { return restricted(method) }
-      let balance = try await connectedWallet(config).balanceSats()
+      let balance = try await syncedWallet(config).balanceSats()
       return ["result_type": method, "result": ["balance": Int64(balance) * 1000]]
     case "make_invoice":
       guard allowed["receivePayments"] == true else { return restricted(method) }
@@ -307,6 +356,59 @@ final class NwcHandler: @unchecked Sendable {
     nwcLog.log("NWC native: wallet ready in \(Int(Date().timeIntervalSince(start) * 1000)) ms")
     self.wallet = wallet
     return wallet
+  }
+
+  // For requests that read or spend the balance or look at payments; one sync
+  // covers the whole push. make_invoice needs none: the invoice comes from the
+  // Spark service provider and touches no wallet state.
+  private func syncedWallet(_ config: NwcConfig) async throws -> NwcWallet {
+    let wallet = try await connectedWallet(config)
+    if let syncing, try await withTimeout(remaining, { await syncing.value }) {
+      walletSynced = true
+    }
+    guard !walletSynced else { return wallet }
+    let start = Date()
+    try await withTimeout(remaining) {
+      // The radio may only just have woken up: retry once before giving up.
+      do { try await wallet.sync() } catch { try await wallet.sync() }
+    }
+    nwcLog.log("NWC native: wallet synced in \(Int(Date().timeIntervalSince(start) * 1000)) ms")
+    walletSynced = true
+    return wallet
+  }
+
+  // The fee quote, once the wallet can pay. Waits for no more of the sync than it
+  // needs: loading the balance is the first part, the rest is mostly history. The
+  // quote is fetched meanwhile, and the payment goes out as soon as the balance
+  // covers it. Anything unexpected waits for the full sync. The balance here only
+  // decides whether to wait; Breez decides whether the payment can be made.
+  private func readyToPay(
+    _ config: NwcConfig, _ wallet: NwcWallet, invoice: String, amountSats: Int64
+  ) async throws -> (PrepareSendPaymentResponse, feeSats: UInt64) {
+    if !walletSynced, syncing == nil {
+      syncing = Task { (try? await wallet.sync()) != nil }
+    }
+    let quote = try? await withTimeout(max(0.1, min(8, remaining))) {
+      try await wallet.prepare(invoice: invoice)
+    }
+    if let quote, !walletSynced, let syncing {
+      let done = NwcFlag()
+      Task {
+        _ = await syncing.value
+        done.set()
+      }
+      let needed = UInt64(amountSats) + quote.feeSats
+      while remaining > 0 {
+        // Read first: the sync's last change must not be missed.
+        let finished = done.isSet
+        if try await wallet.balanceSats() >= needed { return quote }
+        if finished { break }
+        try await Task.sleep(nanoseconds: 20_000_000)
+      }
+    }
+    _ = try await syncedWallet(config)
+    if let quote { return quote }
+    return try await withTimeout(remaining) { try await wallet.prepare(invoice: invoice) }
   }
 
   private func makeInvoice(
@@ -368,7 +470,7 @@ final class NwcHandler: @unchecked Sendable {
     if found["status"] as? String == "pending",
       let hash = found["payment_hash"] as? String,
       let payment = try await withTimeout(remaining, {
-        try await self.connectedWallet(config).lightningPayment(paymentHash: hash)
+        try await self.syncedWallet(config).lightningPayment(paymentHash: hash)
       }),
       payment.status != .pending
     {
@@ -408,23 +510,33 @@ final class NwcHandler: @unchecked Sendable {
       if existing["status"] as? String == "completed" {
         return ["result_type": method, "result": ["preimage": existing["preimage"] as? String ?? ""]]
       }
+      _ = try await syncedWallet(config)
       let payment = try await withTimeout(remaining) {
         try await wallet.lightningPayment(paymentHash: paymentHash)
       }
       if let payment, payment.status == .completed {
         let preimage = payment.lightning?.htlcDetails.preimage ?? ""
         try? invoices.updateStatus(paymentHash: paymentHash, status: "completed", preimage: preimage)
+        try? ledger.settleBudget(paymentHash, actualMsat: nil)
         return ["result_type": method, "result": ["preimage": preimage]]
       }
-      guard let payment, payment.status == .failed else {
-        return errorResponse(method, "INTERNAL", "Payment already in progress")
+      if let payment, payment.status == .failed {
+        try? invoices.updateStatus(paymentHash: paymentHash, status: "failed", preimage: "")
+        try? ledger.settleBudget(paymentHash, actualMsat: 0)
+      } else {
+        _ = await settleOpenPayments(wallet, ledger, invoices, only: paymentHash)
+        let settled = try invoices.lookup(invoice: nil, paymentHash: paymentHash)
+        if settled?["status"] as? String == "completed" {
+          return ["result_type": method, "result": ["preimage": settled?["preimage"] as? String ?? ""]]
+        }
+        guard settled?["status"] as? String == "failed" else {
+          return errorResponse(method, "INTERNAL", "Payment already in progress")
+        }
       }
-      try? invoices.updateStatus(paymentHash: paymentHash, status: "failed", preimage: "")
     }
 
-    let (prepared, feeSats) = try await withTimeout(remaining) {
-      try await wallet.prepare(invoice: invoice)
-    }
+    let (prepared, feeSats) = try await readyToPay(
+      config, wallet, invoice: invoice, amountSats: paidSats)
     let reservedMsat = (paidSats + Int64(feeSats)) * 1000
 
     // Reserve the worst case (atomically against JS, see NwcLedger.reserveSpend)
@@ -432,12 +544,18 @@ final class NwcHandler: @unchecked Sendable {
     // neither pay twice nor under-count the budget.
     guard remaining > 5 else { throw NwcError.handOff("no time left to pay") }
     let now = NwcClock.nowMs
-    guard
-      let windowStart = try ledger.reserveSpend(
+    func reserve() throws -> Int64? {
+      try ledger.reserveSpend(
         account.publicKey, amountMsat: reservedMsat, limitMsat: account.budgetLimitMsat,
         fallbackSentMsat: account.totalSent * 1000, fallbackWindowStart: account.lastRotated ?? now,
         now: now, isWindowCurrent: { Self.isWithinBudgetWindow(account.budgetOption, $0) })
-    else {
+    }
+    var reservedIn = try reserve()
+    if reservedIn == nil, await settleOpenPayments(wallet, ledger, invoices) {
+      // Over the limit until unfinished payments gave back what they still held.
+      reservedIn = try reserve()
+    }
+    guard let windowStart = reservedIn else {
       return errorResponse(method, "QUOTA_EXCEEDED", "The wallet has exceeded its spending quota.")
     }
     // The lookup above only filters. The app's JS handler pays from its own
@@ -455,10 +573,14 @@ final class NwcHandler: @unchecked Sendable {
       try? ledger.adjustSpend(account.publicKey, windowStart: windowStart, deltaMsat: -reservedMsat)
       return errorResponse(method, "INTERNAL", "Payment already in progress")
     }
+    // Without this the payment is still safe; its budget just cannot be settled later.
+    try? ledger.holdBudget(
+      paymentHash: paymentHash, invoice: invoice, account: account.publicKey,
+      windowStart: windowStart, heldMsat: reservedMsat, now: now)
     guard setCurrent((event.id, true)) else {
       // Expired before sending: nothing left the wallet, so free the budget and
       // the payment_hash for a later attempt.
-      try? ledger.adjustSpend(account.publicKey, windowStart: windowStart, deltaMsat: -reservedMsat)
+      try? ledger.settleBudget(paymentHash, actualMsat: 0)
       try? invoices.updateStatus(paymentHash: paymentHash, status: "failed", preimage: "")
       throw NwcError.handOff("expired")
     }
@@ -481,15 +603,12 @@ final class NwcHandler: @unchecked Sendable {
     }
     guard let payment, payment.status != .failed else {
       // Never left (or definitively failed): release the reservation.
-      try? ledger.adjustSpend(account.publicKey, windowStart: windowStart, deltaMsat: -reservedMsat)
+      try? ledger.settleBudget(paymentHash, actualMsat: 0)
       try? invoices.updateStatus(paymentHash: paymentHash, status: "failed", preimage: "")
       return errorResponse(method, "INTERNAL", "Unable to send payment")
     }
 
     let actualFeeMsat = payment.feeSats * 1000
-    try? ledger.adjustSpend(
-      account.publicKey, windowStart: windowStart,
-      deltaMsat: paidSats * 1000 + actualFeeMsat - reservedMsat)
     let preimage = payment.lightning?.htlcDetails.preimage ?? ""
     let status = payment.status == .completed ? "completed" : "pending"
     try? invoices.updateStatus(
@@ -497,10 +616,13 @@ final class NwcHandler: @unchecked Sendable {
     // Only a completed payment is a success. A pending one keeps its marker and
     // reservation; a retry or lookup_invoice resolves it later.
     guard status == "completed" else { return errorResponse(method, "INTERNAL", "Payment pending") }
+    try? ledger.settleBudget(paymentHash, actualMsat: paidSats * 1000 + actualFeeMsat)
 
     let createdAt = Int64(details.timestamp)
-    await publishNotification(
-      [
+    // "notification" is stripped and published after the response (see process).
+    return [
+      "result_type": method, "result": ["preimage": preimage],
+      "notification": [
         "notification_type": "payment_sent",
         "notification": [
           "type": "outgoing", "state": status == "completed" ? "settled" : status,
@@ -510,10 +632,35 @@ final class NwcHandler: @unchecked Sendable {
           "created_at": createdAt,
           "expires_at": createdAt + min(Int64(clamping: details.expiry), Int64.max - createdAt),
           "settled_at": NwcClock.nowSeconds, "metadata": [String: Any](),
-        ],
-      ], account: account, config: config, client: event.clientPubKey)
+        ] as [String: Any],
+      ] as [String: Any],
+    ]
+  }
 
-    return ["result_type": method, "result": ["preimage": preimage]]
+  // Same as settleOpenPayments in backgroundNofifications.js: asks the operators
+  // what became of payments that ended without a clear outcome, so they stop
+  // holding budget and blocking their invoice. Returns whether there were any.
+  private func settleOpenPayments(
+    _ wallet: NwcWallet, _ ledger: NwcLedger, _ invoices: NwcInvoices, only: String? = nil
+  ) async -> Bool {
+    let holds = ledger.openHolds(now: NwcClock.nowMs).filter { only == nil || $0.paymentHash == only }
+    for hold in holds {
+      do {
+        let sent = try await withTimeout(max(0.1, min(3, remaining - 8))) {
+          try await wallet.sendStatus(invoice: hold.invoice)
+        }
+        // "No such payment" is only believed once no send could be on its way.
+        if sent.status == .pending || (sent.status == nil && hold.ageMs < 600_000) { continue }
+        let paid = sent.status == .completed
+        try invoices.updateStatus(
+          paymentHash: hold.paymentHash, status: paid ? "completed" : "failed",
+          preimage: sent.preimage ?? "")
+        try ledger.settleBudget(hold.paymentHash, actualMsat: paid ? nil : 0)
+      } catch {
+        break
+      }
+    }
+    return !holds.isEmpty
   }
 
   private func listTransactions(_ params: [String: Any], _ config: NwcConfig) async throws
@@ -537,7 +684,7 @@ final class NwcHandler: @unchecked Sendable {
       default: nil
       }
 
-    let wallet = try await connectedWallet(config)
+    let wallet = try await syncedWallet(config)
     let pageSize = UInt32(limit * 2)
     var collected: [Payment] = []
     var page: UInt32 = 0
@@ -576,9 +723,13 @@ final class NwcHandler: @unchecked Sendable {
 
   // MARK: Responses
 
+  // false = the relay does not have the response yet, but it is stored for a
+  // later republish. It is stored before the first attempt, so a killed process
+  // leads to a republish too, never to running the request again.
   private func respond(
-    _ response: [String: Any], to event: RawEvent, account: NwcAccount, nip44: Bool, relay: String
-  ) async {
+    _ response: [String: Any], to event: RawEvent, account: NwcAccount, ledger: NwcLedger,
+    nip44: Bool, relay: String
+  ) async -> Bool {
     do {
       let json = String(decoding: try JSONSerialization.data(withJSONObject: response), as: UTF8.self)
       let client = [UInt8](hex: event.clientPubKey) ?? []
@@ -591,9 +742,15 @@ final class NwcHandler: @unchecked Sendable {
       let signed = try Self.signedEvent(
         kind: 23195, tags: [["p", event.clientPubKey], ["e", event.id]], content: content,
         secret: account.privateKey)
-      await publish(signed, relay: relay)
+      let saved = ledger.saveResponse(
+        event.id, payload: Self.payload(event, response: signed))
+      // The outcome is stored, so an expiring extension may hand this event off
+      // even after a payment.
+      if saved { _ = setCurrent((event.id, false)) }
+      return await publish(signed, relay: relay) || !saved
     } catch {
       nwcLog.error("NWC native: could not build response \(String(describing: error), privacy: .public)")
+      return true
     }
   }
 
@@ -608,14 +765,14 @@ final class NwcHandler: @unchecked Sendable {
       let event = try? Self.signedEvent(
         kind: 23196, tags: tags, content: legacy, secret: account.privateKey)
     {
-      await publish(event, relay: config.relayUrl)
+      _ = await publish(event, relay: config.relayUrl)
     }
     if let key = try? NwcCrypto.conversationKey(secret: account.privateKey, publicKey: clientKey),
       let content = try? NwcCrypto.nip44Encrypt(json, conversationKey: key),
       let event = try? Self.signedEvent(
         kind: 23197, tags: tags, content: content, secret: account.privateKey)
     {
-      await publish(event, relay: config.relayUrl)
+      _ = await publish(event, relay: config.relayUrl)
     }
   }
 
@@ -632,27 +789,40 @@ final class NwcHandler: @unchecked Sendable {
     ]
   }
 
+  // Opens the pooled connection publish() will use, so a response does not wait
+  // for DNS, TCP and TLS. Sends nothing; the endpoint only accepts POST.
+  private static func preconnect() {
+    var request = URLRequest(url: publishUrl, timeoutInterval: 5)
+    request.httpMethod = "HEAD"
+    URLSession.shared.dataTask(with: request).resume()
+  }
+
   // Same transport as app/functions/nwc/publishResponse.js. Retried while the
-  // extension still has time; a lost response after a payment is recovered by
-  // the client's retry hitting the payment_hash marker.
-  private func publish(_ event: [String: Any], relay: String) async {
-    var request = URLRequest(url: URL(string: "https://api.getalby.com/nwc/publish")!)
+  // extension still has time. Returns whether the relay accepted the event.
+  private func publish(_ event: [String: Any], relay: String) async -> Bool {
+    var request = URLRequest(url: publishUrl)
     request.httpMethod = "POST"
     request.setValue("application/json", forHTTPHeaderField: "Content-Type")
     request.httpBody = try? JSONSerialization.data(withJSONObject: [
       "relayUrl": relay, "event": event,
     ])
-    for attempt in 1...2 {
-      let timeout = min(6, hardDeadline.timeIntervalSinceNow)
+    // Up to 12 s in all, so one response cannot use up the time of the others.
+    let giveUp = Date().addingTimeInterval(12)
+    for attempt in 1...4 {
+      // The endpoint may only be down for a moment. Same signed event each time,
+      // so the client cannot see two answers.
+      if attempt > 1 { try? await Task.sleep(nanoseconds: 500_000_000 << (attempt - 2)) }
+      let timeout = min(6, giveUp.timeIntervalSinceNow, hardDeadline.timeIntervalSinceNow)
       guard timeout > 1 else { break }
       request.timeoutInterval = timeout
       if let (_, response) = try? await URLSession.shared.data(for: request),
         let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status)
       {
-        return
+        return true
       }
       nwcLog.error("NWC native: publish attempt \(attempt) failed")
     }
+    return false
   }
 
   // MARK: Helpers
@@ -700,8 +870,10 @@ final class NwcHandler: @unchecked Sendable {
     return NwcCrypto.verify(sig, message32: id, publicKey: pubkey)
   }
 
-  private static func payload(_ event: RawEvent) -> String {
-    (try? JSONSerialization.data(withJSONObject: event.json)).map {
+  private static func payload(_ event: RawEvent, response: [String: Any]? = nil) -> String {
+    var json = event.json
+    json["response"] = response
+    return (try? JSONSerialization.data(withJSONObject: json)).map {
       String(decoding: $0, as: UTF8.self)
     } ?? "{}"
   }
@@ -741,6 +913,8 @@ final class NwcHandler: @unchecked Sendable {
   private static func isRejectedBeforeSend(_ error: Error) -> Bool {
     switch error as? SdkError {
     case .InsufficientFunds, .InvalidInput, .InvalidUuid: return true
+    // How Breez really reports a balance that is too low (breezErrors.js).
+    case .SparkError("Tree service error: insufficient funds"): return true
     default: return false
     }
   }

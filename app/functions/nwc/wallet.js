@@ -1,7 +1,13 @@
 import { documentDirectory } from 'expo-file-system/legacy';
 import { retrieveData } from '../secureStore';
 import { NWC_SECURE_STORE_MNEMOINC } from '../../constants';
-import { acquire, release, identityFor, peek } from '../spark/walletRuntime';
+import {
+  acquire,
+  release,
+  identityFor,
+  peek,
+  withTimeout,
+} from '../spark/walletRuntime';
 import { legacyTransfer } from '../spark/breezNormalize';
 import {
   asSendResult,
@@ -11,7 +17,7 @@ import {
 import { decode as decodeBolt11 } from '../decodeBolt11';
 
 // JS NWC fallback on the Breez runtime. Every call opens the NWC identity in
-// SERVER mode (sync + request + TTL release) unless the main app already holds
+// SERVER mode (request + TTL release) unless the main app already holds
 // it as the active client wallet, in which case that handle is reused. Storage
 // is `breez-nwc/<identity>`, never the native handler's store (Android
 // <filesDir>/SQLite/breez-0.28, iOS app-group nwc/breez-0.28) or the main `breez/` dir.
@@ -22,7 +28,16 @@ import { decode as decodeBolt11 } from '../decodeBolt11';
 export let nwcWallet = null;
 
 const NWC_TTL_MS = 20000;
+// How old the wallet state may be, per kind of request. Server mode never syncs
+// by itself. A client polling for a payment needs near-live state; making an
+// invoice reads none (NO_SYNC).
 const SYNC_MIN_INTERVAL_MS = 15000;
+const FRESH = { maxAgeMs: 2000 };
+const NO_SYNC = { maxAgeMs: Infinity };
+// The handler runs one request at a time, so an SDK call that never settles
+// would block every later one.
+const CALL_TIMEOUT_MS = 25000;
+const SEND = { timeoutMs: 45000 }; // above completionTimeoutSecs
 const DEFAULT_PAGE = 50;
 
 let seedCache = null;
@@ -49,28 +64,48 @@ async function getSeed() {
   return seed;
 }
 
-async function withNwcWallet(fn) {
+async function syncWallet(handle) {
+  const startedAt = Math.floor(Date.now() / 1000);
+  const synced = await handle.sync();
+  if (synced.timedOut) throw new Error('Wallet sync timed out');
+  if (synced.syncError) throw new Error('Wallet sync failed');
+  if (!synced.error) return;
+  // syncWallet also collects unilateral-exit backup data and throws when that
+  // fails, after the wallet itself synced. Only the wallet sync matters here.
+  const info = await handle.getInfo();
+  if (info.lastSyncError || !(info.lastSyncedAt >= startedAt)) {
+    throw new Error(synced.error.message || 'Wallet sync failed');
+  }
+}
+
+async function withNwcWallet(
+  fn,
+  { maxAgeMs = SYNC_MIN_INTERVAL_MS, timeoutMs = CALL_TIMEOUT_MS } = {},
+) {
   const mnemonic = await getSeed();
   const identity = await identityFor(mnemonic);
 
+  const run = handle =>
+    withTimeout(Promise.resolve(fn(handle)), timeoutMs, 'NWC wallet call');
+
   // Active account: the main client wallet is already live and synced.
   const live = peek(identity);
-  if (live?.mode === 'client') return fn(live);
+  if (live?.mode === 'client') return run(live);
 
   const handle = await acquire(mnemonic, {
     mode: 'server',
     storageDir: nwcStorageDir(identity),
   });
   try {
-    if (Date.now() - (lastSyncAt.get(identity) || 0) > SYNC_MIN_INTERVAL_MS) {
-      const synced = await handle.sync();
+    if (
+      maxAgeMs !== Infinity &&
+      Date.now() - (lastSyncAt.get(identity) ?? -Infinity) > maxAgeMs
+    ) {
       // A failed sync must not be served as a (stale) answer.
-      if (synced.timedOut || synced.error) {
-        throw new Error(synced.error?.message || 'Wallet sync failed');
-      }
+      await syncWallet(handle);
       lastSyncAt.set(identity, Date.now());
     }
-    return await fn(handle);
+    return await run(handle);
   } finally {
     release(handle, { ttlMs: NWC_TTL_MS });
   }
@@ -127,7 +162,8 @@ const preimageOf = p =>
 export const initializeNWCWallet = async () => {
   try {
     if (nwcWallet) return { isConnected: true };
-    await withNwcWallet(h => h.getInfo());
+    // Opens the wallet only; each request syncs as far as it needs.
+    await withNwcWallet(h => h.getInfo(), NO_SYNC);
     console.log('Connected to nwc wallet');
     nwcWallet = { ready: true };
     return { isConnected: true };
@@ -225,7 +261,7 @@ export const receiveNWCSparkLightningPayment = async ({
           expiresAt: new Date(createdAt + expirySeconds * 1000).toISOString(),
         },
       };
-    });
+    }, NO_SYNC);
     return { didWork: true, response };
   } catch (err) {
     console.log('Receive lightning payment error', err);
@@ -253,7 +289,7 @@ export const sendNWCSparkLightningPayment = async ({ invoice, amountSats }) => {
         paymentPreimage: preimageOf(payment),
         fee: { originalValue: Number(payment.fees), originalUnit: 'SATOSHI' },
       };
-    });
+    }, SEND);
     return { didWork: true, paymentResponse };
   } catch (err) {
     console.log('Send lightning payment error', err);
@@ -267,13 +303,19 @@ export const sendNWCSparkLightningPayment = async ({ invoice, amountSats }) => {
   }
 };
 
+// What the Spark operators know about our payment of `invoice`: 'completed',
+// 'failed', 'pending' or 'none' (never started). They see every NWC send, since
+// those never use a direct Spark transfer. Throws when they cannot be asked.
+export const getNWCSendOutcome = invoice =>
+  withNwcWallet(h => h.lightningSendOutcome(invoice.toLowerCase()), NO_SYNC);
+
 const paymentStatus = async (id, sinceSecs, fallbackPaymentHash) => {
   try {
     const paymentResponse = await withNwcWallet(async h => {
       const p = await findPayment(h, id, sinceSecs, fallbackPaymentHash);
       if (!p) throw new Error('Payment not found');
       return { id: p.id, status: p.status, paymentPreimage: preimageOf(p) };
-    });
+    }, FRESH);
     return { didWork: true, paymentResponse };
   } catch (err) {
     console.log('Get lightning payment status error', err);
@@ -306,7 +348,9 @@ export const getNWCLightningReceiveRequest = async (
 export const getNWCSparkTransactions = async (
   transferCount = DEFAULT_PAGE,
   offsetIndex = 0,
+  { fresh = false } = {},
 ) => {
+  const maxAge = fresh ? FRESH : undefined;
   try {
     return await withNwcWallet(async h => {
       const payments = await h.listPayments({
@@ -342,7 +386,7 @@ export const getNWCSparkTransactions = async (
           };
         }),
       };
-    });
+    }, maxAge);
   } catch (err) {
     console.log('get spark transactions error', err);
   }
