@@ -213,6 +213,9 @@ final class NwcLedger {
       CREATE INDEX IF NOT EXISTS idx_handled_events_account ON handled_events(account_pubkey);
       CREATE TABLE IF NOT EXISTS nwc_handoff (
         event_id TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL, created_at INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS nwc_budget_holds (
+        payment_hash TEXT PRIMARY KEY NOT NULL, invoice TEXT NOT NULL, account_pubkey TEXT NOT NULL,
+        window_start INTEGER NOT NULL, held_msat INTEGER NOT NULL, created_at INTEGER NOT NULL);
       """)
   }
 
@@ -257,6 +260,39 @@ final class NwcLedger {
         "UPDATE handled_events SET status = ?, processed_at = ? WHERE event_id = ?",
         [status, NwcClock.nowMs, eventId])
       try db.run("DELETE FROM nwc_handoff WHERE event_id = ?", [eventId])
+    }
+  }
+
+  // Keeps a finished request's signed response until it is delivered, in the
+  // event's own recovery row. Whoever picks that row up next (this handler, JS)
+  // publishes the response instead of running the request again. Same shape as
+  // eventLedger.js saveResponse. false = not stored.
+  func saveResponse(_ eventId: String, payload: String) -> Bool {
+    let changed = try? db.run(
+      "UPDATE nwc_handoff SET payload = ? WHERE event_id = ?", [payload, eventId])
+    return (changed ?? 0) > 0
+  }
+
+  // Undelivered responses of recent requests, each taken by exactly one caller.
+  func takeUndelivered(now: Int64) -> [(eventId: String, response: [String: Any])] {
+    let rows =
+      (try? db.rows(
+        """
+        SELECT h.event_id, h.payload FROM nwc_handoff h
+        JOIN handled_events e ON e.event_id = h.event_id
+        WHERE e.status = 'handoff' AND h.created_at > ?
+        """, [now - 300_000])) ?? []
+    return rows.compactMap { row in
+      guard let id = row["event_id"] as? String, let payload = row["payload"] as? String,
+        let json = try? JSONSerialization.jsonObject(with: Data(payload.utf8)) as? [String: Any],
+        let response = json["response"] as? [String: Any],
+        let taken = try? db.run(
+          """
+          UPDATE handled_events SET status = 'processing', processed_at = ?
+          WHERE event_id = ? AND status = 'handoff'
+          """, [now, id]), taken > 0
+      else { return nil }
+      return (id, response)
     }
   }
 
@@ -327,6 +363,54 @@ final class NwcLedger {
       UPDATE nwc_ledger_state SET budget_sent_msat = MAX(0, budget_sent_msat + ?)
       WHERE account_pubkey = ? AND window_start = ?
       """, [deltaMsat, account, windowStart])
+  }
+
+  // eventLedger.js holdBudget: ties a reservation to its payment, before
+  // sending, so whoever learns the outcome can settle it. Releases the hold of
+  // an earlier failed attempt first.
+  func holdBudget(
+    paymentHash: String, invoice: String, account: String, windowStart: Int64, heldMsat: Int64,
+    now: Int64
+  ) throws {
+    try settleBudget(paymentHash, actualMsat: 0)
+    try db.run(
+      """
+      INSERT OR REPLACE INTO nwc_budget_holds
+      (payment_hash, invoice, account_pubkey, window_start, held_msat, created_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+      """, [paymentHash, invoice, account, windowStart, heldMsat, now])
+  }
+
+  // eventLedger.js settleBudget: ends a payment's reservation at what it really
+  // cost (0 = nothing was paid, nil = the reserved amount), exactly once.
+  func settleBudget(_ paymentHash: String, actualMsat: Int64?) throws {
+    try db.transaction {
+      guard
+        let hold = try db.rows(
+          "SELECT * FROM nwc_budget_holds WHERE payment_hash = ?", [paymentHash]
+        ).first,
+        let account = hold["account_pubkey"] as? String,
+        let windowStart = hold["window_start"] as? Int64, let held = hold["held_msat"] as? Int64
+      else { return }
+      try db.run("DELETE FROM nwc_budget_holds WHERE payment_hash = ?", [paymentHash])
+      try adjustSpend(account, windowStart: windowStart, deltaMsat: (actualMsat ?? held) - held)
+    }
+  }
+
+  // Holds old enough that the run that made them is over.
+  func openHolds(now: Int64) -> [(paymentHash: String, invoice: String, ageMs: Int64)] {
+    let rows =
+      (try? db.rows(
+        """
+        SELECT payment_hash, invoice, created_at FROM nwc_budget_holds
+        WHERE created_at < ? ORDER BY created_at DESC LIMIT 10
+        """, [now - 120_000])) ?? []
+    return rows.compactMap { row in
+      guard let hash = row["payment_hash"] as? String, let invoice = row["invoice"] as? String,
+        let created = row["created_at"] as? Int64
+      else { return nil }
+      return (hash, invoice, now - created)
+    }
   }
 }
 

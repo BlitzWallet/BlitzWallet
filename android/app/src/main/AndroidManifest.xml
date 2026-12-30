@@ -47,6 +47,16 @@
       <receiver
         android:name="io.invertase.firebase.messaging.ReactNativeFirebaseMessagingReceiver"
         tools:node="remove" />
+      <!-- First in line for the same push, without starting the main process. -->
+      <receiver
+        android:name=".nwc.NwcEarlyReceiver"
+        android:process=":nwc"
+        android:exported="true"
+        android:permission="com.google.android.c2dm.permission.SEND">
+        <intent-filter android:priority="999">
+          <action android:name="com.google.android.c2dm.intent.RECEIVE" />
+        </intent-filter>
+      </receiver>
       <receiver
         android:name=".nwc.NwcMessagingReceiver"
         android:exported="true"
@@ -60,6 +70,12 @@
       <service
         android:name=".nwc.NwcNativeService"
         android:process=":nwc"
+        android:exported="false" />
+      <!-- Pushes Android will not start the service for. -->
+      <service
+        android:name=".nwc.NwcJobService"
+        android:process=":nwc"
+        android:permission="android.permission.BIND_JOB_SERVICE"
         android:exported="false" />
 
       <meta-data

@@ -479,7 +479,8 @@ const toNip47Transaction = invoice => ({
 // transfers and persist the outcome. Expects a connected wallet.
 const resolvePendingFromTransfers = async record => {
   const transfers =
-    (await getWalletModule().getNWCSparkTransactions(50, 0))?.transfers || [];
+    (await getWalletModule().getNWCSparkTransactions(50, 0, { fresh: true }))
+      ?.transfers || [];
   const match = transfers.find(tx => {
     const request = tx.userRequest;
     const encoded =
@@ -597,6 +598,37 @@ const handleLookupInvoice = async (requestParams, selectedNWCAccount) => {
   );
 };
 
+// Payments that ended without a clear outcome keep their budget reserved and
+// their invoice blocked. Clients rarely retry the same invoice (a zap always
+// asks for a new one), so without this the budget would leak away until every
+// payment is refused. The operators are the authority on what really happened.
+const UNSENT_AFTER_MS = 10 * 60 * 1000;
+const settleOpenPayments = async holds => {
+  for (const { payment_hash, invoice, created_at } of holds) {
+    try {
+      const { outcome, preimage } = await getWalletModule().getNWCSendOutcome(
+        invoice,
+      );
+      if (outcome === 'pending') continue;
+      // Not started, as far as the operators know: believed only once no send
+      // could still be on its way to them.
+      if (outcome === 'none' && Date.now() - created_at < UNSENT_AFTER_MS) {
+        continue;
+      }
+      const paid = outcome === 'completed';
+      await NWCInvoiceManager.markInvoiceAsNotPending(
+        payment_hash,
+        paid ? 'completed' : 'failed',
+        preimage || '',
+      );
+      await nwcEventLedger.settleBudget(payment_hash, paid ? null : 0);
+    } catch (err) {
+      console.error('Unable to settle an open NWC payment', err);
+      return; // the operators are unreachable; the next payment tries again
+    }
+  }
+};
+
 const handlePayInvoice = async (
   requestParams,
   selectedNWCAccount,
@@ -651,6 +683,21 @@ const handlePayInvoice = async (
     if (connectResponse.isConnected) {
       try {
         existing = await resolvePendingFromTransfers(existing);
+        if (existing.status !== 'pending') {
+          await nwcEventLedger.settleBudget(
+            paymentHash,
+            existing.status === 'completed' ? null : 0,
+          );
+        } else {
+          const holds = await nwcEventLedger.getOpenHolds(Date.now());
+          const hold = holds.find(h => h.payment_hash === paymentHash);
+          if (hold) {
+            await settleOpenPayments([hold]);
+            existing = await NWCInvoiceManager.handleLookupInvoice({
+              payment_hash: paymentHash,
+            });
+          }
+        }
       } catch (err) {
         console.error('Pending payment lookup failed', err);
       }
@@ -730,8 +777,8 @@ const handlePayInvoice = async (
   // statement, so a concurrent payer can never pass on a stale total, and a
   // crash mid-payment cannot under-count the budget.
   let windowStart;
-  try {
-    windowStart = await nwcEventLedger.reserveSpend({
+  const reserve = () =>
+    nwcEventLedger.reserveSpend({
       accountPubkey: selectedNWCAccount.publicKey,
       amountMsat: reservedMsat,
       limitMsat: budgetLimitMsat,
@@ -741,6 +788,16 @@ const handlePayInvoice = async (
       isWindowCurrent: start =>
         isWithinNWCBalanceTimeFrame(renewalSettings.option, start),
     });
+  try {
+    windowStart = await reserve();
+    if (windowStart === null) {
+      // Over the limit: first give back what unfinished payments still hold.
+      const holds = await nwcEventLedger.getOpenHolds(now);
+      if (holds.length) {
+        await settleOpenPayments(holds);
+        windowStart = await reserve();
+      }
+    }
   } catch (err) {
     console.error('Error reserving spend', err);
     return createErrorResponse(
@@ -768,15 +825,11 @@ const handlePayInvoice = async (
     }
   };
 
-  // Relative change to this payment's reservation only, so it never erases
-  // spend a concurrent payer added in the meantime.
-  const adjustBudget = async deltaMsat => {
+  // Settles this payment's reservation only, so it never erases spend a
+  // concurrent payer added in the meantime.
+  const settleBudget = async actualMsat => {
     try {
-      await nwcEventLedger.adjustSpend(
-        selectedNWCAccount.publicKey,
-        windowStart,
-        deltaMsat,
-      );
+      await nwcEventLedger.settleBudget(paymentHash, actualMsat);
     } catch (err) {
       console.error('Failed to adjust spend state', err);
     }
@@ -797,7 +850,16 @@ const handlePayInvoice = async (
     console.error('Failed to claim outgoing payment', err);
   }
   if (!claimed) {
-    await adjustBudget(-reservedMsat);
+    try {
+      await nwcEventLedger.adjustSpend(
+        selectedNWCAccount.publicKey,
+        windowStart,
+        -reservedMsat,
+      );
+    } catch (err) {
+      console.error('Failed to adjust spend state', err);
+    }
+    await syncDisplayedSpend();
     return createErrorResponse(
       'pay_invoice',
       ERROR_CODES.INTERNAL,
@@ -806,13 +868,25 @@ const handlePayInvoice = async (
         : 'Unable to send payment',
     );
   }
+  try {
+    await nwcEventLedger.holdBudget({
+      paymentHash,
+      invoice: requestParams.invoice,
+      accountPubkey: selectedNWCAccount.publicKey,
+      windowStart,
+      heldMsat: reservedMsat,
+      now,
+    });
+  } catch (err) {
+    // The payment is still safe; its budget just cannot be settled later.
+    console.error('Failed to record budget hold', err);
+  }
   await syncDisplayedSpend();
 
   const invoice = await wallet.sendNWCSparkLightningPayment({
     invoice: requestParams.invoice,
   });
 
-  console.log(invoice);
   if (!invoice.didWork && invoice.outcome === 'unknown') {
     // It may have paid: keep the reservation and the pending marker for the
     // retry reconcile. Never release budget here.
@@ -824,7 +898,7 @@ const handlePayInvoice = async (
   }
   if (!invoice.didWork) {
     // Payment never left — release the reservation and mark the attempt failed.
-    await adjustBudget(-reservedMsat);
+    await settleBudget(0);
     try {
       await NWCInvoiceManager.markInvoiceAsNotPending(
         paymentHash,
@@ -844,9 +918,17 @@ const handlePayInvoice = async (
   const response = invoice.paymentResponse;
   const spark = getSparkModule();
 
-  let status;
-  let paymentStatus;
-  for (let attempt = 0; attempt < PAYMENT_STATUS_POLLS; attempt++) {
+  // The send waits for completion itself, so usually it already has the answer.
+  let status = invoice;
+  let paymentStatus =
+    response.status && response.paymentPreimage
+      ? spark.getSparkPaymentStatus(response.status)
+      : 'pending';
+  for (
+    let attempt = 0;
+    paymentStatus !== 'completed' && attempt < PAYMENT_STATUS_POLLS;
+    attempt++
+  ) {
     await new Promise(res => setTimeout(res, 1000));
     status = await wallet.NWCSparkLightningPaymentStatus(response.id);
     paymentStatus = spark.getSparkPaymentStatus(
@@ -860,13 +942,13 @@ const handlePayInvoice = async (
     (response.fee?.originalValue || 0) *
     (response.fee?.originalUnit === 'MILLISATOSHI' ? 1 : 1000);
 
-  // Reconcile the reservation: release it entirely if the send failed,
-  // otherwise settle it to the actual amount + fee.
-  await adjustBudget(
-    paymentStatus === 'failed'
-      ? -reservedMsat
-      : amountSats * 1000 + feeMsat - reservedMsat,
-  );
+  // Release the reservation if the send failed, settle it to the actual amount
+  // + fee if it completed. A pending one stays held until its outcome is known.
+  if (paymentStatus !== 'pending') {
+    await settleBudget(
+      paymentStatus === 'failed' ? 0 : amountSats * 1000 + feeMsat,
+    );
+  }
 
   try {
     await NWCInvoiceManager.markInvoiceAsNotPending(
@@ -897,8 +979,11 @@ const handlePayInvoice = async (
     );
   }
 
+  const paid = {
+    result_type: 'pay_invoice',
+    result: { preimage: paymentPreimage },
+  };
   try {
-    const paymentPreimage = status?.paymentResponse?.paymentPreimage || '';
     const decodedTags = decoded.tags || [];
     const descriptionTag = decodedTags.find(
       tag => tag.tagName === 'description',
@@ -916,7 +1001,8 @@ const handlePayInvoice = async (
       Number(timestampTag?.data) || Math.floor(Date.now() / 1000);
     const invoiceExpiry = Number(expiryTag?.data) || 0;
 
-    await publishNWCNotification({
+    // Published by the caller, after the response the client is waiting for.
+    paid.notification = {
       clientPubKey,
       accountPrivateKey: selectedNWCAccount.privateKey,
       notificationPayload: {
@@ -937,17 +1023,12 @@ const handlePayInvoice = async (
           metadata: {},
         },
       },
-    });
+    };
   } catch (err) {
-    console.error('Error publishing payment_sent notification', err);
+    console.error('Error building payment_sent notification', err);
   }
 
-  return {
-    result_type: 'pay_invoice',
-    result: {
-      preimage: status.paymentResponse.paymentPreimage || '',
-    },
-  };
+  return paid;
 };
 
 const handleGetBalance = async selectedNWCAccount => {
@@ -984,8 +1065,8 @@ const processEvent = async (
 ) => {
   const { requestMethod, requestParams } = event;
 
-  console.log('request method', requestMethod);
-  console.log('request params', requestParams);
+  // Params, invoices and results are payment data: never log them.
+  console.log('NWC request', requestMethod);
 
   let returnObject;
 
@@ -1068,7 +1149,7 @@ const processEvent = async (
   }
 
   if (typeof returnObject !== 'object' || returnObject === null) {
-    console.log('Invalid return object from event handler:', returnObject);
+    console.log('Invalid return object from event handler:', requestMethod);
     return;
   }
 
@@ -1267,6 +1348,18 @@ function isStaleHandoffPayment(event) {
   );
 }
 
+// Delivers a finished request's response. It is stored first, so a failed publish
+// or a killed process leads to a republish, never to running the request again.
+async function deliverResponse(eventId, response, saved) {
+  const published = await publishToSingleRelay([response], RELAY_URL);
+  if (published?.failed && saved) {
+    await nwcEventLedger.markUndelivered(eventId, Date.now());
+    return false;
+  }
+  await nwcEventLedger.markDone(eventId, Date.now());
+  return !published?.failed;
+}
+
 export default async function handleNWCBackgroundEvent(
   notificationData,
   { fromHandoff = false } = {},
@@ -1275,7 +1368,6 @@ export default async function handleNWCBackgroundEvent(
     let {
       data: { body: nwcEvent },
     } = notificationData;
-    console.log('background nwc event', nwcEvent);
     if (!nwcEvent) return;
 
     try {
@@ -1305,6 +1397,8 @@ export default async function handleNWCBackgroundEvent(
     let releaseLock;
     processingLock = new Promise(resolve => (releaseLock = resolve));
     await previous;
+    // Best-effort publishes that must hold up neither a response nor the lock.
+    const notifications = [];
 
     try {
       // Start the storage read immediately so its I/O overlaps with the cheap
@@ -1350,6 +1444,13 @@ export default async function handleNWCBackgroundEvent(
             continue;
           }
 
+          // This request already ran, but its response never got out.
+          const undelivered = await nwcEventLedger.getSavedResponse(event.id);
+          if (undelivered) {
+            await deliverResponse(event.id, undelivered, true);
+            continue;
+          }
+
           let parsedData;
           try {
             const parsed = decryptEventMessage(selectedNWCAccount, event);
@@ -1373,14 +1474,14 @@ export default async function handleNWCBackgroundEvent(
 
           // A stale handoff still runs the payment_hash lookup first: a
           // native run may have paid it before being killed.
-          const returnObject = await processEvent(event, selectedNWCAccount, {
+          const processed = await processEvent(event, selectedNWCAccount, {
             stale: fromHandoff && isStaleHandoffPayment(event),
           });
-          if (!returnObject) {
+          if (!processed) {
             await nwcEventLedger.markDone(event.id, Date.now());
             continue;
           }
-          console.log(returnObject);
+          const { notification, ...returnObject } = processed;
 
           const serializedResponse = JSON.stringify(returnObject);
           const content =
@@ -1413,8 +1514,22 @@ export default async function handleNWCBackgroundEvent(
             Buffer.from(selectedNWCAccount.privateKey, 'hex'),
           );
 
-          await publishToSingleRelay([finalizedEvent], RELAY_URL);
-          await nwcEventLedger.markDone(event.id, Date.now());
+          // The raw event only: `event` also holds the account's private key and
+          // the decrypted request.
+          const saved = await nwcEventLedger.saveResponse(
+            newEvents.find(raw => raw?.id === event.id),
+            finalizedEvent,
+            Date.now(),
+          );
+          const delivered = await deliverResponse(
+            event.id,
+            finalizedEvent,
+            saved,
+          );
+          if (notification) {
+            notifications.push(publishNWCNotification(notification));
+          }
+          if (!delivered) continue;
 
           // Only notify once the event was actually handled and its response
           // published; error responses stay silent.
@@ -1471,6 +1586,7 @@ export default async function handleNWCBackgroundEvent(
     } finally {
       releaseLock();
     }
+    await Promise.allSettled(notifications);
   } catch (err) {
     console.error('Error handling background nwc event', err);
   }

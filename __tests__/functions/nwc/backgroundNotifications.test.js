@@ -25,6 +25,9 @@ jest.mock('../../../app/functions/nwc/eventLedger', () => ({
   NWC_BURST_WINDOW_MS: 300000,
   nwcEventLedger: {
     claimEvent: jest.fn(async () => 'claimed'),
+    getSavedResponse: jest.fn(async () => null),
+    saveResponse: jest.fn(async () => true),
+    markUndelivered: jest.fn(async () => {}),
     markDone: jest.fn(),
     markFailed: jest.fn(),
     setMethod: jest.fn(),

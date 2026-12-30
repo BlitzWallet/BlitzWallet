@@ -215,7 +215,9 @@ const payPush = (ageSeconds = 0) => {
   };
 };
 const lastResponse = () => {
-  const [[event]] = publishToSingleRelay.mock.calls.at(-1);
+  const event = publishToSingleRelay.mock.calls
+    .flatMap(([events]) => events)
+    .findLast(e => e.kind === 23195);
   return JSON.parse(nip44.decrypt(event.content, conversationKey()));
 };
 const sentMsat = () =>

@@ -103,5 +103,59 @@ try! payerA.store(
 check(!claim(payerB, "h2"), "incoming invoice not claimed")
 check(try! payerA.lookup(invoice: nil, paymentHash: "h2")?["type"] as? String == "INCOMING", "incoming untouched")
 
+// Undelivered responses. Ways this fails: a request that has not run yet is
+// taken for a finished one; the same response is taken by two processes; a
+// stale one is still sent; a finished one comes back.
+let ledgerA = try! NwcLedger(directory: storageDir)
+let ledgerB = try! NwcLedger(directory: storageDir)
+let ledgerNow = NwcClock.nowMs
+for id in ["ran", "waiting"] {
+  check(
+    try! ledgerA.claim(eventId: id, account: "acct", createdAt: 1, payload: "{\"id\":\"\(id)\"}"),
+    "claim \(id)")
+}
+check(!ledgerA.saveResponse("unknown", payload: "{}"), "no recovery row, nothing stored")
+check(
+  ledgerA.saveResponse("ran", payload: "{\"id\":\"ran\",\"response\":{\"id\":\"reply\"}}"),
+  "response stored")
+check(ledgerB.takeUndelivered(now: ledgerNow).isEmpty, "in-flight response not taken")
+ledgerA.handOff("ran")
+ledgerA.handOff("waiting")
+check(ledgerB.takeUndelivered(now: ledgerNow + 301_000).isEmpty, "stale response not taken")
+let taken = ledgerB.takeUndelivered(now: ledgerNow)
+check(taken.map(\.eventId) == ["ran"], "only the finished request is republished")
+check(taken.first?.response["id"] as? String == "reply", "with its stored response")
+check(ledgerA.takeUndelivered(now: ledgerNow).isEmpty, "taken once")
+
+// Budget held by a payment without a clear outcome: settled once, by anyone.
+let heldIn = try! ledgerA.reserveSpend(
+  "budget", amountMsat: 600, limitMsat: 1000, fallbackSentMsat: 0, fallbackWindowStart: ledgerNow,
+  now: ledgerNow, isWindowCurrent: { _ in true })!
+try! ledgerA.holdBudget(
+  paymentHash: "ph", invoice: "ln", account: "budget", windowStart: heldIn, heldMsat: 600,
+  now: ledgerNow)
+check(ledgerB.openHolds(now: ledgerNow + 119_000).isEmpty, "running payment not settled")
+check(ledgerB.openHolds(now: ledgerNow + 121_000).map(\.invoice) == ["ln"], "open hold found")
+try! ledgerB.settleBudget("ph", actualMsat: 250)
+check(ledgerA.spendState("budget")?.budgetSentMsat == 250, "hold settled to actual cost")
+try! ledgerA.settleBudget("ph", actualMsat: 0)
+check(ledgerA.spendState("budget")?.budgetSentMsat == 250, "hold settled once")
+
+// A retry of a payment that lookup_invoice found failed: its first hold is
+// still there and must be given back, not overwritten.
+for _ in 1...2 {
+  let window = try! ledgerA.reserveSpend(
+    "retry", amountMsat: 400, limitMsat: 1000, fallbackSentMsat: 0, fallbackWindowStart: ledgerNow,
+    now: ledgerNow, isWindowCurrent: { _ in true })!
+  try! ledgerA.holdBudget(
+    paymentHash: "ph2", invoice: "ln2", account: "retry", windowStart: window, heldMsat: 400,
+    now: ledgerNow)
+}
+check(ledgerA.spendState("retry")?.budgetSentMsat == 400, "retry releases the earlier hold")
+ledgerB.finish("ran", status: "done")
+check(
+  try! !ledgerA.claim(eventId: "ran", account: "acct", createdAt: 1, payload: "{}"),
+  "a delivered request never runs again")
+
 print("\(checks - failures)/\(checks) checks passed")
 exit(failures == 0 ? 0 : 1)
