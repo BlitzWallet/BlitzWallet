@@ -8,7 +8,6 @@ import {
   getPlatforms,
   getPlatformsByVolume,
   listOrders,
-  isHandleChecked,
   parseHandle,
   personalizePlatforms,
   prepareSale,
@@ -143,7 +142,8 @@ describe('parseHandle', () => {
     ['monzo', 'monzo.me/maria', 'maria', 'maria'],
     ['zelle', 'maria@example.com', 'maria@example.com', 'maria@example.com'],
     ['upi', 'maria@okaxis', 'maria@okaxis', 'maria@okaxis'],
-    ['chime', '$maria', 'maria', '$maria'],
+    ['chime', '$maria', '$maria', '$maria'],
+    ['chime', 'maria', '$maria', '$maria'],
     ['xmoney', '@maria', 'maria', '@maria'],
     ['revolut', 'maria12', 'maria12', '@maria12'],
   ])('%s accepts %s', (platform, input, payee, label) => {
@@ -168,13 +168,6 @@ describe('parseHandle', () => {
       offchainId: '2088012345678901',
       metadata: { alipayFirstName: '张' },
     });
-  });
-
-  it('never claims a check Peer does not do', () => {
-    ['zelle', 'chime', 'upi', 'alipay', 'xmoney', 'new-app'].forEach(p =>
-      expect(isHandleChecked(p)).toBe(false),
-    );
-    expect(isHandleChecked('venmo')).toBe(true);
   });
 });
 

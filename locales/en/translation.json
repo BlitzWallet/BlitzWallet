@@ -4319,8 +4319,6 @@
       "paypal": "Enter a valid PayPal.Me name."
     },
     "firstName": "First name",
-    "unchecked": "We can’t check this with {{app}}. I’m sure {{handle}} is correct. Money sent to the wrong account can’t be recovered.",
-    "confirmFirst": "Confirm the details first.",
     "selectCurrency": "Select payout currency",
     "selectCurrencySub": "The currency that arrives in the account.",
     "yourApp": "Your {{app}}",

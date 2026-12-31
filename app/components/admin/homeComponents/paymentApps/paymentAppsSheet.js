@@ -12,7 +12,6 @@ import AnimatedStep, {
   growThenStep,
   useStepSheetHeight,
 } from '../../../../functions/CustomElements/redesign/AnimatedStep';
-import ConsentRow from '../../../../functions/CustomElements/redesign/ConsentRow';
 import {
   ASSET_ICON_DENSE,
   assetDividerInset,
@@ -39,7 +38,6 @@ import { getCurrencySymbol } from '../../../../functions/displayCurrency';
 import {
   currencyName,
   getPlatformsByVolume,
-  isHandleChecked,
   parseHandle,
   personalizePlatforms,
   registerPayee,
@@ -473,7 +471,6 @@ function Recipient({
   const { tokens } = useTheme();
   const [input, setInput] = useState('');
   const [firstName, setFirstName] = useState('');
-  const [confirmed, setConfirmed] = useState(false);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState(null);
   const mounted = useRef(true);
@@ -486,24 +483,16 @@ function Recipient({
 
   const app = platformName(platform);
   const parsed = parseHandle(platform, input, firstName);
-  const checked = isHandleChecked(platform);
-  const ready = !!parsed && (checked || confirmed);
 
   const edit = setter => text => {
     setter(text);
     setError(null);
-    // A confirmation is for the exact handle it was given for.
-    setConfirmed(false);
   };
 
   const next = async () => {
     if (checking) return;
     if (!parsed) {
       setError(t(`paymentApps.invalid.${handleKind(platform)}`, { app }));
-      return;
-    }
-    if (!ready) {
-      setError(t('paymentApps.confirmFirst'));
       return;
     }
     setChecking(true);
@@ -569,24 +558,12 @@ function Recipient({
           content={error}
         />
       )}
-      {!checked && !!parsed && (
-        <View style={styles.gap}>
-          <ConsentRow
-            checked={confirmed}
-            onPress={() => {
-              setConfirmed(prev => !prev);
-              setError(null);
-            }}
-            text={t('paymentApps.unchecked', { app, handle: parsed.label })}
-          />
-        </View>
-      )}
       <CustomButton
         size="regular"
         textContent={t('constants.next')}
         actionFunction={next}
         useLoading={checking}
-        buttonStyles={[styles.next, !ready && styles.dimmed]}
+        buttonStyles={[styles.next, !parsed && styles.dimmed]}
       />
     </CustomScrollView>
   );

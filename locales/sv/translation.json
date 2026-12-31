@@ -4319,8 +4319,6 @@
       "paypal": "Ange ett giltigt PayPal.Me-namn."
     },
     "firstName": "Förnamn",
-    "unchecked": "Vi kan inte kontrollera detta med {{app}}. Jag är säker på att {{handle}} stämmer. Pengar som skickas till fel konto går inte att få tillbaka.",
-    "confirmFirst": "Bekräfta uppgifterna först.",
     "selectCurrency": "Välj utbetalningsvaluta",
     "selectCurrencySub": "Det här är valutan som mottagaren får.",
     "yourApp": "Ditt {{app}}",

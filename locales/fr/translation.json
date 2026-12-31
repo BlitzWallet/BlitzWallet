@@ -4321,8 +4321,6 @@
       "paypal": "Saisissez un nom PayPal.Me valide."
     },
     "firstName": "Prénom",
-    "unchecked": "Nous ne pouvons pas vérifier cela auprès de {{app}}. Je confirme que {{handle}} est correct. L’argent envoyé au mauvais compte est irrécupérable.",
-    "confirmFirst": "Confirmez d’abord les informations.",
     "selectCurrency": "Choisir la devise de paiement",
     "selectCurrencySub": "C’est la devise que le destinataire recevra.",
     "yourApp": "Votre {{app}}",

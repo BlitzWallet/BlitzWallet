@@ -4319,8 +4319,6 @@
       "paypal": "Bindal turu PayPal.Me bu baax."
     },
     "firstName": "Tur",
-    "unchecked": "Mënunu ko seet ak {{app}}. Wóor na ma ni {{handle}} dëgg la. Xaalis bu ñu yónnee ci kont bu baaxul mënu ñu ko jotaat.",
-    "confirmFirst": "Dëggalal leeral yi ba noppi.",
     "selectCurrency": "Tànnal xeetu xaalis bi ñuy fey",
     "selectCurrencySub": "Xeetu xaalis bi di yegg ci kont bi.",
     "yourApp": "Sa {{app}}",

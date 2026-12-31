@@ -4321,8 +4321,6 @@
       "paypal": "Introduce un nombre de PayPal.Me válido."
     },
     "firstName": "Nombre",
-    "unchecked": "No podemos comprobarlo con {{app}}. Confirmo que {{handle}} es correcto. El dinero enviado a una cuenta equivocada no se puede recuperar.",
-    "confirmFirst": "Confirma primero los datos.",
     "selectCurrency": "Selecciona la moneda de pago",
     "selectCurrencySub": "Esta es la moneda que recibirá el destinatario.",
     "yourApp": "Tu {{app}}",

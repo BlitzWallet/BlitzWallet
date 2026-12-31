@@ -4319,8 +4319,6 @@
       "paypal": "Gib einen gültigen PayPal.Me-Namen ein."
     },
     "firstName": "Vorname",
-    "unchecked": "Wir können das bei {{app}} nicht prüfen. Ich bin sicher, dass {{handle}} stimmt. An ein falsches Konto gesendetes Geld ist verloren.",
-    "confirmFirst": "Bestätige zuerst die Angaben.",
     "selectCurrency": "Auszahlungswährung wählen",
     "selectCurrencySub": "Diese Währung erhält der Empfänger.",
     "yourApp": "Dein {{app}}",

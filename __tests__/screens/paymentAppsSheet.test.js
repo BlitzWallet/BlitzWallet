@@ -46,10 +46,6 @@ jest.mock('../../app/functions/CustomElements/redesign/CurrencyIcon', () => ({
   assetDividerInset: () => 0,
 }));
 jest.mock(
-  '../../app/functions/CustomElements/redesign/ConsentRow',
-  () => 'ConsentRow',
-);
-jest.mock(
   '../../app/functions/CustomElements/redesign/EmptyState',
   () => 'EmptyState',
 );
@@ -113,7 +109,6 @@ jest.mock('../../app/functions/peer/peerClient', () => ({
     { platform: 'venmo', currencies: ['USD'] },
     { platform: 'wise', currencies: ['EUR', 'GBP', 'USD'] },
   ],
-  isHandleChecked: () => true,
   parseHandle: () => ({ payee: 'payee', label: '@payee' }),
   registerPayee: (...args) => mockRegisterPayee(...args),
 }));

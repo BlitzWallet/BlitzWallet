@@ -146,47 +146,37 @@ export const getMinimumMicros = () =>
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const USERNAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
-// `checked`: Peer looks the username up before any money moves. For the rest
-// only the format is known to be right, so the user has to confirm it.
-// X Money's lookup proves the X account exists, not that it can be paid.
 const HANDLES = {
-  venmo: { prefix: '@', strip: /^@/, test: USERNAME, checked: true },
-  cashapp: { prefix: '$', strip: /^\$/, test: USERNAME, checked: true },
+  venmo: { prefix: '@', strip: /^@/, test: USERNAME },
+  cashapp: { prefix: '$', strip: /^\$/, test: USERNAME },
   paypal: {
     prefix: '',
     strip: /^(https?:\/\/)?(www\.)?paypal\.me\/|^@/i,
     test: USERNAME,
-    checked: true,
   },
-  wise: { prefix: '@', strip: /^@/, test: USERNAME, checked: true },
-  revolut: { prefix: '@', strip: /^@/, test: USERNAME, checked: true },
+  wise: { prefix: '@', strip: /^@/, test: USERNAME },
+  revolut: { prefix: '@', strip: /^@/, test: USERNAME },
   monzo: {
     prefix: '',
     strip: /^(https?:\/\/)?(www\.)?monzo\.me\/|^@/i,
     test: USERNAME,
-    checked: true,
   },
-  xmoney: { prefix: '@', strip: /^@/, test: USERNAME, checked: false },
-  chime: { prefix: '$', strip: /^\$/, test: USERNAME, checked: false },
-  zelle: { prefix: '', strip: /^$/, test: EMAIL, checked: false },
+  xmoney: { prefix: '@', strip: /^@/, test: USERNAME },
+  chime: { prefix: '$', strip: /^\$/, test: USERNAME },
+  zelle: { prefix: '', strip: /^$/, test: EMAIL },
   upi: {
     prefix: '',
     strip: /^$/,
     test: /^[A-Za-z0-9._-]{2,256}@[A-Za-z0-9.-]{2,64}$/,
-    checked: false,
   },
-  alipay: { prefix: '', strip: /^$/, test: /^2088\d{12}$/, checked: false },
+  alipay: { prefix: '', strip: /^$/, test: /^2088\d{12}$/ },
 };
-// A platform this build has never heard of: accept text, never claim a check.
+// A platform this build has never heard of: accept any text.
 const UNKNOWN_HANDLE = {
   prefix: '',
   strip: /^$/,
   test: /^\S.{0,127}$/,
-  checked: false,
 };
-
-export const isHandleChecked = platform =>
-  (HANDLES[platform] || UNKNOWN_HANDLE).checked;
 
 /**
  * Cleans and format-checks what the user typed.
@@ -199,8 +189,11 @@ export function parseHandle(platform, input, firstName) {
     .replace(rule.strip, '')
     .replace(/\/$/, '');
   if (!rule.test.test(handle)) return null;
-  if (platform !== 'alipay')
-    return { handle, label: `${rule.prefix}${handle}`, payee: handle };
+  if (platform !== 'alipay') {
+    const label = `${rule.prefix}${handle}`;
+    // Peer only accepts a ChimeSign with its $; the SDK does not add it.
+    return { handle, label, payee: platform === 'chime' ? label : handle };
+  }
 
   const alipayFirstName = [...String(firstName || '').trim()][0];
   if (!alipayFirstName) return null;
