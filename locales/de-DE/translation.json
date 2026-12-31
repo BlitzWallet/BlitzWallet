@@ -4281,6 +4281,7 @@
     "sendSub": "Der Empfänger braucht kein Blitz.",
     "buyTitle": "Von einer Zahlungs-App einzahlen",
     "buySub": "Hol Geld von deinem eigenen Konto.",
+    "moreApps": "Weitere Zahlungs-Apps",
     "currencyCount_one": "{{count}} Währung",
     "currencyCount_other": "{{count}} Währungen",
     "inProgress": "In Bearbeitung",

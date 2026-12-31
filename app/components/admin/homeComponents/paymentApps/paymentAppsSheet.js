@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
+import { getCurrencies } from 'react-native-localize';
 import {
   KeyboardController,
   useKeyboardState,
@@ -9,6 +10,7 @@ import {
 import CustomButton from '../../../../functions/CustomElements/button';
 import CustomScrollView from '../../../../functions/CustomElements/scrollView';
 import { ThemeText } from '../../../../functions/CustomElements';
+import ThemeIcon from '../../../../functions/CustomElements/themeIcon';
 import AnimatedStep, {
   growThenStep,
   useStepSheetHeight,
@@ -29,6 +31,7 @@ import useHandleBackPressNew from '../../../../hooks/useHandleBackPressNew';
 import { useTheme } from '../../../../../context-store/theme';
 import { useAppStatus } from '../../../../../context-store/appStatus';
 import { useKeysContext } from '../../../../../context-store/keys';
+import { useGlobalContextProvider } from '../../../../../context-store/context';
 import {
   BUY_PLATFORMS,
   PAYMENT_APPS_ENABLED,
@@ -40,6 +43,7 @@ import {
   getPlatformsByVolume,
   isHandleChecked,
   parseHandle,
+  personalizePlatforms,
   registerPayee,
 } from '../../../../functions/peer/peerClient';
 import { errorKey } from '../../../../functions/peer/peerText';
@@ -51,6 +55,10 @@ import { SIZES } from '../../../../constants';
 const SHEET_CHROME = 54;
 // Lets the sheet finish sliding in before the SDK is parsed.
 const LOAD_DELAY_MS = 250;
+// Lets the sheet finish growing around the opened apps before scrolling.
+const SCROLL_DELAY_MS = 220;
+// The "more" row and the gap under it, kept in view above the opened apps.
+const MORE_ROW_SPACE = 84;
 
 const STEPS = ['list', 'currency', 'recipient'];
 // Content heights until a step has been measured.
@@ -74,9 +82,14 @@ export default function PaymentAppsSheet({
 }) {
   const navigate = useNavigation();
   const { t } = useTranslation();
+  const { tokens } = useTheme();
   const { screenDimensions } = useAppStatus();
   const { contactsPrivateKey, publicKey } = useKeysContext();
+  const { masterInfoObject } = useGlobalContextProvider();
   const [platforms, setPlatforms] = useState(null);
+  const [showAll, setShowAll] = useState(false);
+  const listRef = useRef(null);
+  const othersY = useRef(0);
   const [failed, setFailed] = useState(false);
   const [picked, setPicked] = useState(null);
   const [currency, setCurrency] = useState(null);
@@ -123,10 +136,14 @@ export default function PaymentAppsSheet({
     return () => clearTimeout(timer);
   }, [load]);
 
-  const listed =
-    mode === 'buy'
-      ? platforms?.filter(p => BUY_PLATFORMS.includes(p.platform))
-      : platforms;
+  const { suggested, others } = personalizePlatforms(
+    (platforms || []).filter(
+      p => mode !== 'buy' || BUY_PLATFORMS.includes(p.platform),
+    ),
+    masterInfoObject?.fiatCurrency,
+    // Later entries come from the device's other languages, not its region.
+    getCurrencies()[0],
+  );
 
   const open = (name, params) =>
     handleBackPressFunction(() => navigate.replace(name, params));
@@ -159,10 +176,42 @@ export default function PaymentAppsSheet({
     return true;
   });
 
+  const toggleOthers = () => {
+    setShowAll(!showAll);
+    if (showAll) return;
+    // Stops at the end of the list when the apps all fit.
+    setTimeout(
+      () =>
+        listRef.current?.scrollTo({
+          y: Math.max(0, othersY.current - MORE_ROW_SPACE),
+          animated: true,
+        }),
+      SCROLL_DELAY_MS,
+    );
+  };
+
+  const renderPlatform = platform => (
+    <ListRow
+      key={platform.platform}
+      lead={<PlatformLogo platform={platform.platform} />}
+      title={platformName(platform.platform)}
+      sub={
+        platform.currencies.length === 1
+          ? platform.currencies[0]
+          : t('paymentApps.currencyCount', {
+              count: platform.currencies.length,
+            })
+      }
+      showChevron
+      onPress={() => pick(platform)}
+    />
+  );
+
   return (
     <View style={styles.container}>
       <AnimatedStep active={step === 'list'} direction={direction}>
         <CustomScrollView
+          ref={listRef}
           style={styles.fill}
           contentContainerStyle={styles.list}
           onContentSizeChange={platforms ? measure('list') : undefined}
@@ -173,24 +222,43 @@ export default function PaymentAppsSheet({
             sub={t(`paymentApps.${mode}Sub`)}
           />
           {mode === 'send' && !PAYMENT_APPS_ENABLED ? null : platforms ? (
-            <ListCard>
-              {listed.map(platform => (
-                <ListRow
-                  key={platform.platform}
-                  lead={<PlatformLogo platform={platform.platform} />}
-                  title={platformName(platform.platform)}
-                  sub={
-                    platform.currencies.length === 1
-                      ? platform.currencies[0]
-                      : t('paymentApps.currencyCount', {
-                          count: platform.currencies.length,
-                        })
-                  }
-                  showChevron
-                  onPress={() => pick(platform)}
-                />
-              ))}
-            </ListCard>
+            <>
+              <ListCard dividerInset={assetDividerInset(ASSET_ICON_DENSE)}>
+                {suggested.map(renderPlatform)}
+                {others.length > 0 && (
+                  <ListRow
+                    onPress={toggleOthers}
+                    lead={<PlatformCluster platforms={others.slice(0, 3)} />}
+                    title={t('paymentApps.moreApps')}
+                    sub={others.map(p => platformName(p.platform)).join(', ')}
+                    subLines={1}
+                    trailing={
+                      <ThemeIcon
+                        iconName="ChevronDown"
+                        size={22}
+                        styles={{
+                          transform: [{ rotate: showAll ? '180deg' : '0deg' }],
+                        }}
+                        colorOverride={tokens.muted}
+                        redesign
+                      />
+                    }
+                  />
+                )}
+              </ListCard>
+              {showAll && others.length > 0 && (
+                <View
+                  style={styles.gap}
+                  onLayout={e => {
+                    othersY.current = e.nativeEvent.layout.y;
+                  }}
+                >
+                  <ListCard dividerInset={assetDividerInset(ASSET_ICON_DENSE)}>
+                    {others.map(renderPlatform)}
+                  </ListCard>
+                </View>
+              )}
+            </>
           ) : failed ? (
             <EmptyState
               icon="CircleAlert"
@@ -239,6 +307,22 @@ export default function PaymentAppsSheet({
           />
         )}
       </AnimatedStep>
+    </View>
+  );
+}
+
+// Two side by side fill the width of a row icon; a third sits below them.
+const CLUSTER_GAP = 2;
+const CLUSTER_LOGO = (ASSET_ICON_DENSE - CLUSTER_GAP) / 2;
+
+function PlatformCluster({ platforms }) {
+  return (
+    <View style={styles.cluster}>
+      {platforms.map(({ platform }) => (
+        <View key={platform} style={styles.clusterLogo}>
+          <PlatformLogo platform={platform} size={CLUSTER_LOGO} />
+        </View>
+      ))}
     </View>
   );
 }
@@ -467,7 +551,12 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   list: { paddingBottom: 20 },
   section: { marginBottom: 20 },
-  loading: { paddingVertical: 60, alignItems: 'center' },
+  loading: {
+    paddingVertical: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+    flex: 1,
+  },
   currencies: { paddingTop: 10, paddingBottom: 20 },
   recipient: { paddingTop: 10, paddingBottom: 10 },
   stepTop: {
@@ -477,6 +566,16 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   gap: { marginTop: 16 },
+  cluster: {
+    width: ASSET_ICON_DENSE,
+    height: ASSET_ICON_DENSE,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    alignContent: 'center',
+    gap: CLUSTER_GAP,
+  },
+  clusterLogo: { borderRadius: CLUSTER_LOGO / 2, overflow: 'hidden' },
   error: { fontSize: SIZES.smedium, marginTop: 8 },
   next: { marginTop: 20 },
   nextWithKeyboard: { marginBottom: 10 },

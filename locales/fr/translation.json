@@ -4281,6 +4281,7 @@
     "sendSub": "Pas besoin de Blitz pour être payé.",
     "buyTitle": "Ajouter depuis une app de paiement",
     "buySub": "Transférez de l’argent depuis votre propre compte.",
+    "moreApps": "Plus d’apps de paiement",
     "currencyCount_one": "{{count}} devise",
     "currencyCount_many": "{{count}} devises",
     "currencyCount_other": "{{count}} devises",

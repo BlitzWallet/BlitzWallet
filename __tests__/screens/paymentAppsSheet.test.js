@@ -6,6 +6,7 @@ import React from 'react';
 import ReactTestRenderer, { act } from 'react-test-renderer';
 
 const mockReplace = jest.fn();
+const scrollTo = jest.fn();
 const mockRegisterPayee = jest.fn(async () => {});
 let mockBack;
 
@@ -17,6 +18,9 @@ jest.mock('react-native-keyboard-controller', () => ({
   KeyboardController: { dismiss: () => {} },
   useKeyboardState: () => false,
 }));
+jest.mock('react-native-localize', () => ({
+  getCurrencies: () => ['USD', 'INR'],
+}));
 jest.mock('../../app/hooks/useHandleBackPressNew', () => callback => {
   mockBack = callback;
 });
@@ -24,6 +28,7 @@ jest.mock('../../app/constants', () => ({ SIZES: {} }));
 jest.mock('../../app/functions/CustomElements', () => ({
   ThemeText: 'ThemeText',
 }));
+jest.mock('../../app/functions/CustomElements/themeIcon', () => 'ThemeIcon');
 jest.mock('../../app/functions/CustomElements/button', () => 'CustomButton');
 jest.mock(
   '../../app/functions/CustomElements/scrollView',
@@ -86,12 +91,22 @@ jest.mock('../../context-store/appStatus', () => ({
   useAppStatus: () => ({ screenDimensions: { height: 800 } }),
 }));
 jest.mock('../../context-store/keys', () => ({ useKeysContext: () => ({}) }));
+jest.mock('../../context-store/context', () => ({
+  useGlobalContextProvider: () => ({
+    masterInfoObject: { fiatCurrency: 'USD' },
+  }),
+}));
+jest.mock('../../db/handleBackend', () => jest.fn());
 jest.mock('../../app/functions/peer/peerText', () => ({
   errorKey: () => 'error',
 }));
 jest.mock('../../app/functions/peer/peerClient', () => ({
+  personalizePlatforms: jest.requireActual(
+    '../../app/functions/peer/peerClient',
+  ).personalizePlatforms,
   currencyName: code => `${code} name`,
   getPlatformsByVolume: async () => [
+    { platform: 'upi', currencies: ['INR'] },
     { platform: 'venmo', currencies: ['USD'] },
     { platform: 'wise', currencies: ['EUR', 'GBP', 'USD'] },
   ],
@@ -136,6 +151,7 @@ beforeEach(async () => {
         setContentHeight={() => {}}
         handleBackPressFunction={run => run()}
       />,
+      { createNodeMock: () => ({ scrollTo }) },
     );
   });
   await settle();
@@ -145,10 +161,24 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
+test('only local apps until the more row is opened; it closes again', async () => {
+  const names = () =>
+    tree.root.findAllByType('ListRow').map(row => row.props.title);
+  const local = ['Venmo', 'Wise', 'paymentApps.moreApps'];
+  expect(names()).toEqual(local);
+  await press('paymentApps.moreApps');
+  expect(names()).toEqual([...local, 'UPI']);
+  expect(scrollTo).toHaveBeenCalledTimes(1);
+  await press('paymentApps.moreApps');
+  expect(names()).toEqual(local);
+  // Closing leaves the list where it is.
+  expect(scrollTo).toHaveBeenCalledTimes(1);
+});
+
 test('several currencies: the picked one reaches the send screen', async () => {
   await press('Wise');
   expect(title()).toBe('paymentApps.selectCurrency');
-  const row = tree.root.findAllByType('ListRow')[1];
+  const row = tree.root.findAllByType('ListRow')[2];
   expect([row.props.title, row.props.sub]).toEqual(['GBP', 'GBP name']);
 
   await press('GBP');

@@ -4342,6 +4342,7 @@
     "sendSub": "Получателю не нужен Blitz.",
     "buyTitle": "Пополнить из платёжного приложения",
     "buySub": "Переведите деньги со своего счёта.",
+    "moreApps": "Другие платёжные приложения",
     "currencyCount_one": "{{count}} валюта",
     "currencyCount_few": "{{count}} валюты",
     "currencyCount_many": "{{count}} валют",

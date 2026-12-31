@@ -10,6 +10,7 @@ import {
   listOrders,
   isHandleChecked,
   parseHandle,
+  personalizePlatforms,
   prepareSale,
   prepareWithdrawal,
   saleAmountFor,
@@ -257,6 +258,46 @@ describe('platforms by volume', () => {
     const listed = ids();
     await jest.advanceTimersByTimeAsync(3_000);
     expect(await listed).toEqual(sdkOrder);
+  });
+});
+
+describe('personalized platforms', () => {
+  // As given: already highest volume first.
+  const all = [
+    { platform: 'wise', currencies: ['EUR', 'INR', 'USD'] },
+    { platform: 'venmo', currencies: ['USD'] },
+    { platform: 'upi', currencies: ['INR'] },
+    { platform: 'monzo', currencies: ['GBP'] },
+  ];
+  const split = (fiat, region) => {
+    const { suggested, others } = personalizePlatforms(all, fiat, region);
+    return [suggested, others].map(list => list.map(p => p.platform));
+  };
+
+  it('keeps to what pays out in the local currency, local first', () => {
+    expect(split('USD', 'USD')).toEqual([
+      ['wise', 'venmo'],
+      ['upi', 'monzo'],
+    ]);
+    const [wise] = personalizePlatforms(all, 'USD', 'USD').suggested;
+    expect(wise.currencies).toEqual(['USD', 'EUR', 'INR']);
+  });
+
+  it('puts a chosen currency ahead of the region', () => {
+    expect(split('GBP', 'USD')).toEqual([['monzo', 'wise', 'venmo'], ['upi']]);
+  });
+
+  it('ignores the default USD outside a USD region', () => {
+    expect(split('USD', 'INR')).toEqual([
+      ['wise', 'upi'],
+      ['venmo', 'monzo'],
+    ]);
+  });
+
+  it('shows everything when nothing fits', () => {
+    const everything = [all.map(p => p.platform), []];
+    expect(split('USD', 'NGN')).toEqual(everything);
+    expect(split(undefined, undefined)).toEqual(everything);
   });
 });
 

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Platform, View } from 'react-native';
+import { View } from 'react-native';
 import { useGlobalThemeContext } from '../../../context-store/theme';
 import lucideIconFile from './lucideIconFile';
 import lucideIcon from './lucideIcons';
@@ -63,10 +63,10 @@ export default function ThemeIcon({
   // `fill` is a colour, or `true` to fill with the icon's own colour.
   const fillColor = typeof fill === 'string' ? fill : iconColor;
   if (!IconComponent) return;
-  // On react-native-web the icon renders as an <svg> element, where a CSS
-  // `transform` rotates around the origin (0,0) instead of the center, so a
-  // rotate like '180deg' moves the glyph out of its box and it disappears.
-  if (Platform.OS === 'web' && iconStyles.transform) {
+  // An <svg> (web) and react-native-svg both rotate around the origin (0,0)
+  // instead of the center, so a rotate like '180deg' moves the glyph out of its
+  // box and it disappears. Rotate a View around it instead.
+  if (iconStyles.transform) {
     const { transform, ...svgStyles } = iconStyles;
     return (
       <View style={{ transform }}>

@@ -4281,6 +4281,7 @@
     "sendSub": "They don't need Blitz to get paid.",
     "buyTitle": "Add from a payment app",
     "buySub": "Move money in from your own account.",
+    "moreApps": "More payment apps",
     "currencyCount_one": "{{count}} currency",
     "currencyCount_other": "{{count}} currencies",
     "inProgress": "In progress",

@@ -62,10 +62,12 @@ test('on web without a transform there is no wrapper View', () => {
   );
 });
 
-test('on native the transform stays on the icon style (unchanged behavior)', () => {
+test('on native the transform is on a wrapper View too', () => {
+  // react-native-svg also rotates around 0,0, which hid the glyph.
   Platform.OS = 'ios';
-  const renderer = renderIcon({ transform: [{ rotate: '180deg' }] });
-  expect(renderer.root.findAllByType(View)).toHaveLength(0);
+  const transform = [{ rotate: '180deg' }];
+  const renderer = renderIcon({ transform });
+  expect(renderer.root.findByType(View).props.style).toEqual({ transform });
   const svg = renderer.root.findByType(MockSvg);
-  expect(svg.props.style.transform).toEqual([{ rotate: '180deg' }]);
+  expect(svg.props.style.transform).toBeUndefined();
 });

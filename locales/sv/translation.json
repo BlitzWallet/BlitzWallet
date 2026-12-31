@@ -4281,6 +4281,7 @@
     "sendSub": "De behöver inte Blitz för att få betalt.",
     "buyTitle": "Lägg till från en betalapp",
     "buySub": "Flytta in pengar från ditt eget konto.",
+    "moreApps": "Fler betalappar",
     "currencyCount_one": "{{count}} valuta",
     "currencyCount_other": "{{count}} valutor",
     "inProgress": "Pågår",
