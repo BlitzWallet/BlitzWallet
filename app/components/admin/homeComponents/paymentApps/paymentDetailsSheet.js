@@ -39,7 +39,7 @@ export default function PaymentDetailsSheet({ id, setContentHeight }) {
   const rows = [
     op.platform && [platformName(op.platform), op.label || '—'],
     payout && [
-      t(op.kind === 'cashout' ? 'paymentApps.youGet' : 'paymentApps.theyGet'),
+      t('paymentApps.payoutAmount'),
       `${received ? '' : APPROXIMATE_SYMBOL}${formatFiat(
         payout.amount,
         payout.currency,

@@ -13,8 +13,8 @@ import { splitExample } from '../../../../functions/peer/peerText';
 import OnchainSpeedSheet from '../sendBitcoin/components/onchainSpeedSheet';
 import PlatformLogo from './platformLogo';
 
-// Speed, and for a payment to someone else an example of the parts it may
-// arrive in: any sale can be shared by several buyers.
+// Speed, and an example of the parts a payment may arrive in: any sale can be
+// shared by several buyers.
 export default function PaymentSpeedSheet({
   split,
   setContentHeight,
@@ -24,7 +24,7 @@ export default function PaymentSpeedSheet({
   const { t } = useTranslation();
   const { tokens } = useTheme();
   const { masterInfoObject } = useGlobalContextProvider();
-  const parts = split ? splitExample(split.receives) : [];
+  const parts = splitExample(split.receives);
 
   return (
     <CustomScrollView
@@ -39,35 +39,33 @@ export default function PaymentSpeedSheet({
         {...speed}
         handleBackPressFunction={handleBackPressFunction}
       />
-      {!!split && (
-        <View style={styles.split}>
-          <ThemeText
-            styles={[styles.heading, { color: tokens.ink }]}
-            content={t('paymentApps.split.example')}
-          />
-          <ListCard>
-            {parts.map((amount, index) => (
-              <ListRow
-                key={index}
-                lead={<PlatformLogo platform={split.platform} size={36} />}
-                title={formatFiat(amount, split.currency, {
-                  masterInfoObject,
-                })}
-                sub={t('paymentApps.split.part', {
-                  app: platformName(split.platform),
-                  number: index + 1,
-                  total: parts.length,
-                })}
-              />
-            ))}
-          </ListCard>
-          <ThemeText
-            variant="hint"
-            styles={styles.hint}
-            content={t('paymentApps.split.hint')}
-          />
-        </View>
-      )}
+      <View style={styles.split}>
+        <ThemeText
+          styles={[styles.heading, { color: tokens.ink }]}
+          content={t('paymentApps.split.example')}
+        />
+        <ListCard>
+          {parts.map((amount, index) => (
+            <ListRow
+              key={index}
+              lead={<PlatformLogo platform={split.platform} size={36} />}
+              title={formatFiat(amount, split.currency, {
+                masterInfoObject,
+              })}
+              sub={t('paymentApps.split.part', {
+                app: platformName(split.platform),
+                number: index + 1,
+                total: parts.length,
+              })}
+            />
+          ))}
+        </ListCard>
+        <ThemeText
+          variant="hint"
+          styles={styles.hint}
+          content={t('paymentApps.split.hint')}
+        />
+      </View>
     </CustomScrollView>
   );
 }

@@ -47,7 +47,6 @@ const LIVE_KEYS = {
   delivering: 'delivering',
   returned: 'unmatched',
 };
-const DONE_KEYS = { send: 'sent', cashout: 'cashedOut', buy: 'added' };
 const FAILED_KEYS = {
   NOT_SENT: 'notSent',
   FUNDING_RETURNED: 'fundingReturned',
@@ -70,7 +69,7 @@ function stateOf(op) {
     case 'delivered':
       return BigInt(op.order?.returnedAmount || '0') > 0n
         ? ['warn', op.reason === 'LEFT_ON_BASE' ? 'partlyLeft' : 'partly']
-        : ['success', DONE_KEYS[op.kind] || 'sent'];
+        : ['success', op.kind === 'buy' ? 'added' : 'sent'];
     case 'returned':
       return op.reason === 'LEFT_ON_BASE'
         ? ['warn', 'leftOver']
@@ -138,7 +137,7 @@ export function describeProgress(op, now = Date.now()) {
   const live = op.phase === 'live';
   const order = live ? op.order : null;
   if (
-    !['send', 'cashout'].includes(op.kind) ||
+    op.kind !== 'send' ||
     op.blocked ||
     op.cancelRequested ||
     !(live || op.phase === 'funding' || op.phase === 'depositing') ||

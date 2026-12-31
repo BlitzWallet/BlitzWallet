@@ -219,7 +219,6 @@ const settle = async (ms = 0) => {
 };
 const pay = over =>
   engine.startPayment({
-    kind: 'send',
     platform: 'venmo',
     currency: 'USD',
     payee: 'maria-lopez',
@@ -288,7 +287,6 @@ it('runs a send from Spark to a delivered payout', async () => {
 it('sells and funds enough to cover the speed fee', async () => {
   const { quote, gasBudget, amount } = await engine.quotePayment({
     amount: 99_000_000n,
-    kind: 'send',
     premiumBps: 100,
   });
   expect(amount).toBe(100_000_000n);
@@ -302,8 +300,7 @@ it('sells and funds enough to cover the speed fee', async () => {
 });
 
 it('refuses a sale too small to find a buyer', async () => {
-  const quote = amount =>
-    engine.quotePayment({ amount, kind: 'send', premiumBps: 100 });
+  const quote = amount => engine.quotePayment({ amount, premiumBps: 100 });
   await expect(quote(9_999_999n)).rejects.toMatchObject({
     code: 'AMOUNT_TOO_SMALL',
   });
@@ -315,9 +312,9 @@ it('switched off: starts nothing new but finishes what is running', async () => 
   mockEnabled = false;
   try {
     await expect(pay()).rejects.toMatchObject({ code: 'NOT_READY' });
-    await expect(
-      engine.quotePayment({ amount: AMOUNT, kind: 'send' }),
-    ).rejects.toMatchObject({ code: 'NOT_READY' });
+    await expect(engine.quotePayment({ amount: AMOUNT })).rejects.toMatchObject(
+      { code: 'NOT_READY' },
+    );
     expect(mockWorld.sparkSends).toHaveLength(1);
     fund();
     await settle();

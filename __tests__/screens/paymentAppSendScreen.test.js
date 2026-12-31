@@ -171,7 +171,6 @@ const Screen =
 let tree;
 const render = method => {
   mockParams = {
-    kind: 'send',
     platform: 'wise',
     currencies: ['EUR', 'GBP'],
     currency: 'GBP',
@@ -274,14 +273,14 @@ const bars = () => tree.root.findAllByType('SkeletonBar').length;
 
 test('shows a skeleton until what they get is known', async () => {
   render('USD');
-  expect(rowText()).toContain('paymentApps.theyGet ~0 GBP');
+  expect(rowText()).toContain('paymentApps.payoutAmount ~0 GBP');
   expect(bars()).toBe(0);
   type('10');
   expect(bars()).toBe(1);
   await act(async () => {
     await jest.advanceTimersByTimeAsync(600);
   });
-  expect(rowText()).toContain('paymentApps.theyGet ~1 GBP');
+  expect(rowText()).toContain('paymentApps.payoutAmount ~1 GBP');
   expect(bars()).toBe(0);
 });
 
@@ -292,7 +291,7 @@ test('a failed estimate stops the skeleton', async () => {
   await act(async () => {
     await jest.advanceTimersByTimeAsync(600);
   });
-  expect(rowText()).toContain('paymentApps.theyGet —');
+  expect(rowText()).toContain('paymentApps.payoutAmount —');
   expect(bars()).toBe(0);
 });
 
@@ -304,7 +303,7 @@ test('the review row shows the skeleton too', async () => {
   await act(async () => {
     await jest.advanceTimersByTimeAsync(600);
   });
-  expect(rowText()).toContain('paymentApps.theyGet|~1 GBP');
+  expect(rowText()).toContain('paymentApps.payoutAmount|~1 GBP');
   expect(bars()).toBe(0);
 });
 
@@ -320,7 +319,7 @@ test.each([
   type({ USD: 10, EUR: 8, SATS: 10000 }[entry]);
   await review();
   const text = rowText();
-  expect(text).toContain('paymentApps.theyGet');
+  expect(text).toContain('paymentApps.payoutAmount');
   if (extra) expect(text).toContain(extra);
   expect(text.includes(USD_ROW)).toBe(!!extra?.startsWith(USD_ROW));
   expect(text.includes(BTC_ROW)).toBe(!!extra?.startsWith(BTC_ROW));

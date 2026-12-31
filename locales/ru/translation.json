@@ -4355,9 +4355,7 @@
     "moneyBack": "Возврат денег",
     "onHold": "{{amount}} ожидает",
     "onHoldSub": "Вернуть на ваш баланс",
-    "whoTitle": "Кому вы платите?",
-    "yourAccount": "Ваш собственный счёт",
-    "ownAccount": "Это мой счёт",
+    "whoTitle": "Куда отправить деньги?",
     "handle": {
       "username": "Введите имя пользователя {{app}}.",
       "email": "Введите email, привязанный к {{app}}.",
@@ -4366,15 +4364,6 @@
       "upi": "Введите UPI ID.",
       "alipay": "Введите Alipay ID и имя.",
       "paypal": "Введите имя PayPal.Me."
-    },
-    "ownHandle": {
-      "username": "Введите ваше имя пользователя {{app}}.",
-      "email": "Введите ваш email, привязанный к {{app}}.",
-      "cashtag": "Введите ваш $cashtag.",
-      "chimesign": "Введите ваш $ChimeSign.",
-      "upi": "Введите ваш UPI ID.",
-      "alipay": "Введите ваш Alipay ID и имя.",
-      "paypal": "Введите ваше имя PayPal.Me."
     },
     "placeholder": {
       "username": "@username",
@@ -4400,8 +4389,7 @@
     "selectCurrency": "Выберите валюту выплаты",
     "selectCurrencySub": "Эту валюту получит получатель.",
     "yourApp": "Ваш {{app}}",
-    "theyGet": "Получит",
-    "youGet": "Вы получите",
+    "payoutAmount": "К получению",
     "upTo": "До {{amount}}",
     "arrives": "Обычно приходит",
     "etaMinutes": "Примерно через {{minutes}} мин",
@@ -4448,8 +4436,6 @@
       "returningSub": "Не закрывайте Blitz около минуты. Если выйдете, всё продолжится, когда вернётесь.",
       "sent": "Успешно отправлено",
       "sentSub": "Выплата для {{name}} в {{app}} завершена.",
-      "cashedOut": "Выведено",
-      "cashedOutSub": "Деньги на вашем {{app}}.",
       "added": "Оплата получена",
       "addedSub": "Деньги переводятся на ваш баланс Blitz.",
       "partly": "Выплачено частично",

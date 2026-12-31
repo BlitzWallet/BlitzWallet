@@ -1,6 +1,6 @@
 // Runs every payment-app operation to its end and resumes it after a restart.
 //
-//   send / cashout:  funding -> depositing -> live -> delivered
+//   send:            funding -> depositing -> live -> delivered
 //   taken back:      live -> withdrawing -> returning -> returned
 //   buy:             checkout -> returning -> delivered
 //   sweep:           returning -> returned
@@ -110,7 +110,7 @@ export function recentPayees(operations, limit = 5) {
     .filter(op => op.payee && op.depositId && op.label)
     .sort((a, b) => b.createdAt - a.createdAt)
     .filter(op => {
-      const key = `${op.kind}:${op.platform}:${op.label}`;
+      const key = `${op.platform}:${op.label}`;
       return !seen.has(key) && seen.add(key);
     })
     .slice(0, limit);
@@ -819,7 +819,6 @@ export async function startPeerEngine({
  */
 export async function quotePayment({
   amount,
-  kind,
   platform,
   currency,
   payee,
@@ -865,11 +864,10 @@ export async function quotePayment({
 }
 
 /**
- * Starts a send or cash-out: saves it, then sends the one Spark deposit that
- * funds it. Rejects only when no money left the wallet.
+ * Starts a send: saves it, then sends the one Spark deposit that funds it.
+ * Rejects only when no money left the wallet.
  */
 export async function startPayment({
-  kind,
   platform,
   currencies,
   currency,
@@ -892,7 +890,7 @@ export async function startPayment({
     throw baseError('NOT_READY');
   if (Date.now() >= quote.expiresAt) throw baseError('QUOTE_EXPIRED');
   const op = newOperation({
-    kind,
+    kind: 'send',
     phase: 'funding',
     platform,
     currencies,

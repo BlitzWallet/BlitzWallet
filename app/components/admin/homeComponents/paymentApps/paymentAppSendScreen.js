@@ -91,15 +91,14 @@ const SPEEDS = [
   { value: 100, key: 'speedFastest' },
 ];
 
-// Amount, then review, for a payment-app send or a cash-out to the user's own
-// account. The amount is typed in any currency but sold in dollars; the payee's
-// side is always an estimate.
+// Amount, then review, for a payment-app send, to anyone's account or the
+// user's own. The amount is typed in any currency but sold in dollars; the
+// payee's side is always an estimate.
 export default function PaymentAppSendScreen() {
   useBlockSendDuringExit();
   const navigate = useNavigation();
   const { params } = useRoute();
   const {
-    kind,
     platform,
     currencies,
     currency, // what the payee is paid in, picked before this screen
@@ -246,7 +245,6 @@ export default function PaymentAppSendScreen() {
       try {
         const next = await quotePayment({
           amount: BigInt(micros),
-          kind,
           platform,
           currency,
           payee,
@@ -272,7 +270,6 @@ export default function PaymentAppSendScreen() {
     },
     [
       micros,
-      kind,
       platform,
       currency,
       payee,
@@ -351,14 +348,12 @@ export default function PaymentAppSendScreen() {
           ctx,
           { floor: true },
         )}`;
-  const getsLabel = t(
-    kind === 'cashout' ? 'paymentApps.youGet' : 'paymentApps.theyGet',
-  );
+  const getsLabel = t('paymentApps.payoutAmount');
 
   const openSpeedSheet = () =>
     navigate.navigate('CustomHalfModal', {
       wantedContent: 'paymentAppSpeed',
-      sliderHight: kind === 'send' ? 0.8 : 0.5,
+      sliderHight: 0.8,
       description: t('paymentApps.speedHint'),
       selectedSpeed: premiumBps,
       onSelectSpeed: speed => {
@@ -371,8 +366,8 @@ export default function PaymentAppSendScreen() {
         title: t(`paymentApps.${key}`),
         sub: `${t('constants.fee')} ${value / 100}%`,
       })),
-      // Someone else is being paid: show that it may arrive in parts.
-      split: kind === 'send' && {
+      // Shows that it may arrive in parts.
+      split: {
         platform,
         receives: estimate?.receiveAmount ?? micros / 1e6,
         currency: estimate ? currency : 'USD',
@@ -417,7 +412,6 @@ export default function PaymentAppSendScreen() {
     isSendingPayingEventEmiiter.emit(SENDING_PAYMENT_EVENT_NAME, true);
     try {
       const id = await startPayment({
-        kind,
         platform,
         currencies,
         currency,

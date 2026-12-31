@@ -3,10 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
 import { getCurrencies } from 'react-native-localize';
-import {
-  KeyboardController,
-  useKeyboardState,
-} from 'react-native-keyboard-controller';
+import { KeyboardController } from 'react-native-keyboard-controller';
 import CustomButton from '../../../../functions/CustomElements/button';
 import CustomScrollView from '../../../../functions/CustomElements/scrollView';
 import { ThemeText } from '../../../../functions/CustomElements';
@@ -72,13 +69,13 @@ const estimateHeight = (step, platform) =>
         ? platform.localCount + 1
         : platform.currencies.length) *
         65
-    : 420;
+    : 340;
 const heightKey = (step, platform) =>
   step === 'list' ? step : `${step}:${platform.platform}`;
 
 // "Send to a payment app" (mode send: list, payout currency when the app has
-// more than one, then who to pay) and "Add from a payment app" (mode buy: list
-// only).
+// more than one, then the account to pay) and "Add from a payment app" (mode
+// buy: list only).
 export default function PaymentAppsSheet({
   mode = 'send',
   preSelectedPaymentMethod,
@@ -474,10 +471,8 @@ function Recipient({
 }) {
   const { t } = useTranslation();
   const { tokens } = useTheme();
-  const keyboardVisible = useKeyboardState(state => state.isVisible);
   const [input, setInput] = useState('');
   const [firstName, setFirstName] = useState('');
-  const [isSelf, setIsSelf] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [checking, setChecking] = useState(false);
   const [error, setError] = useState(null);
@@ -522,7 +517,6 @@ function Recipient({
         currency,
         payee: parsed.payee,
         label: parsed.label,
-        kind: isSelf ? 'cashout' : 'send',
       });
     } catch (err) {
       if (mounted.current) setError(t(errorKey(err), { app }));
@@ -540,13 +534,8 @@ function Recipient({
     >
       <StepTop platform={platform} onBack={onBack} />
       <SheetHeader
-        title={t(isSelf ? 'paymentApps.yourAccount' : 'paymentApps.whoTitle')}
-        sub={t(
-          `paymentApps.${isSelf ? 'ownHandle' : 'handle'}.${handleKind(
-            platform,
-          )}`,
-          { app },
-        )}
+        title={t('paymentApps.whoTitle')}
+        sub={t(`paymentApps.handle.${handleKind(platform)}`, { app })}
       />
       <UserInput
         value={input}
@@ -580,16 +569,6 @@ function Recipient({
           content={error}
         />
       )}
-      <View style={styles.gap}>
-        <ListCard>
-          <ListRow
-            title={t('paymentApps.ownAccount')}
-            trailing="switch"
-            value={isSelf}
-            onPress={() => setIsSelf(prev => !prev)}
-          />
-        </ListCard>
-      </View>
       {!checked && !!parsed && (
         <View style={styles.gap}>
           <ConsentRow
@@ -607,11 +586,7 @@ function Recipient({
         textContent={t('constants.next')}
         actionFunction={next}
         useLoading={checking}
-        buttonStyles={[
-          styles.next,
-          keyboardVisible && styles.nextWithKeyboard,
-          !ready && styles.dimmed,
-        ]}
+        buttonStyles={[styles.next, !ready && styles.dimmed]}
       />
     </CustomScrollView>
   );
@@ -659,6 +634,5 @@ const styles = StyleSheet.create({
   clusterItem: { borderRadius: CLUSTER_ITEM / 2, overflow: 'hidden' },
   error: { fontSize: SIZES.smedium, marginTop: 8 },
   next: { marginTop: 20 },
-  nextWithKeyboard: { marginBottom: 10 },
   dimmed: { opacity: 0.5 },
 });

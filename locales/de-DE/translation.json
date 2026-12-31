@@ -4290,9 +4290,7 @@
     "moneyBack": "Geld kommt zurück",
     "onHold": "{{amount}} zurückgehalten",
     "onHoldSub": "Auf dein Guthaben zurückholen",
-    "whoTitle": "Wen bezahlst du?",
-    "yourAccount": "Dein eigenes Konto",
-    "ownAccount": "Das ist mein eigenes Konto",
+    "whoTitle": "Wohin geht das Geld?",
     "handle": {
       "username": "Gib den {{app}}-Benutzernamen ein.",
       "email": "Gib die E-Mail-Adresse ein, die bei {{app}} genutzt wird.",
@@ -4301,15 +4299,6 @@
       "upi": "Gib die UPI-ID ein.",
       "alipay": "Gib die Alipay-ID und den Vornamen ein.",
       "paypal": "Gib den PayPal.Me-Namen ein."
-    },
-    "ownHandle": {
-      "username": "Gib deinen {{app}}-Benutzernamen ein.",
-      "email": "Gib die E-Mail-Adresse ein, die du bei {{app}} nutzt.",
-      "cashtag": "Gib deinen $Cashtag ein.",
-      "chimesign": "Gib dein $ChimeSign ein.",
-      "upi": "Gib deine UPI-ID ein.",
-      "alipay": "Gib deine Alipay-ID und deinen Vornamen ein.",
-      "paypal": "Gib deinen PayPal.Me-Namen ein."
     },
     "placeholder": {
       "username": "@benutzername",
@@ -4335,8 +4324,7 @@
     "selectCurrency": "Auszahlungswährung wählen",
     "selectCurrencySub": "Diese Währung erhält der Empfänger.",
     "yourApp": "Dein {{app}}",
-    "theyGet": "Empfänger erhält",
-    "youGet": "Du erhältst",
+    "payoutAmount": "Auszahlung",
     "upTo": "Bis zu {{amount}}",
     "arrives": "Kommt meist an",
     "etaMinutes": "In etwa {{minutes}} Min.",
@@ -4383,8 +4371,6 @@
       "returningSub": "Lass Blitz etwa eine Minute offen. Wenn du gehst, geht es weiter, sobald du zurückkommst.",
       "sent": "Erfolgreich gesendet",
       "sentSub": "{{name}} wurde über {{app}} bezahlt.",
-      "cashedOut": "Ausgezahlt",
-      "cashedOutSub": "Das Geld ist auf deinem {{app}}.",
       "added": "Zahlung erhalten",
       "addedSub": "Das Geld wird deinem Blitz-Guthaben gutgeschrieben.",
       "partly": "Teilweise gezahlt",

@@ -43,7 +43,7 @@ const OPERATIONS = [
   live('awaiting-buyer', { cancelRequested: true }),
   { phase: 'withdrawing', kind: 'send' },
   { phase: 'returning', kind: 'sweep' },
-  ...['send', 'cashout', 'buy'].map(kind => ({ phase: 'delivered', kind })),
+  ...['send', 'buy'].map(kind => ({ phase: 'delivered', kind })),
   { phase: 'delivered', kind: 'send', order: { returnedAmount: '5' } },
   { phase: 'returned', kind: 'send' },
   { phase: 'returned', kind: 'sweep', reason: 'LEFT_ON_BASE' },
@@ -167,8 +167,8 @@ describe('payment progress', () => {
     ...extra,
   });
   const op = (extra, kind = 'send') => ({ kind, phase: 'live', ...extra });
-  const progress = (state, extra, kind) =>
-    describeProgress(op({ order: order(state, extra) }, kind));
+  const progress = (state, extra) =>
+    describeProgress(op({ order: order(state, extra) }));
 
   it('is not shown once there is nothing to wait for', () => {
     for (const value of [
@@ -221,12 +221,12 @@ describe('payment progress', () => {
       progress('matched', { nextActions: ['wait', 'withdraw'] }),
     ).toMatchObject(again);
     expect(
-      progress('awaiting-buyer', { fills: [{ status: 'PRUNED' }] }, 'cashout'),
+      progress('awaiting-buyer', { fills: [{ status: 'PRUNED' }] }),
     ).toMatchObject({ mode: 'fill', ...again });
   });
 
-  it('shows how much of a cash-out or a part-paid order is filled', () => {
-    expect(progress('awaiting-buyer', {}, 'cashout')).toMatchObject({
+  it('shows how much of an order is filled', () => {
+    expect(progress('awaiting-buyer')).toMatchObject({
       mode: 'fill',
       fraction: 0,
       labelKey: 'paymentApps.progress.waiting',
@@ -240,9 +240,7 @@ describe('payment progress', () => {
     expect(
       progress('delivering', { ...part, nextActions: ['wait', 'withdraw'] }),
     ).toMatchObject({ labelKey: 'paymentApps.progress.waiting' });
-    expect(
-      progress('awaiting-buyer', { totalAmount: '0' }, 'cashout').fraction,
-    ).toBe(0);
+    expect(progress('awaiting-buyer', { totalAmount: '0' }).fraction).toBe(0);
   });
 
   it('says when a payout takes longer than usual', () => {
