@@ -187,6 +187,13 @@ export default function PaymentAppsSheet({
     <ListRow
       key={platform.platform}
       lead={<PlatformLogo platform={platform.platform} />}
+      sub={
+        platform.currencies.length === 1
+          ? platform.currencies[0]
+          : t('paymentApps.currencyCount', {
+              count: platform.currencies.length,
+            })
+      }
       title={platformName(platform.platform)}
       showChevron
       onPress={() => pick(platform)}
