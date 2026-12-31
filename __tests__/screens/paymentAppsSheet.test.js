@@ -107,6 +107,7 @@ jest.mock('../../app/functions/peer/peerClient', () => ({
   currencyName: code => `${code} name`,
   getPlatformsByVolume: async () => [
     { platform: 'upi', currencies: ['INR'] },
+    { platform: 'revolut', currencies: ['EUR', 'GBP'] },
     { platform: 'venmo', currencies: ['USD'] },
     { platform: 'wise', currencies: ['EUR', 'GBP', 'USD'] },
   ],
@@ -167,7 +168,7 @@ test('only local apps until the more row is opened; it closes again', async () =
   const local = ['Venmo', 'Wise', 'paymentApps.moreApps'];
   expect(names()).toEqual(local);
   await press('paymentApps.moreApps');
-  expect(names()).toEqual([...local, 'UPI']);
+  expect(names()).toEqual([...local, 'UPI', 'Revolut']);
   expect(scrollTo).toHaveBeenCalledTimes(1);
   await press('paymentApps.moreApps');
   expect(names()).toEqual(local);
@@ -175,10 +176,36 @@ test('only local apps until the more row is opened; it closes again', async () =
   expect(scrollTo).toHaveBeenCalledTimes(1);
 });
 
+test('only local currencies until the more row is opened', async () => {
+  const more = 'settings.fiatCurrency.moreCurrencies';
+  const names = () =>
+    tree.root.findAllByType('ListRow').map(row => row.props.title);
+  await press('Wise');
+  expect(names()).toEqual(['USD', more]);
+  await press(more);
+  expect(names()).toEqual(['USD', more, 'EUR', 'GBP']);
+  expect(scrollTo).toHaveBeenCalledTimes(1);
+  await press('GBP');
+  // Still open on the way back, so the picked one is in view.
+  await back();
+  expect(names()).toEqual(['USD', more, 'EUR', 'GBP']);
+  await press(more);
+  expect(names()).toEqual(['USD', more]);
+});
+
+test('an app without a local currency lists all of them', async () => {
+  await press('paymentApps.moreApps');
+  await press('Revolut');
+  expect(
+    tree.root.findAllByType('ListRow').map(row => row.props.title),
+  ).toEqual(['EUR', 'GBP']);
+});
+
 test('several currencies: the picked one reaches the send screen', async () => {
   await press('Wise');
   expect(title()).toBe('paymentApps.selectCurrency');
-  const row = tree.root.findAllByType('ListRow')[2];
+  await press('settings.fiatCurrency.moreCurrencies');
+  const row = tree.root.findAllByType('ListRow')[3];
   expect([row.props.title, row.props.sub]).toEqual(['GBP', 'GBP name']);
 
   await press('GBP');
@@ -197,7 +224,7 @@ test('several currencies: the picked one reaches the send screen', async () => {
 
 test('back retraces recipient, currency, list', async () => {
   await press('Wise');
-  await press('EUR');
+  await press('USD');
   expect(await back()).toBe(true);
   expect(title()).toBe('paymentApps.selectCurrency');
   expect(await back()).toBe(true);

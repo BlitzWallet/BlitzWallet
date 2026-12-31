@@ -4282,6 +4282,8 @@
     "buyTitle": "Dugalee ci aplikaasioŋu fey",
     "buySub": "Dugalee xaalis ci sa kont bu sa bopp.",
     "moreApps": "Yeneen aplikaasioŋu fey",
+    "moreCurrencyCount_one": "{{count}} xeetu xaalis yeneen",
+    "moreCurrencyCount_other": "{{count}} xeeti xaalis yeneen",
     "currencyCount_one": "{{count}} xeetu xaalis",
     "currencyCount_other": "{{count}} xeetu xaalis",
     "inProgress": "Mingi dox",

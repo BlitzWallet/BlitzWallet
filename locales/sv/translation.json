@@ -4282,6 +4282,8 @@
     "buyTitle": "Lägg till från en betalapp",
     "buySub": "Flytta in pengar från ditt eget konto.",
     "moreApps": "Fler betalappar",
+    "moreCurrencyCount_one": "{{count}} valuta till",
+    "moreCurrencyCount_other": "{{count}} valutor till",
     "currencyCount_one": "{{count}} valuta",
     "currencyCount_other": "{{count}} valutor",
     "inProgress": "Pågår",

@@ -4282,6 +4282,8 @@
     "buyTitle": "Add from a payment app",
     "buySub": "Move money in from your own account.",
     "moreApps": "More payment apps",
+    "moreCurrencyCount_one": "{{count}} more currency",
+    "moreCurrencyCount_other": "{{count}} more currencies",
     "currencyCount_one": "{{count}} currency",
     "currencyCount_other": "{{count}} currencies",
     "inProgress": "In progress",

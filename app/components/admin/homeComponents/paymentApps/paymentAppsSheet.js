@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Children, useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useTranslation } from 'react-i18next';
@@ -55,9 +55,9 @@ import { SIZES } from '../../../../constants';
 const SHEET_CHROME = 54;
 // Lets the sheet finish sliding in before the SDK is parsed.
 const LOAD_DELAY_MS = 250;
-// Lets the sheet finish growing around the opened apps before scrolling.
+// Lets the sheet finish growing around the opened rows before scrolling.
 const SCROLL_DELAY_MS = 220;
-// The "more" row and the gap under it, kept in view above the opened apps.
+// The "more" row and the gap under it, kept in view above the opened rows.
 const MORE_ROW_SPACE = 84;
 
 const STEPS = ['list', 'currency', 'recipient'];
@@ -66,7 +66,11 @@ const estimateHeight = (step, platform) =>
   step === 'list'
     ? 760
     : step === 'currency'
-    ? 180 + platform.currencies.length * 65
+    ? 180 +
+      (platform.localCount < platform.currencies.length
+        ? platform.localCount + 1
+        : platform.currencies.length) *
+        65
     : 420;
 const heightKey = (step, platform) =>
   step === 'list' ? step : `${step}:${platform.platform}`;
@@ -82,14 +86,13 @@ export default function PaymentAppsSheet({
 }) {
   const navigate = useNavigation();
   const { t } = useTranslation();
-  const { tokens } = useTheme();
   const { screenDimensions } = useAppStatus();
   const { contactsPrivateKey, publicKey } = useKeysContext();
   const { masterInfoObject } = useGlobalContextProvider();
   const [platforms, setPlatforms] = useState(null);
-  const [showAll, setShowAll] = useState(false);
+  // Which "more" rows are open: 'list', or an app for its currencies.
+  const [expanded, setExpanded] = useState({});
   const listRef = useRef(null);
-  const othersY = useRef(0);
   const [failed, setFailed] = useState(false);
   const [picked, setPicked] = useState(null);
   const [currency, setCurrency] = useState(null);
@@ -176,32 +179,14 @@ export default function PaymentAppsSheet({
     return true;
   });
 
-  const toggleOthers = () => {
-    setShowAll(!showAll);
-    if (showAll) return;
-    // Stops at the end of the list when the apps all fit.
-    setTimeout(
-      () =>
-        listRef.current?.scrollTo({
-          y: Math.max(0, othersY.current - MORE_ROW_SPACE),
-          animated: true,
-        }),
-      SCROLL_DELAY_MS,
-    );
-  };
+  const toggleMore = key =>
+    setExpanded(prev => ({ ...prev, [key]: !prev[key] }));
 
   const renderPlatform = platform => (
     <ListRow
       key={platform.platform}
       lead={<PlatformLogo platform={platform.platform} />}
       title={platformName(platform.platform)}
-      sub={
-        platform.currencies.length === 1
-          ? platform.currencies[0]
-          : t('paymentApps.currencyCount', {
-              count: platform.currencies.length,
-            })
-      }
       showChevron
       onPress={() => pick(platform)}
     />
@@ -222,43 +207,27 @@ export default function PaymentAppsSheet({
             sub={t(`paymentApps.${mode}Sub`)}
           />
           {mode === 'send' && !PAYMENT_APPS_ENABLED ? null : platforms ? (
-            <>
-              <ListCard dividerInset={assetDividerInset(ASSET_ICON_DENSE)}>
-                {suggested.map(renderPlatform)}
-                {others.length > 0 && (
-                  <ListRow
-                    onPress={toggleOthers}
-                    lead={<PlatformCluster platforms={others.slice(0, 3)} />}
-                    title={t('paymentApps.moreApps')}
-                    sub={others.map(p => platformName(p.platform)).join(', ')}
-                    subLines={1}
-                    trailing={
-                      <ThemeIcon
-                        iconName="ChevronDown"
-                        size={22}
-                        styles={{
-                          transform: [{ rotate: showAll ? '180deg' : '0deg' }],
-                        }}
-                        colorOverride={tokens.muted}
-                        redesign
-                      />
-                    }
-                  />
-                )}
-              </ListCard>
-              {showAll && others.length > 0 && (
-                <View
-                  style={styles.gap}
-                  onLayout={e => {
-                    othersY.current = e.nativeEvent.layout.y;
-                  }}
-                >
-                  <ListCard dividerInset={assetDividerInset(ASSET_ICON_DENSE)}>
-                    {others.map(renderPlatform)}
-                  </ListCard>
-                </View>
-              )}
-            </>
+            <ListWithMore
+              items={suggested}
+              others={others}
+              renderItem={renderPlatform}
+              expanded={!!expanded.list}
+              onToggle={() => toggleMore('list')}
+              scrollRef={listRef}
+              title={t('paymentApps.moreApps')}
+              sub={others.map(p => platformName(p.platform)).join(', ')}
+              lead={
+                <Cluster>
+                  {others.slice(0, 3).map(({ platform }) => (
+                    <PlatformLogo
+                      key={platform}
+                      platform={platform}
+                      size={CLUSTER_ITEM}
+                    />
+                  ))}
+                </Cluster>
+              }
+            />
           ) : failed ? (
             <EmptyState
               icon="CircleAlert"
@@ -280,6 +249,8 @@ export default function PaymentAppsSheet({
         {!!picked && (
           <PayoutCurrency
             platform={picked}
+            expanded={!!expanded[picked.platform]}
+            onToggle={() => toggleMore(picked.platform)}
             onBack={goBack}
             onContentSizeChange={measure('currency', picked)}
             onPick={pickCurrency}
@@ -311,17 +282,85 @@ export default function PaymentAppsSheet({
   );
 }
 
+// The rows that fit the user, then a "more" row that opens the others below.
+function ListWithMore({
+  items,
+  others,
+  renderItem,
+  expanded,
+  onToggle,
+  scrollRef,
+  title,
+  sub,
+  lead,
+}) {
+  const { tokens } = useTheme();
+  const othersY = useRef(0);
+
+  const toggle = () => {
+    onToggle();
+    if (expanded) return;
+    // Stops at the end of the list when the rows all fit.
+    setTimeout(
+      () =>
+        scrollRef.current?.scrollTo({
+          y: Math.max(0, othersY.current - MORE_ROW_SPACE),
+          animated: true,
+        }),
+      SCROLL_DELAY_MS,
+    );
+  };
+
+  return (
+    <>
+      <ListCard dividerInset={assetDividerInset(ASSET_ICON_DENSE)}>
+        {items.map(renderItem)}
+        {others.length > 0 && (
+          <ListRow
+            onPress={toggle}
+            lead={lead}
+            title={title}
+            sub={sub}
+            subLines={1}
+            trailing={
+              <ThemeIcon
+                iconName="ChevronDown"
+                size={22}
+                styles={{
+                  transform: [{ rotate: expanded ? '180deg' : '0deg' }],
+                }}
+                colorOverride={tokens.muted}
+                redesign
+              />
+            }
+          />
+        )}
+      </ListCard>
+      {expanded && others.length > 0 && (
+        <View
+          style={styles.gap}
+          onLayout={e => {
+            othersY.current = e.nativeEvent.layout.y;
+          }}
+        >
+          <ListCard dividerInset={assetDividerInset(ASSET_ICON_DENSE)}>
+            {others.map(renderItem)}
+          </ListCard>
+        </View>
+      )}
+    </>
+  );
+}
+
 // Two side by side fill the width of a row icon; a third sits below them.
 const CLUSTER_GAP = 2;
-const CLUSTER_LOGO = (ASSET_ICON_DENSE - CLUSTER_GAP) / 2;
+const CLUSTER_ITEM = (ASSET_ICON_DENSE - CLUSTER_GAP) / 2;
 
-function PlatformCluster({ platforms }) {
+function Cluster({ children }) {
   return (
     <View style={styles.cluster}>
-      {platforms.map(({ platform }) => (
-        <View key={platform} style={styles.clusterLogo}>
-          <PlatformLogo platform={platform} size={CLUSTER_LOGO} />
-        </View>
+      {Children.map(children, child => (
+        <View style={styles.clusterItem}>{child}</View>
       ))}
     </View>
   );
@@ -342,15 +381,28 @@ function StepTop({ platform, onBack }) {
 }
 
 function PayoutCurrency({
-  platform: { platform, currencies },
+  platform: { platform, currencies, localCount = currencies.length },
+  expanded,
+  onToggle,
   onBack,
   onContentSizeChange,
   onPick,
 }) {
   const { t } = useTranslation();
   const { tokens, mode } = useTheme();
+  const scrollRef = useRef(null);
+  const others = currencies.slice(localCount);
+  const renderCoin = (code, props) => (
+    <CurrencyCoin
+      key={code}
+      symbol={getCurrencySymbol(code)}
+      backgroundColor={mode === 'lightsOut' ? tokens.disc : tokens.surface}
+      {...props}
+    />
+  );
   return (
     <CustomScrollView
+      ref={scrollRef}
       style={styles.fill}
       contentContainerStyle={styles.currencies}
       onContentSizeChange={onContentSizeChange}
@@ -360,26 +412,34 @@ function PayoutCurrency({
         title={t('paymentApps.selectCurrency')}
         sub={t('paymentApps.selectCurrencySub')}
       />
-      <ListCard dividerInset={assetDividerInset(ASSET_ICON_DENSE)}>
-        {currencies.map(code => (
+      <ListWithMore
+        items={currencies.slice(0, localCount)}
+        others={others}
+        renderItem={code => (
           <ListRow
             key={code}
-            lead={
-              <CurrencyCoin
-                symbol={getCurrencySymbol(code)}
-                backgroundColor={
-                  mode === 'lightsOut' ? tokens.disc : tokens.surface
-                }
-                size={ASSET_ICON_DENSE}
-              />
-            }
+            lead={renderCoin(code, { size: ASSET_ICON_DENSE })}
             title={code}
             sub={currencyName(code)}
             showChevron
             onPress={() => onPick(code)}
           />
-        ))}
-      </ListCard>
+        )}
+        expanded={expanded}
+        onToggle={onToggle}
+        scrollRef={scrollRef}
+        title={t('settings.fiatCurrency.moreCurrencies')}
+        sub={t('paymentApps.moreCurrencyCount', { count: others.length })}
+        lead={
+          <Cluster>
+            {others
+              .slice(0, 3)
+              .map(code =>
+                renderCoin(code, { size: CLUSTER_ITEM, fontSize: 8 }),
+              )}
+          </Cluster>
+        }
+      />
     </CustomScrollView>
   );
 }
@@ -575,7 +635,7 @@ const styles = StyleSheet.create({
     alignContent: 'center',
     gap: CLUSTER_GAP,
   },
-  clusterLogo: { borderRadius: CLUSTER_LOGO / 2, overflow: 'hidden' },
+  clusterItem: { borderRadius: CLUSTER_ITEM / 2, overflow: 'hidden' },
   error: { fontSize: SIZES.smedium, marginTop: 8 },
   next: { marginTop: 20 },
   nextWithKeyboard: { marginBottom: 10 },

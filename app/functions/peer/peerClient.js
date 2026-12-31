@@ -105,7 +105,7 @@ export async function getPlatformsByVolume(auth) {
 /**
  * Splits platforms into the ones paying out in the user's own currencies and
  * the rest. Someone nothing fits gets every platform as theirs. Matches lead
- * with the user's currencies; ties keep the order given.
+ * with the user's currencies, `localCount` of them; ties keep the order given.
  * @param {string} fiatCurrency what the user displays amounts in
  * @param {string} regionCurrency currency of the device's region
  */
@@ -127,6 +127,8 @@ export function personalizePlatforms(platforms, fiatCurrency, regionCurrency) {
     .map(p => ({
       ...p,
       currencies: [...p.currencies].sort((a, b) => rank(a) - rank(b)),
+      localCount: p.currencies.filter(code => rank(code) < wanted.length)
+        .length,
     }));
   if (!suggested.length) return { suggested: platforms, others: [] };
   return {

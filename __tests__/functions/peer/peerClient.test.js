@@ -281,10 +281,17 @@ describe('personalized platforms', () => {
     ]);
     const [wise] = personalizePlatforms(all, 'USD', 'USD').suggested;
     expect(wise.currencies).toEqual(['USD', 'EUR', 'INR']);
+    expect(wise.localCount).toBe(1);
   });
 
   it('puts a chosen currency ahead of the region', () => {
     expect(split('GBP', 'USD')).toEqual([['monzo', 'wise', 'venmo'], ['upi']]);
+  });
+
+  it('counts both the chosen and the region currency as local', () => {
+    const [wise] = personalizePlatforms(all, 'EUR', 'USD').suggested;
+    expect(wise.currencies).toEqual(['EUR', 'USD', 'INR']);
+    expect(wise.localCount).toBe(2);
   });
 
   it('ignores the default USD outside a USD region', () => {

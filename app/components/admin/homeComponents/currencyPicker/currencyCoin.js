@@ -10,6 +10,7 @@ export default function CurrencyCoin({
   iconImage,
   backgroundColor,
   size = 44,
+  fontSize,
 }) {
   return (
     <View
@@ -28,7 +29,7 @@ export default function CurrencyCoin({
       ) : (
         <ThemeText
           CustomNumberOfLines={1}
-          styles={styles.symbol}
+          styles={fontSize ? { ...styles.symbol, fontSize } : styles.symbol}
           content={symbol}
         />
       )}
