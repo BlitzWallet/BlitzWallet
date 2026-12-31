@@ -104,8 +104,9 @@ export async function getPlatformsByVolume(auth) {
 
 /**
  * Splits platforms into the ones paying out in the user's own currencies and
- * the rest. Someone nothing fits gets every platform as theirs. Matches lead
- * with the user's currencies, `localCount` of them; ties keep the order given.
+ * the rest. Matches lead with the user's currencies, `localCount` of them; ties
+ * keep the order given. When no platform pays out in the user's main currency,
+ * it is returned as `unsupported` and every platform is listed, ungrouped.
  * @param {string} fiatCurrency what the user displays amounts in
  * @param {string} regionCurrency currency of the device's region
  */
@@ -121,6 +122,9 @@ export function personalizePlatforms(platforms, fiatCurrency, regionCurrency) {
     return index === -1 ? wanted.length : index;
   };
   const best = p => Math.min(...p.currencies.map(rank));
+  if (!platforms.some(p => p.currencies.includes(wanted[0]))) {
+    return { suggested: platforms, others: [], unsupported: wanted[0] };
+  }
   const suggested = platforms
     .filter(p => best(p) < wanted.length)
     .sort((a, b) => best(a) - best(b))
@@ -130,7 +134,6 @@ export function personalizePlatforms(platforms, fiatCurrency, regionCurrency) {
       localCount: p.currencies.filter(code => rank(code) < wanted.length)
         .length,
     }));
-  if (!suggested.length) return { suggested: platforms, others: [] };
   return {
     suggested,
     others: platforms.filter(p => best(p) === wanted.length),

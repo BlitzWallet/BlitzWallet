@@ -24,6 +24,7 @@ import EmptyState from '../../../../functions/CustomElements/redesign/EmptyState
 import IconButton from '../../../../functions/CustomElements/redesign/IconButton';
 import ListCard from '../../../../functions/CustomElements/redesign/ListCard';
 import ListRow from '../../../../functions/CustomElements/redesign/ListRow';
+import Note from '../../../../functions/CustomElements/redesign/Note';
 import SheetHeader from '../../../../functions/CustomElements/redesign/SheetHeader';
 import Spinner from '../../../../functions/CustomElements/redesign/Spinner';
 import UserInput from '../../../../functions/CustomElements/redesign/UserInput';
@@ -139,7 +140,7 @@ export default function PaymentAppsSheet({
     return () => clearTimeout(timer);
   }, [load]);
 
-  const { suggested, others } = personalizePlatforms(
+  const { suggested, others, unsupported } = personalizePlatforms(
     (platforms || []).filter(
       p => mode !== 'buy' || BUY_PLATFORMS.includes(p.platform),
     ),
@@ -204,8 +205,21 @@ export default function PaymentAppsSheet({
           <SheetHeader
             first
             title={t(`paymentApps.${mode}Title`)}
-            sub={t(`paymentApps.${mode}Sub`)}
+            sub={mode === 'buy' ? t('paymentApps.buySub') : undefined}
           />
+          {mode === 'send' &&
+            PAYMENT_APPS_ENABLED &&
+            !!platforms &&
+            !!unsupported && (
+              <View style={styles.section}>
+                <Note
+                  tone="warn"
+                  text={t('paymentApps.currencyUnsupported', {
+                    currency: unsupported,
+                  })}
+                />
+              </View>
+            )}
           {mode === 'send' && !PAYMENT_APPS_ENABLED ? null : platforms ? (
             <ListWithMore
               items={suggested}

@@ -301,6 +301,26 @@ describe('personalized platforms', () => {
     ]);
   });
 
+  it('reports the main currency when no app pays out in it', () => {
+    const unsupported = (fiat, region) =>
+      personalizePlatforms(all, fiat, region).unsupported;
+    expect(unsupported('BRL', 'BRL')).toBe('BRL');
+    expect(unsupported('USD', 'BRL')).toBe('BRL');
+    // Chosen, so it counts even where the region's own currency works.
+    expect(unsupported('BRL', 'USD')).toBe('BRL');
+    expect(unsupported('EUR', 'BRL')).toBeUndefined();
+    expect(unsupported('USD', 'USD')).toBeUndefined();
+    expect(unsupported('USD', undefined)).toBeUndefined();
+  });
+
+  it('does not group by region when the chosen currency is unsupported', () => {
+    expect(personalizePlatforms(all, 'BRL', 'USD')).toEqual({
+      suggested: all,
+      others: [],
+      unsupported: 'BRL',
+    });
+  });
+
   it('shows everything when nothing fits', () => {
     const everything = [all.map(p => p.platform), []];
     expect(split('USD', 'NGN')).toEqual(everything);

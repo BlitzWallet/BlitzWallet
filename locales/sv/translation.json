@@ -4278,7 +4278,7 @@
     "title": "Betalappar",
     "titleSub": "Venmo, Cash App, Zelle med flera",
     "sendTitle": "Skicka till en betalapp",
-    "sendSub": "De behöver inte Blitz för att få betalt.",
+    "currencyUnsupported": "Ingen betalapp här betalar ut i {{currency}} ännu. Du kan fortfarande skicka i en annan valuta.",
     "buyTitle": "Lägg till från en betalapp",
     "buySub": "Flytta in pengar från ditt eget konto.",
     "moreApps": "Fler betalappar",

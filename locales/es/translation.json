@@ -4278,7 +4278,7 @@
     "title": "Apps de pago",
     "titleSub": "Venmo, Cash App, Zelle y más",
     "sendTitle": "Enviar a una app de pago",
-    "sendSub": "No necesitan Blitz para cobrar.",
+    "currencyUnsupported": "Ninguna app de pago disponible paga en {{currency}} todavía. Aún puedes enviar en otra moneda.",
     "buyTitle": "Añadir desde una app de pago",
     "buySub": "Trae dinero de tu propia cuenta.",
     "moreApps": "Más apps de pago",

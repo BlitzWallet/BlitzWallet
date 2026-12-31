@@ -4278,7 +4278,7 @@
     "title": "Zahlungs-Apps",
     "titleSub": "Venmo, Cash App, Zelle und mehr",
     "sendTitle": "An eine Zahlungs-App senden",
-    "sendSub": "Der Empfänger braucht kein Blitz.",
+    "currencyUnsupported": "Hier zahlt noch keine Zahlungs-App in {{currency}} aus. Du kannst trotzdem in einer anderen Währung senden.",
     "buyTitle": "Von einer Zahlungs-App einzahlen",
     "buySub": "Hol Geld von deinem eigenen Konto.",
     "moreApps": "Weitere Zahlungs-Apps",

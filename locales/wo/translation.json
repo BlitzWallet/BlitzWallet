@@ -4278,7 +4278,7 @@
     "title": "Aplikaasioŋu fey",
     "titleSub": "Venmo, Cash App, Zelle ak yeneen",
     "sendTitle": "Yónnee ci aplikaasioŋu fey",
-    "sendSub": "Soxlawuñu Blitz ngir ñu fey leen.",
+    "currencyUnsupported": "Amagul aplikaasioŋu fey bu fi nekk buy fey ci {{currency}}. Mën nga yónnee ba tey ci beneen xaalis.",
     "buyTitle": "Dugalee ci aplikaasioŋu fey",
     "buySub": "Dugalee xaalis ci sa kont bu sa bopp.",
     "moreApps": "Yeneen aplikaasioŋu fey",

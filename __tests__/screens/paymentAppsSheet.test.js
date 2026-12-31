@@ -7,6 +7,7 @@ import ReactTestRenderer, { act } from 'react-test-renderer';
 
 const mockReplace = jest.fn();
 const scrollTo = jest.fn();
+let mockFiat = 'USD';
 const mockRegisterPayee = jest.fn(async () => {});
 let mockBack;
 
@@ -64,6 +65,7 @@ jest.mock(
   '../../app/functions/CustomElements/redesign/ListRow',
   () => 'ListRow',
 );
+jest.mock('../../app/functions/CustomElements/redesign/Note', () => 'Note');
 jest.mock(
   '../../app/functions/CustomElements/redesign/SheetHeader',
   () => 'SheetHeader',
@@ -93,7 +95,7 @@ jest.mock('../../context-store/appStatus', () => ({
 jest.mock('../../context-store/keys', () => ({ useKeysContext: () => ({}) }));
 jest.mock('../../context-store/context', () => ({
   useGlobalContextProvider: () => ({
-    masterInfoObject: { fiatCurrency: 'USD' },
+    masterInfoObject: { fiatCurrency: mockFiat },
   }),
 }));
 jest.mock('../../db/handleBackend', () => jest.fn());
@@ -174,6 +176,19 @@ test('only local apps until the more row is opened; it closes again', async () =
   expect(names()).toEqual(local);
   // Closing leaves the list where it is.
   expect(scrollTo).toHaveBeenCalledTimes(1);
+});
+
+test('an unsupported currency warns and lists everything ungrouped', async () => {
+  const notes = () =>
+    tree.root.findAllByType('Note').map(note => note.props.text);
+  expect(notes()).toEqual([]);
+  mockFiat = 'BRL';
+  await press('paymentApps.moreApps');
+  mockFiat = 'USD';
+  expect(notes()).toEqual(['paymentApps.currencyUnsupported']);
+  expect(
+    tree.root.findAllByType('ListRow').map(row => row.props.title),
+  ).toEqual(['UPI', 'Revolut', 'Venmo', 'Wise']);
 });
 
 test('only local currencies until the more row is opened', async () => {
