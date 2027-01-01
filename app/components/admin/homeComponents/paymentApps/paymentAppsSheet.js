@@ -8,10 +8,7 @@ import CustomButton from '../../../../functions/CustomElements/button';
 import CustomScrollView from '../../../../functions/CustomElements/scrollView';
 import { ThemeText } from '../../../../functions/CustomElements';
 import ThemeIcon from '../../../../functions/CustomElements/themeIcon';
-import AnimatedStep, {
-  growThenStep,
-  useStepSheetHeight,
-} from '../../../../functions/CustomElements/redesign/AnimatedStep';
+import AnimatedStep from '../../../../functions/CustomElements/redesign/AnimatedStep';
 import {
   ASSET_ICON_DENSE,
   assetDividerInset,
@@ -47,29 +44,17 @@ import CurrencyCoin from '../currencyPicker/currencyCoin';
 import PlatformLogo from './platformLogo';
 import { SIZES } from '../../../../constants';
 
-// Grab area and bottom padding around the content.
-const SHEET_CHROME = 54;
+// Share of the screen height, the same for every step. Callers open the sheet
+// at this height too (sliderHight).
+const SHEET_HEIGHT = 0.64;
 // Lets the sheet finish sliding in before the SDK is parsed.
 const LOAD_DELAY_MS = 250;
-// Lets the sheet finish growing around the opened rows before scrolling.
+// Lets the opened rows lay out before scrolling to them.
 const SCROLL_DELAY_MS = 220;
 // The "more" row and the gap under it, kept in view above the opened rows.
 const MORE_ROW_SPACE = 84;
 
 const STEPS = ['list', 'currency', 'recipient'];
-// Content heights until a step has been measured.
-const estimateHeight = (step, platform) =>
-  step === 'list'
-    ? 760
-    : step === 'currency'
-    ? 180 +
-      (platform.localCount < platform.currencies.length
-        ? platform.localCount + 1
-        : platform.currencies.length) *
-        65
-    : 340;
-const heightKey = (step, platform) =>
-  step === 'list' ? step : `${step}:${platform.platform}`;
 
 // "Send to a payment app" (mode send: list, payout currency when the app has
 // more than one, then the account to pay) and "Add from a payment app" (mode
@@ -95,27 +80,15 @@ export default function PaymentAppsSheet({
   const [step, setStep] = useState('list');
   const [direction, setDirection] = useState(1);
 
-  const [heights, setHeights] = useState({});
-  const heightFor = (name, platform) =>
-    Math.min(
-      (heights[heightKey(name, platform)] || estimateHeight(name, platform)) +
-        SHEET_CHROME,
-      screenDimensions.height * 0.85,
-    );
-  const measure = (name, platform) => (_, height) =>
-    setHeights(prev => ({ ...prev, [heightKey(name, platform)]: height }));
-  useStepSheetHeight(setContentHeight, heightFor(step, picked));
+  useEffect(() => {
+    setContentHeight(screenDimensions.height * SHEET_HEIGHT);
+  }, [setContentHeight, screenDimensions.height]);
 
   // The direction lands one render before the step changes, so the outgoing
   // step exits the right way.
-  const goTo = (next, platform = picked) => {
+  const goTo = next => {
     setDirection(STEPS.indexOf(next) > STEPS.indexOf(step) ? 1 : -1);
-    growThenStep(
-      setContentHeight,
-      heightFor(step, picked),
-      heightFor(next, platform),
-      () => setTimeout(() => setStep(next), 0),
-    );
+    setTimeout(() => setStep(next), 0);
   };
 
   const load = useCallback(() => {
@@ -155,7 +128,7 @@ export default function PaymentAppsSheet({
     const { currencies } = platform;
     setPicked(platform);
     setCurrency(currencies[0]);
-    goTo(currencies.length > 1 ? 'currency' : 'recipient', platform);
+    goTo(currencies.length > 1 ? 'currency' : 'recipient');
   };
   const pickCurrency = code => {
     setCurrency(code);
@@ -202,7 +175,6 @@ export default function PaymentAppsSheet({
           ref={listRef}
           style={styles.fill}
           contentContainerStyle={styles.list}
-          onContentSizeChange={platforms ? measure('list') : undefined}
         >
           <SheetHeader
             first
@@ -268,7 +240,6 @@ export default function PaymentAppsSheet({
             expanded={!!expanded[picked.platform]}
             onToggle={() => toggleMore(picked.platform)}
             onBack={goBack}
-            onContentSizeChange={measure('currency', picked)}
             onPick={pickCurrency}
           />
         )}
@@ -284,7 +255,6 @@ export default function PaymentAppsSheet({
             platform={picked}
             currency={currency}
             onBack={goBack}
-            onContentSizeChange={measure('recipient', picked)}
             onDone={params =>
               open('PaymentAppSendScreen', {
                 ...params,
@@ -401,7 +371,6 @@ function PayoutCurrency({
   expanded,
   onToggle,
   onBack,
-  onContentSizeChange,
   onPick,
 }) {
   const { t } = useTranslation();
@@ -421,7 +390,6 @@ function PayoutCurrency({
       ref={scrollRef}
       style={styles.fill}
       contentContainerStyle={styles.currencies}
-      onContentSizeChange={onContentSizeChange}
     >
       <StepTop platform={platform} onBack={onBack} />
       <SheetHeader
@@ -464,7 +432,6 @@ function Recipient({
   platform: { platform, currencies },
   currency,
   onBack,
-  onContentSizeChange,
   onDone,
 }) {
   const { t } = useTranslation();
@@ -515,49 +482,50 @@ function Recipient({
   };
 
   return (
-    <CustomScrollView
-      style={styles.fill}
-      contentContainerStyle={styles.recipient}
-      onContentSizeChange={onContentSizeChange}
-      keyboardShouldPersistTaps="handled"
-    >
-      <StepTop platform={platform} onBack={onBack} />
-      <SheetHeader
-        title={t('paymentApps.whoTitle')}
-        sub={t(`paymentApps.handle.${handleKind(platform)}`, { app })}
-      />
-      <UserInput
-        value={input}
-        onChangeText={edit(setInput)}
-        placeholder={t(`paymentApps.placeholder.${handleKind(platform)}`, {
-          app,
-        })}
-        keyboardType={
-          ['zelle', 'upi'].includes(platform)
-            ? 'email-address'
-            : platform === 'alipay'
-            ? 'number-pad'
-            : undefined
-        }
-        focusRing
-        onSubmitEditing={next}
-      />
-      {platform === 'alipay' && (
-        <View style={styles.gap}>
-          <UserInput
-            value={firstName}
-            onChangeText={edit(setFirstName)}
-            placeholder={t('paymentApps.firstName')}
-            focusRing
-          />
-        </View>
-      )}
-      {!!error && (
-        <ThemeText
-          styles={[styles.error, { color: tokens.danger }]}
-          content={error}
+    <View style={styles.fill}>
+      <CustomScrollView
+        style={styles.fill}
+        contentContainerStyle={styles.recipient}
+        keyboardShouldPersistTaps="handled"
+      >
+        <StepTop platform={platform} onBack={onBack} />
+        <SheetHeader
+          title={t('paymentApps.whoTitle')}
+          sub={t(`paymentApps.handle.${handleKind(platform)}`, { app })}
         />
-      )}
+        <UserInput
+          value={input}
+          onChangeText={edit(setInput)}
+          placeholder={t(`paymentApps.placeholder.${handleKind(platform)}`, {
+            app,
+          })}
+          keyboardType={
+            ['zelle', 'upi'].includes(platform)
+              ? 'email-address'
+              : platform === 'alipay'
+              ? 'number-pad'
+              : undefined
+          }
+          focusRing
+          onSubmitEditing={next}
+        />
+        {platform === 'alipay' && (
+          <View style={styles.gap}>
+            <UserInput
+              value={firstName}
+              onChangeText={edit(setFirstName)}
+              placeholder={t('paymentApps.firstName')}
+              focusRing
+            />
+          </View>
+        )}
+        {!!error && (
+          <ThemeText
+            styles={[styles.error, { color: tokens.danger }]}
+            content={error}
+          />
+        )}
+      </CustomScrollView>
       <CustomButton
         size="regular"
         textContent={t('constants.next')}
@@ -565,7 +533,7 @@ function Recipient({
         useLoading={checking}
         buttonStyles={[styles.next, !parsed && styles.dimmed]}
       />
-    </CustomScrollView>
+    </View>
   );
 }
 
@@ -582,7 +550,7 @@ const handleKind = platform => HANDLE_KINDS[platform] || 'username';
 const styles = StyleSheet.create({
   container: { flex: 1 },
   fill: { flex: 1 },
-  list: { paddingBottom: 20 },
+  list: { flexGrow: 1, paddingBottom: 20 },
   section: { marginBottom: 20 },
   loading: {
     paddingVertical: 20,
@@ -610,6 +578,6 @@ const styles = StyleSheet.create({
   },
   clusterItem: { borderRadius: CLUSTER_ITEM / 2, overflow: 'hidden' },
   error: { fontSize: SIZES.smedium, marginTop: 8 },
-  next: { marginTop: 20 },
+  next: { marginVertical: 10 },
   dimmed: { opacity: 0.5 },
 });

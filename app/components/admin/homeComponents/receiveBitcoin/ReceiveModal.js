@@ -264,7 +264,7 @@ export default function ReceiveModal({ contentWidth }) {
                   navigate.navigate('CustomHalfModal', {
                     wantedContent: 'paymentApps',
                     mode: 'buy',
-                    sliderHight: 0.7,
+                    sliderHight: 0.64,
                   })
                 }
                 lead={

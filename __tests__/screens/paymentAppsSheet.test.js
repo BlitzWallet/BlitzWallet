@@ -10,6 +10,7 @@ const scrollTo = jest.fn();
 let mockFiat = 'USD';
 const mockRegisterPayee = jest.fn(async () => {});
 let mockBack;
+const setContentHeight = jest.fn();
 
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ replace: mockReplace }),
@@ -38,8 +39,6 @@ jest.mock(
 jest.mock('../../app/functions/CustomElements/redesign/AnimatedStep', () => ({
   __esModule: true,
   default: ({ active, children }) => (active ? children : null),
-  useStepSheetHeight: () => {},
-  growThenStep: (_set, _from, _to, change) => change(),
 }));
 jest.mock('../../app/functions/CustomElements/redesign/CurrencyIcon', () => ({
   ASSET_ICON_DENSE: 36,
@@ -146,7 +145,7 @@ beforeEach(async () => {
   act(() => {
     tree = ReactTestRenderer.create(
       <PaymentAppsSheet
-        setContentHeight={() => {}}
+        setContentHeight={setContentHeight}
         handleBackPressFunction={run => run()}
       />,
       { createNodeMock: () => ({ scrollTo }) },
@@ -247,4 +246,11 @@ test('one currency: no currency step either way', async () => {
   expect(title()).toBe('paymentApps.whoTitle');
   await back();
   expect(title()).toBe('paymentApps.sendTitle');
+});
+
+test('the sheet keeps one height through every step', async () => {
+  await press('Wise');
+  await press('USD');
+  // 64 % of the 800 high screen, set once.
+  expect(setContentHeight.mock.calls).toEqual([[512]]);
 });

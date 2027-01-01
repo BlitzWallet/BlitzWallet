@@ -130,7 +130,7 @@ export default function SendModal({
                 navigate.navigate('CustomHalfModal', {
                   wantedContent: 'paymentApps',
                   mode: 'send',
-                  sliderHight: 0.7,
+                  sliderHight: 0.64,
                   preSelectedPaymentMethod,
                 })
               }
