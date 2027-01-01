@@ -206,7 +206,7 @@ export default function PaymentAppsSheet({
               sub={others.map(p => platformName(p.platform)).join(', ')}
               lead={
                 <Cluster>
-                  {others.slice(0, 3).map(({ platform }) => (
+                  {others.slice(0, 2).map(({ platform }) => (
                     <PlatformLogo
                       key={platform}
                       platform={platform}
@@ -338,15 +338,26 @@ function ListWithMore({
   );
 }
 
-// Two side by side fill the width of a row icon; a third sits below them.
-const CLUSTER_GAP = 2;
-const CLUSTER_ITEM = (ASSET_ICON_DENSE - CLUSTER_GAP) / 2;
+// Two circles overlap corner to corner inside a row icon; the front one has a
+// ring in the card's colour. One alone sits in the middle.
+const CLUSTER_ITEM = 22;
+const CLUSTER_RING = 2;
 
 function Cluster({ children }) {
+  const { tokens } = useTheme();
+  const isPair = Children.count(children) > 1;
   return (
     <View style={styles.cluster}>
-      {Children.map(children, child => (
-        <View style={styles.clusterItem}>{child}</View>
+      {Children.map(children, (child, index) => (
+        <View
+          style={[
+            styles.clusterRing,
+            { backgroundColor: tokens.ground },
+            isPair && (index ? styles.clusterFront : styles.clusterBack),
+          ]}
+        >
+          <View style={styles.clusterItem}>{child}</View>
+        </View>
       ))}
     </View>
   );
@@ -417,9 +428,9 @@ function PayoutCurrency({
         lead={
           <Cluster>
             {others
-              .slice(0, 3)
+              .slice(0, 2)
               .map(code =>
-                renderCoin(code, { size: CLUSTER_ITEM, fontSize: 8 }),
+                renderCoin(code, { size: CLUSTER_ITEM, fontSize: 10 }),
               )}
           </Cluster>
         }
@@ -570,11 +581,22 @@ const styles = StyleSheet.create({
   cluster: {
     width: ASSET_ICON_DENSE,
     height: ASSET_ICON_DENSE,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
     justifyContent: 'center',
-    alignContent: 'center',
-    gap: CLUSTER_GAP,
+    alignItems: 'center',
+  },
+  clusterRing: {
+    padding: CLUSTER_RING,
+    borderRadius: CLUSTER_ITEM / 2 + CLUSTER_RING,
+  },
+  clusterBack: {
+    position: 'absolute',
+    top: -CLUSTER_RING,
+    left: -CLUSTER_RING,
+  },
+  clusterFront: {
+    position: 'absolute',
+    bottom: -CLUSTER_RING,
+    right: -CLUSTER_RING,
   },
   clusterItem: { borderRadius: CLUSTER_ITEM / 2, overflow: 'hidden' },
   error: { fontSize: SIZES.smedium, marginTop: 8 },

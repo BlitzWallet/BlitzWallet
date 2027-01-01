@@ -29,7 +29,13 @@ export default function CurrencyCoin({
       ) : (
         <ThemeText
           CustomNumberOfLines={1}
-          styles={fontSize ? { ...styles.symbol, fontSize } : styles.symbol}
+          // The coin never grows, so neither does its symbol.
+          allowFontScaling={false}
+          // A custom size uses the font's own line height: the label one is
+          // taller than a small coin and pushes the symbol off centre.
+          styles={
+            fontSize ? { fontSize, includeFontPadding: false } : styles.symbol
+          }
           content={symbol}
         />
       )}
