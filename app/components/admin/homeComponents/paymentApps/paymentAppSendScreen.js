@@ -154,13 +154,23 @@ export default function PaymentAppSendScreen() {
       }),
     [method, masterInfoObject, fiatStats],
   );
-  const { displayCurrency, currencyRates, isLoadingRate, selectCurrency } =
-    useDisplayCurrencyController({
-      initialCurrency,
-      fiatStats,
-      usdFiatStats,
-      masterInfoObject,
-    });
+  const {
+    displayCurrency,
+    currencyRates,
+    isLoadingRate,
+    selectCurrency,
+    loadAndSetCurrency,
+  } = useDisplayCurrencyController({
+    initialCurrency,
+    fiatStats,
+    usdFiatStats,
+    masterInfoObject,
+  });
+  // Start in what the payee is paid in. Without a rate for it, entry stays in
+  // the wallet's default currency.
+  useEffect(() => {
+    loadAndSetCurrency(currency);
+  }, []);
   const { primaryDisplay, conversionFiatStats, convertDisplayToSats, showDot } =
     useCurrencyDisplay({
       displayCurrency,
@@ -213,8 +223,8 @@ export default function PaymentAppSendScreen() {
     [navigate, t, app],
   );
 
-  // What the payee gets, live while typing. Purely informative: a failure
-  // only shows a dash.
+  // What the payee gets, for the review. Fetched while typing so it is ready.
+  // Purely informative: a failure only shows a dash.
   useEffect(() => {
     setEstimate(null);
     if (!(micros > 0)) return;
@@ -339,16 +349,14 @@ export default function PaymentAppSendScreen() {
   }, [isReviewing, shouldWarn, amountSats, navigate]);
 
   const estimating = micros > 0 && estimate === null;
-  const receives =
-    micros > 0 && !estimate
-      ? '—'
-      : `${APPROXIMATE_SYMBOL}${formatFiat(
-          micros > 0 ? estimate.receiveAmount : 0,
-          currency,
-          ctx,
-          { floor: true },
-        )}`;
-  const getsLabel = t('paymentApps.payoutAmount');
+  const receives = estimate
+    ? `${APPROXIMATE_SYMBOL}${formatFiat(
+        estimate.receiveAmount,
+        currency,
+        ctx,
+        { floor: true },
+      )}`
+    : '—';
 
   const openSpeedSheet = () =>
     navigate.navigate('CustomHalfModal', {
@@ -384,14 +392,7 @@ export default function PaymentAppSendScreen() {
     ? Number(review.quote.amountIn)
     : Number(review.quote.amountIn) * price;
   const usd = value => formatFiat(value / 1e6, 'USD', ctx);
-  const feeText = review
-    ? t('paymentApps.upTo', { amount: usd(Math.max(0, totalMicros - micros)) })
-    : '—';
-  const totalText = !review
-    ? '—'
-    : method === 'USD'
-    ? usd(totalMicros)
-    : formatSats(Number(review.quote.amountIn), ctx, { as: 'sats' });
+  const feeText = review ? usd(Math.max(0, totalMicros - micros)) : '—';
 
   const {
     reduced,
@@ -459,7 +460,7 @@ export default function PaymentAppSendScreen() {
   const Body = isReviewing ? View : CustomScrollView;
   const canSend = !!review && !quoting && !sending;
   const rows = [
-    ['gets', getsLabel, receives],
+    ['gets', t('paymentApps.payoutAmount'), receives],
     showUsdRow && ['usd', t('wallet.stablecoinSend.usdAmount'), usd(micros)],
     showBitcoinRow && [
       'btc',
@@ -467,7 +468,6 @@ export default function PaymentAppSendScreen() {
       formatSats(Math.round(amountSats), ctx, { as: 'sats' }),
     ],
     ['fee', t('constants.fee'), feeText],
-    ['total', t('constants.total'), totalText],
     [
       'arrives',
       t('paymentApps.arrives'),
@@ -557,19 +557,6 @@ export default function PaymentAppSendScreen() {
               <AmountDust {...dustProps} color={tokens.ink} />
             )}
             {!isReviewing && (
-              <View style={styles.secondary}>
-                <ThemeText
-                  variant="body"
-                  CustomNumberOfLines={1}
-                  styles={[styles.secondaryText, { color: tokens.muted }]}
-                  content={estimating ? getsLabel : `${getsLabel} ${receives}`}
-                />
-                {estimating && (
-                  <SkeletonBar width={72} height={14} borderRadius={7} />
-                )}
-              </View>
-            )}
-            {!isReviewing && (
               <ThemeText
                 variant="hint"
                 styles={styles.smallHint}
@@ -648,7 +635,7 @@ export default function PaymentAppSendScreen() {
                           content={name}
                         />
                         {(key === 'gets' && estimating) ||
-                        (quoting && (key === 'fee' || key === 'total')) ? (
+                        (quoting && key === 'fee') ? (
                           <SkeletonBar
                             width={96}
                             height={14}
@@ -711,8 +698,11 @@ export default function PaymentAppSendScreen() {
             />
             <View style={styles.keyboard}>
               <CustomNumberKeyboard
-                // Ignores keys while quoting; `disabled` would dim the keyboard.
-                setInputValue={quoting ? () => {} : setRawInput}
+                // Ignores keys while quoting, or while the entry currency is
+                // about to change; `disabled` would dim the keyboard.
+                setInputValue={
+                  quoting || isLoadingRate ? () => {} : setRawInput
+                }
                 showDot={showDot}
                 fiatStats={conversionFiatStats}
                 usingForBalance
@@ -772,14 +762,6 @@ const styles = StyleSheet.create({
   name: { ...TYPE.rowTitle, marginTop: 12, includeFontPadding: false },
   hero: { alignItems: 'center' },
   heroAmount: { alignSelf: 'stretch' },
-  secondary: {
-    marginTop: 4,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  secondaryText: { flexShrink: 1, textAlign: 'center' },
   smallHint: { marginTop: 8, textAlign: 'center' },
   toLine: { marginTop: 10, alignItems: 'center' },
   pill: {

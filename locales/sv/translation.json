@@ -4323,7 +4323,6 @@
     "selectCurrencySub": "Det här är valutan som mottagaren får.",
     "yourApp": "Ditt {{app}}",
     "payoutAmount": "Utbetalning",
-    "upTo": "Upp till {{amount}}",
     "arrives": "Kommer vanligen",
     "etaMinutes": "Om cirka {{minutes}} min",
     "etaHours": "Om cirka {{hours}} tim",

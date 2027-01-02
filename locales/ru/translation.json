@@ -4388,7 +4388,6 @@
     "selectCurrencySub": "Эту валюту получит получатель.",
     "yourApp": "Ваш {{app}}",
     "payoutAmount": "К получению",
-    "upTo": "До {{amount}}",
     "arrives": "Обычно приходит",
     "etaMinutes": "Примерно через {{minutes}} мин",
     "etaHours": "Примерно через {{hours}} ч",

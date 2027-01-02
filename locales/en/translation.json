@@ -4323,7 +4323,6 @@
     "selectCurrencySub": "The currency that arrives in the account.",
     "yourApp": "Your {{app}}",
     "payoutAmount": "Payout",
-    "upTo": "Up to {{amount}}",
     "arrives": "Usually arrives",
     "etaMinutes": "In about {{minutes}} min",
     "etaHours": "In about {{hours}} hr",

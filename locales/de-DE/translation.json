@@ -4323,7 +4323,6 @@
     "selectCurrencySub": "Diese Währung erhält der Empfänger.",
     "yourApp": "Dein {{app}}",
     "payoutAmount": "Auszahlung",
-    "upTo": "Bis zu {{amount}}",
     "arrives": "Kommt meist an",
     "etaMinutes": "In etwa {{minutes}} Min.",
     "etaHours": "In etwa {{hours}} Std.",

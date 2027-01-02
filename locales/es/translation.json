@@ -4325,7 +4325,6 @@
     "selectCurrencySub": "Esta es la moneda que recibirá el destinatario.",
     "yourApp": "Tu {{app}}",
     "payoutAmount": "Importe a recibir",
-    "upTo": "Hasta {{amount}}",
     "arrives": "Suele llegar",
     "etaMinutes": "En unos {{minutes}} min",
     "etaHours": "En unas {{hours}} h",

@@ -8,6 +8,8 @@ import ReactTestRenderer, { act } from 'react-test-renderer';
 const mockNavigate = jest.fn();
 const mockQuote = jest.fn();
 const mockEstimate = jest.fn();
+const mockLoadRate = jest.fn();
+const mockShowToast = jest.fn();
 const mockPool = { currentPriceAInB: 1000 }; // $100,000 per BTC
 const mockRate = (coin, value) => ({ coin, value, fetchedAt: Date.now() });
 let mockNode;
@@ -121,9 +123,12 @@ jest.mock('../../context-store/authContext', () => ({
 }));
 jest.mock('../../context-store/keys', () => ({ useKeysContext: () => ({}) }));
 jest.mock('../../context-store/toastManager', () => ({
-  useToast: () => ({}),
+  useToast: () => ({ showToast: mockShowToast }),
 }));
-jest.mock('../../app/functions/saveAndUpdateFiatData', () => jest.fn());
+jest.mock('../../app/functions/saveAndUpdateFiatData', () => ({
+  __esModule: true,
+  default: (...args) => mockLoadRate(...args),
+}));
 jest.mock('../../app/hooks/useBudgetWarning', () => ({
   useBudgetWarning: () => ({ shouldWarn: false }),
 }));
@@ -169,16 +174,16 @@ const Screen =
   require('../../app/components/admin/homeComponents/paymentApps/paymentAppSendScreen').default;
 
 let tree;
-const render = method => {
+const render = async (method, currency = 'GBP') => {
   mockParams = {
     platform: 'wise',
     currencies: ['EUR', 'GBP'],
-    currency: 'GBP',
+    currency,
     payee: 'payee',
     label: '@payee',
     selectedPaymentMethod: method,
   };
-  act(() => {
+  await act(async () => {
     tree = ReactTestRenderer.create(<Screen />);
   });
 };
@@ -212,6 +217,8 @@ beforeEach(() => {
     usdFiatStats: mockRate('USD', 100000),
   };
   mockEstimate.mockResolvedValue({ receiveAmount: 1 });
+  // No GBP rate by default: entry falls back to the wallet's currency.
+  mockLoadRate.mockResolvedValue({ didWork: false });
   mockQuote.mockResolvedValue({
     quote: { amountIn: 10000n, expiresAt: Date.now() + 60000 },
     gasBudget: 1n,
@@ -223,8 +230,8 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-test('dollars: starts in USD and quotes exactly what was typed', async () => {
-  render('USD');
+test('dollars, no payout rate: starts in USD and quotes exactly what was typed', async () => {
+  await render('USD');
   expect(find('CurrencyButton').label).toBe('USD');
   type('10.55');
   await review();
@@ -233,8 +240,8 @@ test('dollars: starts in USD and quotes exactly what was typed', async () => {
   );
 });
 
-test('bitcoin: starts in the wallet unit and prices sats in dollars', async () => {
-  render('BTC');
+test('bitcoin, no payout rate: starts in the wallet unit and prices sats in dollars', async () => {
+  await render('BTC');
   expect(find('CurrencyButton').label).toBe('SAT');
   expect(find('Keyboard').showDot).toBe(false);
   type('10000');
@@ -245,7 +252,7 @@ test('bitcoin: starts in the wallet unit and prices sats in dollars', async () =
 });
 
 test('switching converts the amount, not the payout currency', async () => {
-  render('USD');
+  await render('USD');
   type('10');
   await pick('EUR');
   expect(find('CurrencyButton').label).toBe('EUR');
@@ -257,7 +264,7 @@ test('switching converts the amount, not the payout currency', async () => {
 });
 
 test('a price move after Review does not change the amount', async () => {
-  render('BTC');
+  await render('BTC');
   type('10000');
   await review();
   mockPool.currentPriceAInB = 1100;
@@ -271,32 +278,64 @@ test('a price move after Review does not change the amount', async () => {
 
 const bars = () => tree.root.findAllByType('SkeletonBar').length;
 
-test('shows a skeleton until what they get is known', async () => {
-  render('USD');
-  expect(rowText()).toContain('paymentApps.payoutAmount ~0 GBP');
-  expect(bars()).toBe(0);
+test('the amount step does not show the payout', async () => {
+  await render('USD');
   type('10');
-  expect(bars()).toBe(1);
-  await act(async () => {
-    await jest.advanceTimersByTimeAsync(600);
-  });
-  expect(rowText()).toContain('paymentApps.payoutAmount ~1 GBP');
+  expect(rowText()).not.toContain('paymentApps.payoutAmount');
   expect(bars()).toBe(0);
 });
 
 test('a failed estimate stops the skeleton', async () => {
   mockEstimate.mockRejectedValue(new Error('offline'));
-  render('USD');
+  await render('USD');
   type('10');
+  await review();
   await act(async () => {
     await jest.advanceTimersByTimeAsync(600);
   });
-  expect(rowText()).toContain('paymentApps.payoutAmount —');
+  expect(rowText()).toContain('paymentApps.payoutAmount|—');
   expect(bars()).toBe(0);
 });
 
+test.each(['USD', 'EUR'])(
+  'starts in the payout currency %s for either balance',
+  async code => {
+    for (const method of ['USD', 'BTC']) {
+      await render(method, code);
+      expect(find('CurrencyButton').label).toBe(code);
+      if (method === 'USD') act(() => tree.unmount());
+    }
+    expect(mockLoadRate).not.toHaveBeenCalled();
+  },
+);
+
+test('loads the payout rate first, and keeps a currency picked later', async () => {
+  let finish;
+  mockLoadRate.mockReturnValue(new Promise(resolve => (finish = resolve)));
+  await render('USD');
+  expect(find('CurrencyButton').disabled).toBe(true);
+  type('40'); // Would be dollars now and pounds a moment later.
+  expect(find('AmountHero').amount).toBe('0 USD');
+  await act(async () =>
+    finish({
+      didWork: true,
+      fiatRateResponse: { coin: 'GBP', value: 80000 },
+      fetchedAt: Date.now(),
+    }),
+  );
+  expect(find('CurrencyButton').label).toBe('GBP');
+  type('40');
+  expect(find('AmountHero').amount).toBe('40 GBP');
+  await pick('USD');
+  expect(find('AmountHero').amount).toBe('50 USD');
+  await review();
+  expect(mockQuote).toHaveBeenCalledWith(
+    expect.objectContaining({ amount: 50000000n, currency: 'GBP' }),
+  );
+});
+
 test('the review row shows the skeleton too', async () => {
-  render('USD');
+  await render('USD');
   type('10');
   await review();
   expect(bars()).toBe(1);
@@ -314,7 +353,7 @@ test.each([
   ['BTC', 'USD', `${BTC_ROW}|10000 sats`],
   ['BTC', 'EUR', `${BTC_ROW}|10000 sats`],
 ])('review paying %s, typed in %s', async (method, entry, extra) => {
-  render(method);
+  await render(method);
   await pick(entry);
   type({ USD: 10, EUR: 8, SATS: 10000 }[entry]);
   await review();
@@ -327,7 +366,7 @@ test.each([
 
 test('a send shows that it may arrive in parts', async () => {
   mockEstimate.mockResolvedValue({ receiveAmount: 1, etaSeconds: 60 });
-  render('USD');
+  await render('USD');
   type('30');
   await act(async () => {
     await jest.advanceTimersByTimeAsync(600);
@@ -343,8 +382,8 @@ test('a send shows that it may arrive in parts', async () => {
   expect(sheet.split).toMatchObject({ platform: 'wise', receives: 1 });
 });
 
-test('says small payments can take longer, below 25 dollars only', () => {
-  render('USD');
+test('says small payments can take longer, below 25 dollars only', async () => {
+  await render('USD');
   expect(rowText()).not.toContain('paymentApps.smallAmount');
   type('24.99');
   expect(rowText()).toContain('paymentApps.smallAmount');
@@ -355,7 +394,7 @@ test('says small payments can take longer, below 25 dollars only', () => {
 test('keys pressed while a quote loads are ignored, without dimming', async () => {
   let finish;
   mockQuote.mockReturnValue(new Promise(resolve => (finish = resolve)));
-  render('USD');
+  await render('USD');
   type('10');
   act(() => {
     find('CustomButton').actionFunction();
